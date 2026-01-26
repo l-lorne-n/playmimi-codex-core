@@ -1,0 +1,229 @@
+'use client';
+
+import { useMemo, useState, useEffect } from 'react';
+import {
+  SandpackProvider,
+  SandpackPreview,
+  SandpackConsole,
+} from '@codesandbox/sandpack-react';
+import { motion, AnimatePresence, fadeIn } from '@/components/ui/motion';
+import { Skeleton } from '@/components/ui/skeleton';
+
+interface GamePreviewProps {
+  files: {
+    html?: string;
+    css?: string;
+    js?: string;
+  };
+  className?: string;
+  isUpdating?: boolean;
+}
+
+export function GamePreview({ files, className, isUpdating }: GamePreviewProps) {
+  const [isLoaded, setIsLoaded] = useState(false);
+  const [activeTab, setActiveTab] = useState<'preview' | 'console'>('preview');
+
+  // 当文件变化时，触发加载动画
+  useEffect(() => {
+    setIsLoaded(false);
+    const timer = setTimeout(() => setIsLoaded(true), 300);
+    return () => clearTimeout(timer);
+  }, [files]);
+
+  // 构建 Sandpack 文件结构
+  const sandpackFiles = useMemo(() => {
+    const result: Record<string, { code: string; active?: boolean }> = {};
+
+    if (files.html) {
+      result['/index.html'] = { code: files.html, active: true };
+    } else {
+      // 默认 HTML 模板
+      result['/index.html'] = {
+        code: `<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>游戏预览</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="game">
+    <div style="display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 80vh; text-align: center;">
+      <div style="font-size: 48px; margin-bottom: 16px;">🎮</div>
+      <p style="font-size: 18px; opacity: 0.7;">等待生成游戏...</p>
+      <p style="font-size: 14px; opacity: 0.5; margin-top: 8px;">在左侧描述你想要的游戏</p>
+    </div>
+  </div>
+  <script src="https://unpkg.com/playkit-sdk@latest/dist/playkit-sdk.umd.js"></script>
+  <script src="script.js"></script>
+</body>
+</html>`,
+        active: true,
+      };
+    }
+
+    if (files.css) {
+      result['/style.css'] = { code: files.css };
+    } else {
+      result['/style.css'] = {
+        code: `* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  padding: 20px;
+  font-family: system-ui, -apple-system, sans-serif;
+  background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+  color: #eee;
+  min-height: 100vh;
+}
+
+#game {
+  max-width: 800px;
+  margin: 0 auto;
+}`,
+      };
+    }
+
+    if (files.js) {
+      result['/script.js'] = { code: files.js };
+    } else {
+      result['/script.js'] = {
+        code: `// 游戏脚本将在这里生成
+console.log('🎮 PlayMimi - 等待生成游戏...');`,
+      };
+    }
+
+    return result;
+  }, [files]);
+
+  const hasContent = files.html || files.css || files.js;
+
+  return (
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      className={`flex flex-col h-full bg-zinc-900 ${className}`}
+    >
+      {/* 标签栏 */}
+      <div className="flex items-center border-b border-zinc-800 px-2">
+        <motion.button
+          onClick={() => setActiveTab('preview')}
+          className={`px-4 py-2 text-sm font-medium transition-colors relative ${
+            activeTab === 'preview'
+              ? 'text-white'
+              : 'text-zinc-500 hover:text-zinc-300'
+          }`}
+          whileHover={{ scale: 1.02 }}
+          whileTap={{ scale: 0.98 }}
+        >
+          预览
+          {activeTab === 'preview' && (
+            <motion.div
+              layoutId="activeTab"
+              className="absolute bottom-0 left-0 right-0 h-0.5 bg-blue-500"
+              transition={{ type: 'spring', stiffness: 500, damping: 30 }}
+            />
+          )}
+        </motion.button>
+        <motion.button
+          onClick={() => setActiveTab('console')}
+          className={`px-4 py-2 text-sm font-medium transition-colors relative ${
+            activeTab === 'console'
+              ? 'text-white'
+              : 'text-zinc-500 hover:text-zinc-300'
+          }`}
+          whileHover={{ scale: 1.02 }}
+          whileTap={{ scale: 0.98 }}
+        >
+          控制台
+          {activeTab === 'console' && (
+            <motion.div
+              layoutId="activeTab"
+              className="absolute bottom-0 left-0 right-0 h-0.5 bg-blue-500"
+              transition={{ type: 'spring', stiffness: 500, damping: 30 }}
+            />
+          )}
+        </motion.button>
+
+        {/* 更新指示器 */}
+        <AnimatePresence>
+          {isUpdating && (
+            <motion.div
+              initial={{ opacity: 0, scale: 0.8 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.8 }}
+              className="ml-auto mr-2 flex items-center gap-2 text-xs text-blue-400"
+            >
+              <motion.div
+                className="w-2 h-2 bg-blue-400 rounded-full"
+                animate={{ opacity: [1, 0.3, 1] }}
+                transition={{ duration: 1, repeat: Infinity }}
+              />
+              更新中...
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
+
+      {/* 内容区 */}
+      <div className="flex-1 min-h-0 relative">
+        <SandpackProvider
+          template="static"
+          files={sandpackFiles}
+          options={{
+            externalResources: [
+              'https://unpkg.com/playkit-sdk@latest/dist/playkit-sdk.umd.js',
+            ],
+          }}
+          theme="dark"
+        >
+          <AnimatePresence mode="wait">
+            {activeTab === 'preview' ? (
+              <motion.div
+                key="preview"
+                initial={{ opacity: 0, x: -10 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: 10 }}
+                transition={{ duration: 0.15 }}
+                className="h-full"
+              >
+                {/* 加载骨架屏 */}
+                <AnimatePresence>
+                  {!isLoaded && (
+                    <motion.div
+                      initial={{ opacity: 1 }}
+                      exit={{ opacity: 0 }}
+                      className="absolute inset-0 z-10 bg-zinc-900 p-4"
+                    >
+                      <Skeleton className="w-full h-full rounded-lg" />
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+
+                <SandpackPreview
+                  showNavigator={false}
+                  showRefreshButton={true}
+                  style={{ height: '100%' }}
+                />
+              </motion.div>
+            ) : (
+              <motion.div
+                key="console"
+                initial={{ opacity: 0, x: 10 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: -10 }}
+                transition={{ duration: 0.15 }}
+                className="h-full"
+              >
+                <SandpackConsole style={{ height: '100%' }} />
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </SandpackProvider>
+      </div>
+    </motion.div>
+  );
+}

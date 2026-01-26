@@ -1,0 +1,39 @@
+import { pgTable, text, timestamp, integer, json, uuid } from 'drizzle-orm/pg-core';
+
+// ToolCall 类型
+export interface ToolCall {
+  id: string;
+  toolName: string;
+  input: Record<string, unknown>;
+  output?: unknown;
+}
+
+// projects 表
+export const projects = pgTable('projects', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  userId: text('user_id').notNull(), // Clerk 用户 ID
+  title: text('title').notNull(),
+  currentVersion: integer('current_version').notNull().default(0),
+  playkitGameId: text('playkit_game_id').notNull(),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+  updatedAt: timestamp('updated_at').notNull().defaultNow(),
+});
+
+// messages 表
+export const messages = pgTable('messages', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  projectId: uuid('project_id')
+    .notNull()
+    .references(() => projects.id, { onDelete: 'cascade' }),
+  role: text('role', { enum: ['user', 'assistant'] }).notNull(),
+  content: text('content').notNull(),
+  toolCalls: json('tool_calls').$type<ToolCall[]>(),
+  versionCreated: integer('version_created'), // 此消息触发创建的版本号
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+});
+
+// 类型导出
+export type Project = typeof projects.$inferSelect;
+export type NewProject = typeof projects.$inferInsert;
+export type Message = typeof messages.$inferSelect;
+export type NewMessage = typeof messages.$inferInsert;
