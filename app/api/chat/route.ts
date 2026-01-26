@@ -15,14 +15,23 @@ export async function POST(request: Request) {
   }
 
   const body = await request.json();
-  const { projectId, message } = body as {
+
+  // AI SDK 6 sends messages as an array
+  const { projectId, messages: incomingMessages } = body as {
     projectId: string;
-    message: string;
+    messages: Array<{ role: string; content: string }>;
   };
 
-  if (!projectId || !message) {
-    return new Response("Missing projectId or message", { status: 400 });
+  if (!projectId || !incomingMessages?.length) {
+    return new Response("Missing projectId or messages", { status: 400 });
   }
+
+  // Get the latest user message
+  const lastMessage = incomingMessages[incomingMessages.length - 1];
+  if (lastMessage.role !== 'user') {
+    return new Response("Last message must be from user", { status: 400 });
+  }
+  const message = lastMessage.content;
 
   // 获取项目信息
   const project = await db.query.projects.findFirst({

@@ -41,8 +41,6 @@ export function ChatWindow({
 
   const { messages, sendMessage, status, error } = useChat({
     transport,
-    // @ts-expect-error - body is passed through transport options
-    body: { projectId },
   });
 
   const isLoading = status === 'streaming' || status === 'submitted';
@@ -73,9 +71,9 @@ export function ChatWindow({
   useEffect(() => {
     if (initialPrompt && !hasAutoSent && messages.length === 0) {
       setHasAutoSent(true);
-      sendMessage({ text: initialPrompt });
+      sendMessage({ text: initialPrompt }, { body: { projectId } });
     }
-  }, [initialPrompt, hasAutoSent, messages.length, sendMessage]);
+  }, [initialPrompt, hasAutoSent, messages.length, sendMessage, projectId]);
 
   // 获取消息文本内容
   function getMessageText(message: typeof messages[0]): string {
@@ -89,7 +87,7 @@ export function ChatWindow({
   // 处理发送
   function handleSend() {
     if (input.trim() && !isLoading) {
-      sendMessage({ text: input });
+      sendMessage({ text: input }, { body: { projectId } });
       setInput('');
     }
   }
