@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useCallback, use } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useUser, UserButton } from '@clerk/nextjs';
+import { useUser, UserButton, OrganizationSwitcher } from '@clerk/nextjs';
 import { Button } from '@/components/ui/button';
 import { ChatWindow } from '@/components/ChatWindow';
 import { GamePreview } from '@/components/GamePreview';

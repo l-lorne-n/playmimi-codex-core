@@ -2,13 +2,19 @@
 
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { useUser, SignInButton, UserButton } from '@clerk/nextjs';
+import { useUser, SignInButton, UserButton, OrganizationSwitcher } from '@clerk/nextjs';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Loader } from '@/components/ai-elements/loader';
 import { cn } from '@/lib/utils';
-import { Plus, MessageSquare, ChevronDown } from 'lucide-react';
+import { Plus, MessageSquare, ChevronDown, MoreHorizontal, Trash2 } from 'lucide-react';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 
 interface Project {
   id: string;
@@ -76,6 +82,18 @@ export default function HomePage() {
 
   const displayedProjects = showAllProjects ? projects : projects.slice(0, 8);
 
+  async function handleDeleteProject(projectId: string) {
+    // Optimistic update
+    setProjects((prev) => prev.filter((p) => p.id !== projectId));
+
+    try {
+      await fetch(`/api/projects/${projectId}`, { method: 'DELETE' });
+    } catch (error) {
+      console.error('Failed to delete project:', error);
+      loadProjects();
+    }
+  }
+
   if (!isLoaded) {
     return (
       <div className="flex h-screen items-center justify-center bg-white">
@@ -88,11 +106,25 @@ export default function HomePage() {
     <div className="flex h-screen bg-white">
       {/* 左侧边栏 */}
       <aside className="w-56 border-r border-zinc-200 flex flex-col bg-zinc-50">
-        {/* Logo */}
-        <div className="p-4 border-b border-zinc-200">
-          <div className="flex items-center gap-2">
-            <span className="text-lg font-semibold">PlayMimi</span>
-          </div>
+        {/* Organization Switcher */}
+        <div className="p-3 border-b border-zinc-200">
+          {isSignedIn ? (
+            <OrganizationSwitcher
+              appearance={{
+                elements: {
+                  rootBox: 'w-full',
+                  organizationSwitcherTrigger: 'w-full justify-between px-3 py-2 rounded-md border border-zinc-200 hover:bg-zinc-100',
+                },
+              }}
+              hidePersonal={false}
+              afterCreateOrganizationUrl="/"
+              afterSelectOrganizationUrl="/"
+            />
+          ) : (
+            <div className="flex items-center gap-2 px-3 py-2">
+              <span className="text-lg font-semibold">PlayMimi</span>
+            </div>
+          )}
         </div>
 
         {/* New Chat 按钮 */}
@@ -128,14 +160,34 @@ export default function HomePage() {
                 ) : (
                   <>
                     {displayedProjects.map((project) => (
-                      <button
+                      <div
                         key={project.id}
-                        onClick={() => router.push(`/project/${project.id}`)}
-                        className="w-full flex items-center gap-2 px-3 py-2 text-sm text-zinc-700 hover:bg-zinc-100 rounded-md text-left truncate"
+                        className="group flex items-center gap-1 px-2 py-1 rounded-md hover:bg-zinc-100"
                       >
-                        <MessageSquare className="h-4 w-4 flex-shrink-0 opacity-50" />
-                        <span className="truncate">{project.title}</span>
-                      </button>
+                        <button
+                          onClick={() => router.push(`/project/${project.id}`)}
+                          className="flex-1 flex items-center gap-2 py-1 text-sm text-zinc-700 text-left truncate"
+                        >
+                          <MessageSquare className="h-4 w-4 flex-shrink-0 opacity-50" />
+                          <span className="truncate">{project.title}</span>
+                        </button>
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <button className="p-1 rounded opacity-0 group-hover:opacity-100 hover:bg-zinc-200 transition-opacity">
+                              <MoreHorizontal className="h-4 w-4 text-zinc-500" />
+                            </button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end" className="w-40">
+                            <DropdownMenuItem
+                              onClick={() => handleDeleteProject(project.id)}
+                              className="text-red-600 focus:text-red-600"
+                            >
+                              <Trash2 className="h-4 w-4 mr-2" />
+                              Delete
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </div>
                     ))}
                     {projects.length > 8 && !showAllProjects && (
                       <button
