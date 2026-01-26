@@ -1,23 +1,14 @@
 'use client';
 
-import { useState, useEffect, useOptimistic, useTransition } from 'react';
+import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useUser, SignInButton, UserButton } from '@clerk/nextjs';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
-import { Card, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { ScrollArea } from '@/components/ui/scroll-area';
 import { Loader } from '@/components/ai-elements/loader';
-import { ProjectCardSkeleton, PageSkeleton } from '@/components/ui/skeleton';
-import {
-  motion,
-  AnimatePresence,
-  AnimatedList,
-  AnimatedListItem,
-  fadeInUp,
-  cardHover,
-  buttonPress,
-  defaultTransition,
-} from '@/components/ui/motion';
+import { cn } from '@/lib/utils';
+import { Plus, MessageSquare, ChevronDown } from 'lucide-react';
 
 interface Project {
   id: string;
@@ -34,13 +25,7 @@ export default function HomePage() {
   const [projects, setProjects] = useState<Project[]>([]);
   const [isCreating, setIsCreating] = useState(false);
   const [isLoadingProjects, setIsLoadingProjects] = useState(false);
-  const [isPending, startTransition] = useTransition();
-
-  // 乐观更新：项目列表
-  const [optimisticProjects, addOptimisticProject] = useOptimistic(
-    projects,
-    (state, newProject: Project) => [newProject, ...state]
-  );
+  const [showAllProjects, setShowAllProjects] = useState(false);
 
   // 加载用户项目
   useEffect(() => {
@@ -62,24 +47,11 @@ export default function HomePage() {
     }
   }
 
-  async function handleCreateGame() {
-    if (!description.trim()) return;
-
-    const tempId = `temp-${Date.now()}`;
-    const tempProject: Project = {
-      id: tempId,
-      title: description.slice(0, 50),
-      currentVersion: 0,
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-    };
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!description.trim() || isCreating) return;
 
     setIsCreating(true);
-
-    // 乐观更新：立即添加到列表
-    startTransition(() => {
-      addOptimisticProject(tempProject);
-    });
 
     try {
       const res = await fetch('/api/projects', {
@@ -93,206 +65,166 @@ export default function HomePage() {
 
       const data = await res.json();
       if (data.project) {
-        // 成功：跳转到编辑器
-        router.push(`/project/${data.project.id}`);
+        router.push(`/project/${data.project.id}?prompt=${encodeURIComponent(description)}`);
       }
     } catch (error) {
       console.error('Failed to create project:', error);
-      // 失败：刷新列表（移除乐观添加的项目）
-      loadProjects();
     } finally {
       setIsCreating(false);
     }
   }
 
-  // 删除项目（带乐观更新）
-  async function handleDeleteProject(projectId: string, e: React.MouseEvent) {
-    e.stopPropagation();
-    
-    // 乐观更新：立即从列表移除
-    setProjects((prev) => prev.filter((p) => p.id !== projectId));
-
-    try {
-      await fetch(`/api/projects/${projectId}`, { method: 'DELETE' });
-    } catch (error) {
-      console.error('Failed to delete project:', error);
-      // 失败：恢复列表
-      loadProjects();
-    }
-  }
+  const displayedProjects = showAllProjects ? projects : projects.slice(0, 8);
 
   if (!isLoaded) {
-    return <PageSkeleton />;
+    return (
+      <div className="flex h-screen items-center justify-center bg-white">
+        <Loader className="h-8 w-8" />
+      </div>
+    );
   }
 
   return (
-    <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      className="min-h-screen bg-zinc-50 dark:bg-zinc-950"
-    >
-      {/* 导航栏 */}
-      <motion.nav
-        initial={{ y: -20, opacity: 0 }}
-        animate={{ y: 0, opacity: 1 }}
-        transition={{ delay: 0.1, ...defaultTransition }}
-        className="border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900"
-      >
-        <div className="max-w-6xl mx-auto px-4 py-4 flex items-center justify-between">
-          <motion.h1
-            className="text-xl font-bold text-zinc-900 dark:text-white"
-            whileHover={{ scale: 1.02 }}
-          >
-            PlayMimi
-          </motion.h1>
-          <div className="flex items-center gap-4">
-            {isSignedIn ? (
-              <UserButton afterSignOutUrl="/" />
-            ) : (
-              <SignInButton mode="modal">
-                <motion.div {...buttonPress}>
-                  <Button variant="outline">登录</Button>
-                </motion.div>
-              </SignInButton>
-            )}
+    <div className="flex h-screen bg-white">
+      {/* 左侧边栏 */}
+      <aside className="w-56 border-r border-zinc-200 flex flex-col bg-zinc-50">
+        {/* Logo */}
+        <div className="p-4 border-b border-zinc-200">
+          <div className="flex items-center gap-2">
+            <span className="text-lg font-semibold">PlayMimi</span>
           </div>
         </div>
-      </motion.nav>
 
-      {/* 主内容 */}
-      <main className="max-w-6xl mx-auto px-4 py-12">
-        {/* 创建游戏区域 */}
-        <motion.section
-          initial="initial"
-          animate="animate"
-          variants={fadeInUp}
-          transition={{ delay: 0.2, ...defaultTransition }}
-          className="max-w-2xl mx-auto text-center mb-16"
-        >
-          <motion.h2
-            className="text-4xl font-bold text-zinc-900 dark:text-white mb-4"
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.3, ...defaultTransition }}
+        {/* New Chat 按钮 */}
+        <div className="p-3">
+          <Button
+            variant="outline"
+            className="w-full justify-between text-sm font-normal"
+            onClick={() => {
+              setDescription('');
+              router.push('/');
+            }}
           >
-            创建你的 AI 原生游戏
-          </motion.h2>
-          <motion.p
-            className="text-lg text-zinc-600 dark:text-zinc-400 mb-8"
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.4, ...defaultTransition }}
-          >
-            描述你想要的游戏，AI 会帮你生成可运行的代码
-          </motion.p>
-
-          <motion.div
-            className="space-y-4"
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.5, ...defaultTransition }}
-          >
-            <Textarea
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="例如：一个文字冒险游戏，玩家扮演一位魔法师，需要通过与 NPC 对话来解开古老的谜题..."
-              className="min-h-32 text-base transition-all duration-200 focus:ring-2 focus:ring-blue-500/50"
-              disabled={!isSignedIn}
-            />
-
-            {isSignedIn ? (
-              <motion.div {...buttonPress}>
-                <Button
-                  onClick={handleCreateGame}
-                  disabled={!description.trim() || isCreating || isPending}
-                  className="w-full transition-all duration-200"
-                  size="lg"
-                >
-                  {isCreating ? (
-                    <>
-                      <Loader className="mr-2 h-4 w-4" />
-                      创建中...
-                    </>
-                  ) : (
-                    '开始创建'
-                  )}
-                </Button>
-              </motion.div>
-            ) : (
-              <SignInButton mode="modal">
-                <motion.div {...buttonPress}>
-                  <Button className="w-full" size="lg">
-                    登录后开始创建
-                  </Button>
-                </motion.div>
-              </SignInButton>
-            )}
-          </motion.div>
-        </motion.section>
+            <span className="flex items-center gap-2">
+              <Plus className="h-4 w-4" />
+              New Chat
+            </span>
+            <ChevronDown className="h-4 w-4 opacity-50" />
+          </Button>
+        </div>
 
         {/* 项目列表 */}
         {isSignedIn && (
-          <motion.section
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.6, ...defaultTransition }}
-          >
-            <h3 className="text-2xl font-semibold text-zinc-900 dark:text-white mb-6">
-              我的游戏
-            </h3>
-
-            {isLoadingProjects ? (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                {[1, 2, 3].map((i) => (
-                  <ProjectCardSkeleton key={i} />
-                ))}
-              </div>
-            ) : optimisticProjects.length > 0 ? (
-              <AnimatedList className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                <AnimatePresence mode="popLayout">
-                  {optimisticProjects.map((project) => (
-                    <AnimatedListItem key={project.id}>
-                      <motion.div
-                        layout
-                        {...cardHover}
+          <div className="flex-1 flex flex-col min-h-0">
+            <div className="px-3 py-2">
+              <span className="text-xs font-medium text-zinc-500">Recents</span>
+            </div>
+            <ScrollArea className="flex-1 px-1">
+              <div className="space-y-0.5">
+                {isLoadingProjects ? (
+                  <div className="px-3 py-2">
+                    <Loader className="h-4 w-4" />
+                  </div>
+                ) : (
+                  <>
+                    {displayedProjects.map((project) => (
+                      <button
+                        key={project.id}
                         onClick={() => router.push(`/project/${project.id}`)}
+                        className="w-full flex items-center gap-2 px-3 py-2 text-sm text-zinc-700 hover:bg-zinc-100 rounded-md text-left truncate"
                       >
-                        <Card
-                          className={`cursor-pointer transition-colors ${
-                            project.id.startsWith('temp-')
-                              ? 'opacity-70 animate-pulse'
-                              : ''
-                          }`}
-                        >
-                          <CardHeader>
-                            <CardTitle className="line-clamp-1">
-                              {project.title}
-                            </CardTitle>
-                            <CardDescription>
-                              版本 {project.currentVersion} ·{' '}
-                              {new Date(project.updatedAt).toLocaleDateString(
-                                'zh-CN'
-                              )}
-                            </CardDescription>
-                          </CardHeader>
-                        </Card>
-                      </motion.div>
-                    </AnimatedListItem>
-                  ))}
-                </AnimatePresence>
-              </AnimatedList>
-            ) : (
-              <motion.div
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                className="text-center py-12 text-zinc-500 dark:text-zinc-400"
-              >
-                还没有项目，创建你的第一个游戏吧！
-              </motion.div>
-            )}
-          </motion.section>
+                        <MessageSquare className="h-4 w-4 flex-shrink-0 opacity-50" />
+                        <span className="truncate">{project.title}</span>
+                      </button>
+                    ))}
+                    {projects.length > 8 && !showAllProjects && (
+                      <button
+                        onClick={() => setShowAllProjects(true)}
+                        className="w-full flex items-center gap-2 px-3 py-2 text-sm text-zinc-500 hover:bg-zinc-100 rounded-md"
+                      >
+                        <span>Show More</span>
+                      </button>
+                    )}
+                  </>
+                )}
+              </div>
+            </ScrollArea>
+          </div>
         )}
+
+        {/* 底部用户区 */}
+        <div className="p-3 border-t border-zinc-200">
+          {isSignedIn ? (
+            <div className="flex items-center gap-2">
+              <UserButton afterSignOutUrl="/" />
+            </div>
+          ) : (
+            <SignInButton mode="modal">
+              <Button variant="outline" size="sm" className="w-full">
+                Sign In
+              </Button>
+            </SignInButton>
+          )}
+        </div>
+      </aside>
+
+      {/* 主内容区 */}
+      <main className="flex-1 flex flex-col">
+        {/* 顶部导航 - 简洁版 */}
+        <header className="h-12 border-b border-zinc-200 flex items-center px-4">
+          <div className="flex-1" />
+          <div className="flex items-center gap-2">
+            {isSignedIn && <UserButton afterSignOutUrl="/" />}
+          </div>
+        </header>
+
+        {/* 内容区 - 居中的输入框 */}
+        <div className="flex-1 flex flex-col items-center justify-center px-4">
+          <div className="w-full max-w-2xl">
+            <h1 className="text-3xl font-semibold text-zinc-900 text-center mb-8">
+              What do you want to create?
+            </h1>
+
+            <form onSubmit={handleSubmit}>
+              <div className="relative border border-zinc-200 rounded-xl shadow-sm focus-within:border-zinc-400 focus-within:ring-1 focus-within:ring-zinc-400">
+                <Textarea
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                  placeholder="Describe your game idea..."
+                  className="min-h-[120px] resize-none border-0 focus-visible:ring-0 text-base rounded-xl pr-20"
+                  disabled={!isSignedIn || isCreating}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && !e.shiftKey) {
+                      e.preventDefault();
+                      handleSubmit(e);
+                    }
+                  }}
+                />
+                <div className="absolute bottom-3 right-3">
+                  <Button
+                    type="submit"
+                    size="sm"
+                    disabled={!description.trim() || isCreating || !isSignedIn}
+                    className="rounded-lg"
+                  >
+                    {isCreating ? (
+                      <Loader className="h-4 w-4" />
+                    ) : (
+                      'Submit'
+                    )}
+                  </Button>
+                </div>
+              </div>
+            </form>
+
+            {!isSignedIn && (
+              <p className="text-center text-sm text-zinc-500 mt-4">
+                Please sign in to start creating
+              </p>
+            )}
+          </div>
+        </div>
       </main>
-    </motion.div>
+    </div>
   );
 }

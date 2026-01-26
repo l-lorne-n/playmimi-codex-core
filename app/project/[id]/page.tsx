@@ -1,20 +1,15 @@
 'use client';
 
 import { useEffect, useState, useCallback, use } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useUser, UserButton } from '@clerk/nextjs';
 import { Button } from '@/components/ui/button';
 import { ChatWindow } from '@/components/ChatWindow';
 import { GamePreview } from '@/components/GamePreview';
-import { EditorSkeleton } from '@/components/ui/skeleton';
-import {
-  motion,
-  AnimatePresence,
-  fadeInUp,
-  buttonPress,
-  defaultTransition,
-} from '@/components/ui/motion';
-import { ArrowLeft } from 'lucide-react';
+import { ScrollArea } from '@/components/ui/scroll-area';
+import { Loader } from '@/components/ai-elements/loader';
+import { cn } from '@/lib/utils';
+import { ArrowLeft, Plus, MessageSquare, PanelRightOpen, PanelRightClose } from 'lucide-react';
 
 interface Project {
   id: string;
@@ -36,6 +31,11 @@ interface GameFiles {
   js?: string;
 }
 
+interface SidebarProject {
+  id: string;
+  title: string;
+}
+
 export default function ProjectEditorPage({
   params,
 }: {
@@ -43,6 +43,7 @@ export default function ProjectEditorPage({
 }) {
   const { id } = use(params);
   const router = useRouter();
+  const searchParams = useSearchParams();
   const { isSignedIn, isLoaded } = useUser();
 
   const [project, setProject] = useState<Project | null>(null);
@@ -51,6 +52,23 @@ export default function ProjectEditorPage({
   const [isLoadingProject, setIsLoadingProject] = useState(true);
   const [isUpdatingPreview, setIsUpdatingPreview] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [showPreview, setShowPreview] = useState(false);
+  const [sidebarProjects, setSidebarProjects] = useState<SidebarProject[]>([]);
+  const [initialPrompt, setInitialPrompt] = useState<string | null>(null);
+
+  // 检查是否有文件
+  const hasFiles = !!(gameFiles.html || gameFiles.css || gameFiles.js);
+
+  // 加载侧边栏项目
+  const loadSidebarProjects = useCallback(async () => {
+    try {
+      const res = await fetch('/api/projects');
+      const data = await res.json();
+      setSidebarProjects(data.projects?.slice(0, 10) || []);
+    } catch (err) {
+      console.error('Failed to load sidebar projects:', err);
+    }
+  }, []);
 
   // 加载项目数据
   const loadProject = useCallback(async () => {
@@ -72,7 +90,9 @@ export default function ProjectEditorPage({
       setMessages(data.messages || []);
 
       // 加载游戏文件
-      await loadGameFiles(data.project.id, data.project.currentVersion);
+      if (data.project.currentVersion > 0) {
+        await loadGameFiles(data.project.id, data.project.currentVersion);
+      }
     } catch (err) {
       console.error('Failed to load project:', err);
       setError('加载项目失败');
@@ -85,7 +105,6 @@ export default function ProjectEditorPage({
   async function loadGameFiles(projectId: string, version: number) {
     setIsUpdatingPreview(true);
     try {
-      // 尝试加载各个文件
       const baseUrl = `${process.env.NEXT_PUBLIC_BLOB_URL || ''}/projects/${projectId}/v${version}`;
 
       const [htmlRes, cssRes, jsRes] = await Promise.allSettled([
@@ -107,6 +126,11 @@ export default function ProjectEditorPage({
       }
 
       setGameFiles(files);
+
+      // 如果有文件，自动显示预览
+      if (files.html || files.css || files.js) {
+        setShowPreview(true);
+      }
     } catch (err) {
       console.error('Failed to load game files:', err);
     } finally {
@@ -117,10 +141,8 @@ export default function ProjectEditorPage({
   // 处理工具调用（用于刷新预览）
   function handleToolCall(toolName: string) {
     if (toolName === 'writeFile' || toolName === 'deleteFile') {
-      // 重新加载游戏文件
       if (project) {
         loadGameFiles(project.id, project.currentVersion + 1);
-        // 更新版本号
         setProject((prev) =>
           prev ? { ...prev, currentVersion: prev.currentVersion + 1 } : prev
         );
@@ -131,8 +153,17 @@ export default function ProjectEditorPage({
   useEffect(() => {
     if (isLoaded && isSignedIn) {
       loadProject();
+      loadSidebarProjects();
     }
-  }, [isLoaded, isSignedIn, loadProject]);
+
+    // 获取 URL 中的初始 prompt
+    const prompt = searchParams.get('prompt');
+    if (prompt) {
+      setInitialPrompt(prompt);
+      // 清除 URL 中的 prompt 参数
+      router.replace(`/project/${id}`, { scroll: false });
+    }
+  }, [isLoaded, isSignedIn, loadProject, loadSidebarProjects, searchParams, id, router]);
 
   // 未登录
   if (isLoaded && !isSignedIn) {
@@ -142,116 +173,150 @@ export default function ProjectEditorPage({
 
   // 加载中
   if (!isLoaded || isLoadingProject) {
-    return <EditorSkeleton />;
+    return (
+      <div className="flex h-screen items-center justify-center bg-white">
+        <Loader className="h-8 w-8" />
+      </div>
+    );
   }
 
   // 错误状态
   if (error) {
     return (
-      <motion.div
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        className="flex min-h-screen flex-col items-center justify-center bg-zinc-950 text-white"
-      >
-        <motion.div
-          initial={{ scale: 0.9, opacity: 0 }}
-          animate={{ scale: 1, opacity: 1 }}
-          transition={defaultTransition}
-          className="text-center"
-        >
-          <motion.div
-            initial={{ y: -10 }}
-            animate={{ y: 0 }}
-            className="text-6xl mb-4"
-          >
-            😕
-          </motion.div>
-          <p className="text-lg mb-6 text-zinc-400">{error}</p>
-          <motion.div {...buttonPress}>
-            <Button onClick={() => router.push('/')} size="lg">
-              返回首页
-            </Button>
-          </motion.div>
-        </motion.div>
-      </motion.div>
+      <div className="flex h-screen flex-col items-center justify-center bg-white">
+        <div className="text-center">
+          <p className="text-lg mb-6 text-zinc-600">{error}</p>
+          <Button onClick={() => router.push('/')}>
+            返回首页
+          </Button>
+        </div>
+      </div>
     );
   }
 
   return (
-    <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      className="flex flex-col h-screen bg-zinc-950"
-    >
-      {/* 顶部导航 */}
-      <motion.header
-        initial={{ y: -20, opacity: 0 }}
-        animate={{ y: 0, opacity: 1 }}
-        transition={{ delay: 0.1, ...defaultTransition }}
-        className="flex items-center justify-between px-4 py-2 border-b border-zinc-800 bg-zinc-900"
-      >
-        <div className="flex items-center gap-4">
-          <motion.div {...buttonPress}>
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={() => router.push('/')}
-              className="text-zinc-400 hover:text-white transition-colors"
-            >
-              <ArrowLeft className="h-5 w-5" />
-            </Button>
-          </motion.div>
-          <motion.h1
-            initial={{ opacity: 0, x: -10 }}
-            animate={{ opacity: 1, x: 0 }}
-            transition={{ delay: 0.2, ...defaultTransition }}
-            className="text-lg font-medium text-white truncate max-w-[300px]"
+    <div className="flex h-screen bg-white">
+      {/* 左侧边栏 */}
+      <aside className="w-56 border-r border-zinc-200 flex flex-col bg-zinc-50">
+        {/* Logo */}
+        <div className="p-4 border-b border-zinc-200">
+          <button
+            onClick={() => router.push('/')}
+            className="flex items-center gap-2 hover:opacity-80"
           >
-            {project?.title}
-          </motion.h1>
-          <motion.span
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ delay: 0.3 }}
-            className="text-sm text-zinc-500 bg-zinc-800 px-2 py-0.5 rounded"
-          >
-            v{project?.currentVersion}
-          </motion.span>
+            <span className="text-lg font-semibold">PlayMimi</span>
+          </button>
         </div>
-        <UserButton afterSignOutUrl="/" />
-      </motion.header>
+
+        {/* New Chat 按钮 */}
+        <div className="p-3">
+          <Button
+            variant="outline"
+            className="w-full justify-start text-sm font-normal"
+            onClick={() => router.push('/')}
+          >
+            <Plus className="h-4 w-4 mr-2" />
+            New Chat
+          </Button>
+        </div>
+
+        {/* 项目列表 */}
+        <div className="flex-1 flex flex-col min-h-0">
+          <div className="px-3 py-2">
+            <span className="text-xs font-medium text-zinc-500">Recents</span>
+          </div>
+          <ScrollArea className="flex-1 px-1">
+            <div className="space-y-0.5">
+              {sidebarProjects.map((proj) => (
+                <button
+                  key={proj.id}
+                  onClick={() => router.push(`/project/${proj.id}`)}
+                  className={cn(
+                    "w-full flex items-center gap-2 px-3 py-2 text-sm rounded-md text-left truncate",
+                    proj.id === id
+                      ? "bg-zinc-200 text-zinc-900"
+                      : "text-zinc-700 hover:bg-zinc-100"
+                  )}
+                >
+                  <MessageSquare className="h-4 w-4 flex-shrink-0 opacity-50" />
+                  <span className="truncate">{proj.title}</span>
+                </button>
+              ))}
+            </div>
+          </ScrollArea>
+        </div>
+
+        {/* 底部用户区 */}
+        <div className="p-3 border-t border-zinc-200">
+          <div className="flex items-center gap-2">
+            <UserButton afterSignOutUrl="/" />
+          </div>
+        </div>
+      </aside>
 
       {/* 主内容区 */}
-      <div className="flex-1 flex min-h-0">
-        {/* 左侧：对话窗口 */}
-        <motion.div
-          initial={{ opacity: 0, x: -20 }}
-          animate={{ opacity: 1, x: 0 }}
-          transition={{ delay: 0.2, ...defaultTransition }}
-          className="w-1/2 border-r border-zinc-800 flex flex-col"
-        >
-          <ChatWindow
-            projectId={id}
-            initialMessages={messages}
-            onToolCall={handleToolCall}
-            className="flex-1"
-          />
-        </motion.div>
+      <div className="flex-1 flex flex-col min-w-0">
+        {/* 顶部导航 */}
+        <header className="h-12 border-b border-zinc-200 flex items-center px-4 gap-4">
+          <h1 className="text-sm font-medium text-zinc-900 truncate">
+            {project?.title}
+          </h1>
+          {project && project.currentVersion > 0 && (
+            <span className="text-xs text-zinc-500 bg-zinc-100 px-2 py-0.5 rounded">
+              v{project.currentVersion}
+            </span>
+          )}
+          <div className="flex-1" />
+          {hasFiles && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setShowPreview(!showPreview)}
+              className="text-zinc-600"
+            >
+              {showPreview ? (
+                <>
+                  <PanelRightClose className="h-4 w-4 mr-2" />
+                  Hide Preview
+                </>
+              ) : (
+                <>
+                  <PanelRightOpen className="h-4 w-4 mr-2" />
+                  Show Preview
+                </>
+              )}
+            </Button>
+          )}
+        </header>
 
-        {/* 右侧：游戏预览 */}
-        <motion.div
-          initial={{ opacity: 0, x: 20 }}
-          animate={{ opacity: 1, x: 0 }}
-          transition={{ delay: 0.3, ...defaultTransition }}
-          className="w-1/2 flex flex-col"
-        >
-          <GamePreview
-            files={gameFiles}
-            isUpdating={isUpdatingPreview}
-            className="flex-1"
-          />
-        </motion.div>
+        {/* 内容区 */}
+        <div className="flex-1 flex min-h-0">
+          {/* 对话窗口 */}
+          <div className={cn(
+            "flex flex-col transition-all duration-300",
+            showPreview && hasFiles ? "w-1/2 border-r border-zinc-200" : "w-full"
+          )}>
+            <ChatWindow
+              projectId={id}
+              initialMessages={messages}
+              initialPrompt={initialPrompt}
+              onToolCall={handleToolCall}
+              className="flex-1"
+            />
+          </div>
+
+          {/* 游戏预览 - 只在有文件时显示 */}
+          {showPreview && hasFiles && (
+            <div className="w-1/2 flex flex-col">
+              <GamePreview
+                files={gameFiles}
+                isUpdating={isUpdatingPreview}
+                className="flex-1"
+              />
+            </div>
+          )}
+        </div>
       </div>
-    </motion.div>
+    </div>
   );
 }
