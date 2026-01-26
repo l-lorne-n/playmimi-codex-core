@@ -8,6 +8,13 @@
       "when": 1769443125412,
       "tag": "0000_powerful_forgotten_one",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1769448381202,
+      "tag": "0001_small_sphinx",
+      "breakpoints": true
     }
   ]
 }

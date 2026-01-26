@@ -24,11 +24,20 @@ interface Project {
   playkitGameId: string;
 }
 
+interface ToolCall {
+  id: string;
+  toolName: string;
+  input: Record<string, unknown>;
+  output?: unknown;
+}
+
 interface Message {
   id: string;
   role: 'user' | 'assistant';
   content: string;
   versionCreated?: number;
+  versionBefore?: number;
+  toolCalls?: ToolCall[];
 }
 
 interface GameFiles {
@@ -351,9 +360,11 @@ export default function ProjectEditorPage({
           )}>
             <ChatWindow
               projectId={id}
+              projectTitle={project?.title}
               initialMessages={messages}
               initialPrompt={initialPrompt}
               onToolCall={handleToolCall}
+              onMessageEdit={() => loadProject()}
               className="flex-1"
             />
           </div>

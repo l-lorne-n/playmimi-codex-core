@@ -7,49 +7,319 @@ import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Loader } from '@/components/ai-elements/loader';
+import {
+  Tool,
+  ToolHeader,
+  ToolContent,
+  ToolInput,
+  ToolOutput,
+} from '@/components/ai-elements/tool';
+import {
+  Commit,
+  CommitHeader,
+  CommitInfo,
+  CommitMessage,
+  CommitMetadata,
+  CommitContent,
+  CommitFiles,
+  CommitFile,
+  CommitFileInfo,
+  CommitFileIcon,
+  CommitFilePath,
+  CommitFileStatus,
+} from '@/components/ai-elements/commit';
 import { cn } from '@/lib/utils';
-import { isStaticToolUIPart, getStaticToolName, type UIMessage } from 'ai';
-import { Send } from 'lucide-react';
+import {
+  isStaticToolUIPart,
+  isDynamicToolUIPart,
+  getStaticToolName,
+  type UIMessage,
+  type UIMessagePart,
+} from 'ai';
+import { Send, Pencil, X, Check } from 'lucide-react';
+import type { ToolCall } from '@/lib/db/schema';
 
 interface ChatWindowProps {
   projectId: string;
+  projectTitle?: string;
   initialMessages?: Array<{
     id: string;
     role: 'user' | 'assistant';
     content: string;
+    toolCalls?: ToolCall[];
+    versionCreated?: number;
+    versionBefore?: number;
   }>;
   initialPrompt?: string | null;
   onToolCall?: (toolName: string, args: unknown) => void;
+  onMessageEdit?: () => void;
   className?: string;
+}
+
+// 格式化工具名称
+function formatToolName(name: string): string {
+  return name
+    .replace(/([A-Z])/g, ' $1')
+    .replace(/^./, (s) => s.toUpperCase())
+    .trim();
+}
+
+// 获取消息文本内容
+function getMessageText(message: UIMessage): string {
+  if (!message.parts) return '';
+  return message.parts
+    .filter((part): part is { type: 'text'; text: string } => part.type === 'text')
+    .map((part) => part.text)
+    .join('');
+}
+
+// 渲染消息部分
+function renderMessagePart(part: UIMessagePart, index: number) {
+  // 文本部分
+  if (part.type === 'text') {
+    return (
+      <div key={index} className="whitespace-pre-wrap text-sm leading-relaxed">
+        {part.text}
+      </div>
+    );
+  }
+
+  // 工具部分
+  if (isStaticToolUIPart(part) || isDynamicToolUIPart(part)) {
+    const toolName = isStaticToolUIPart(part)
+      ? getStaticToolName(part)
+      : part.toolName;
+
+    return (
+      <Tool key={index} defaultOpen={part.state !== 'output-available'}>
+        <ToolHeader
+          type={part.type}
+          state={part.state}
+          title={formatToolName(toolName)}
+        />
+        <ToolContent>
+          <ToolInput input={part.input} />
+          {part.state === 'output-available' && (
+            <ToolOutput output={part.output} errorText={part.errorText} />
+          )}
+        </ToolContent>
+      </Tool>
+    );
+  }
+
+  return null;
+}
+
+// 用户消息组件
+function UserMessage({
+  message,
+  onEdit,
+  isLoading,
+}: {
+  message: UIMessage;
+  onEdit: (content: string) => void;
+  isLoading: boolean;
+}) {
+  const [isEditing, setIsEditing] = useState(false);
+  const [editContent, setEditContent] = useState('');
+  const textContent = getMessageText(message);
+
+  if (isEditing) {
+    return (
+      <div className="flex gap-3 justify-end">
+        <div className="max-w-[85%] w-full space-y-2">
+          <Textarea
+            value={editContent}
+            onChange={(e) => setEditContent(e.target.value)}
+            className="min-h-[80px]"
+            autoFocus
+          />
+          <div className="flex gap-2 justify-end">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setIsEditing(false)}
+            >
+              <X className="h-4 w-4 mr-1" /> Cancel
+            </Button>
+            <Button
+              size="sm"
+              onClick={() => {
+                onEdit(editContent);
+                setIsEditing(false);
+              }}
+              disabled={!editContent.trim()}
+            >
+              <Check className="h-4 w-4 mr-1" /> Save & Regenerate
+            </Button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="group flex gap-3 justify-end">
+      <Button
+        variant="ghost"
+        size="icon"
+        className="opacity-0 group-hover:opacity-100 h-8 w-8 transition-opacity"
+        onClick={() => {
+          setEditContent(textContent);
+          setIsEditing(true);
+        }}
+        disabled={isLoading}
+      >
+        <Pencil className="h-4 w-4" />
+      </Button>
+      <div className="max-w-[85%] rounded-2xl px-4 py-3 bg-zinc-900 text-white">
+        <div className="whitespace-pre-wrap text-sm leading-relaxed">
+          {textContent}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// 版本卡片组件
+function VersionCard({
+  version,
+  projectTitle,
+  filesChanged,
+}: {
+  version: number;
+  projectTitle?: string;
+  filesChanged: Array<{ path: string; status: 'added' | 'modified' | 'deleted' }>;
+}) {
+  if (filesChanged.length === 0) return null;
+
+  return (
+    <Commit defaultOpen={false}>
+      <CommitHeader>
+        <CommitInfo>
+          <CommitMessage>
+            Generated {projectTitle || 'Project'} v{version}
+          </CommitMessage>
+          <CommitMetadata>
+            <span className="text-xs bg-green-100 text-green-700 px-2 py-0.5 rounded">
+              v{version}
+            </span>
+            <span>{filesChanged.length} files</span>
+          </CommitMetadata>
+        </CommitInfo>
+      </CommitHeader>
+      <CommitContent>
+        <CommitFiles>
+          {filesChanged.map((file) => (
+            <CommitFile key={file.path}>
+              <CommitFileInfo>
+                <CommitFileStatus status={file.status} />
+                <CommitFileIcon />
+                <CommitFilePath>{file.path}</CommitFilePath>
+              </CommitFileInfo>
+            </CommitFile>
+          ))}
+        </CommitFiles>
+      </CommitContent>
+    </Commit>
+  );
+}
+
+// 助手消息组件
+function AssistantMessage({
+  message,
+  versionCreated,
+  projectTitle,
+  toolCalls,
+}: {
+  message: UIMessage;
+  versionCreated?: number;
+  projectTitle?: string;
+  toolCalls?: ToolCall[];
+}) {
+  const filesChanged = useMemo(() => {
+    if (!toolCalls) return [];
+    return toolCalls
+      .filter((tc) => tc.toolName === 'writeFile' || tc.toolName === 'deleteFile')
+      .map((tc) => ({
+        path: (tc.input as { path?: string })?.path || 'unknown',
+        status: tc.toolName === 'deleteFile' ? 'deleted' as const : 'added' as const,
+      }));
+  }, [toolCalls]);
+
+  return (
+    <div className="flex flex-col gap-3">
+      {/* 版本卡片 - 如果有文件变更 */}
+      {versionCreated && filesChanged.length > 0 && (
+        <VersionCard
+          version={versionCreated}
+          projectTitle={projectTitle}
+          filesChanged={filesChanged}
+        />
+      )}
+
+      {/* 消息内容 */}
+      <div className="flex gap-3 justify-start">
+        <div className="max-w-[85%] rounded-2xl px-4 py-3 bg-zinc-100 text-zinc-900 space-y-3">
+          {message.parts.map((part, i) => renderMessagePart(part, i))}
+        </div>
+      </div>
+    </div>
+  );
 }
 
 export function ChatWindow({
   projectId,
+  projectTitle,
   initialMessages = [],
   initialPrompt,
   onToolCall,
+  onMessageEdit,
   className,
 }: ChatWindowProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const [input, setInput] = useState('');
   const [hasAutoSent, setHasAutoSent] = useState(false);
 
+  // 存储初始消息的元数据（toolCalls, versionCreated等）
+  const messageMetaRef = useRef<
+    Map<string, { toolCalls?: ToolCall[]; versionCreated?: number; versionBefore?: number }>
+  >(new Map());
+
+  // 初始化消息元数据
+  useEffect(() => {
+    const metaMap = new Map<
+      string,
+      { toolCalls?: ToolCall[]; versionCreated?: number; versionBefore?: number }
+    >();
+    initialMessages.forEach((m) => {
+      metaMap.set(m.id, {
+        toolCalls: m.toolCalls,
+        versionCreated: m.versionCreated,
+        versionBefore: m.versionBefore,
+      });
+    });
+    messageMetaRef.current = metaMap;
+  }, [initialMessages]);
+
   // 使用 WorkflowChatTransport 实现可恢复流
-  // Pass projectId as query parameter since body options have known issues
-  const transport = useMemo(() => new WorkflowChatTransport({
-    api: `/api/chat?projectId=${encodeURIComponent(projectId)}`,
-  }), [projectId]);
+  const transport = useMemo(
+    () =>
+      new WorkflowChatTransport({
+        api: `/api/chat?projectId=${encodeURIComponent(projectId)}`,
+      }),
+    [projectId]
+  );
 
   const { messages, sendMessage, setMessages, status, error } = useChat({
     transport,
   });
 
-  // Load initial messages (workaround for known useChat issue)
+  // 加载初始消息
   const [hasLoadedInitial, setHasLoadedInitial] = useState(false);
   useEffect(() => {
     if (initialMessages.length > 0 && !hasLoadedInitial) {
       setHasLoadedInitial(true);
-      // Convert to UIMessage format
       const uiMessages: UIMessage[] = initialMessages.map((m) => ({
         id: m.id,
         role: m.role,
@@ -92,20 +362,39 @@ export function ChatWindow({
     }
   }, [initialPrompt, hasAutoSent, messages.length, sendMessage]);
 
-  // 获取消息文本内容
-  function getMessageText(message: typeof messages[0]): string {
-    if (!message.parts) return '';
-    return message.parts
-      .filter((part): part is { type: 'text'; text: string } => part.type === 'text')
-      .map(part => part.text)
-      .join('');
-  }
-
   // 处理发送
   function handleSend() {
     if (input.trim() && !isLoading) {
       sendMessage({ text: input });
       setInput('');
+    }
+  }
+
+  // 处理消息编辑
+  async function handleEditMessage(messageId: string, newContent: string) {
+    try {
+      // 调用编辑 API
+      const res = await fetch('/api/chat/edit', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ projectId, messageId, newContent }),
+      });
+
+      if (!res.ok) {
+        throw new Error('Failed to edit message');
+      }
+
+      // 清空本地消息
+      setMessages([]);
+      setHasLoadedInitial(false);
+
+      // 通知父组件刷新
+      onMessageEdit?.();
+
+      // 发送编辑后的消息
+      sendMessage({ text: newContent });
+    } catch (err) {
+      console.error('Failed to edit message:', err);
     }
   }
 
@@ -120,28 +409,30 @@ export function ChatWindow({
             </div>
           )}
 
-          {messages.map((message) => (
-            <div
-              key={message.id}
-              className={cn(
-                'flex gap-3',
-                message.role === 'user' ? 'justify-end' : 'justify-start'
-              )}
-            >
-              <div
-                className={cn(
-                  'max-w-[85%] rounded-2xl px-4 py-3',
-                  message.role === 'user'
-                    ? 'bg-zinc-900 text-white'
-                    : 'bg-zinc-100 text-zinc-900'
-                )}
-              >
-                <div className="whitespace-pre-wrap text-sm leading-relaxed">
-                  {getMessageText(message)}
-                </div>
-              </div>
-            </div>
-          ))}
+          {messages.map((message) => {
+            const meta = messageMetaRef.current.get(message.id);
+
+            if (message.role === 'user') {
+              return (
+                <UserMessage
+                  key={message.id}
+                  message={message}
+                  onEdit={(content) => handleEditMessage(message.id, content)}
+                  isLoading={isLoading}
+                />
+              );
+            }
+
+            return (
+              <AssistantMessage
+                key={message.id}
+                message={message}
+                versionCreated={meta?.versionCreated}
+                projectTitle={projectTitle}
+                toolCalls={meta?.toolCalls}
+              />
+            );
+          })}
 
           {isLoading && (
             <div className="flex gap-3 justify-start">

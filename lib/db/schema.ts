@@ -29,6 +29,7 @@ export const messages = pgTable('messages', {
   content: text('content').notNull(),
   toolCalls: json('tool_calls').$type<ToolCall[]>(),
   versionCreated: integer('version_created'), // 此消息触发创建的版本号
+  versionBefore: integer('version_before'), // 发送消息时的版本号
   createdAt: timestamp('created_at').notNull().defaultNow(),
 });
 

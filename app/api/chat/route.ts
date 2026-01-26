@@ -104,6 +104,7 @@ export async function POST(request: Request) {
     projectId,
     role: "user",
     content: message,
+    versionBefore: project.currentVersion,
   });
 
   // 启动 Workflow（可恢复的长流程）
@@ -150,6 +151,7 @@ export async function POST(request: Request) {
         input: tc.args,
       })),
       versionCreated: newVersion,
+      versionBefore: project.currentVersion,
     });
   });
 
