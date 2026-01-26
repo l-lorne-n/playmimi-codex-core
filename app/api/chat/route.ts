@@ -1,22 +1,17 @@
-import { streamText, type CoreMessage } from 'ai';
-import { createGoogleGenerativeAI } from '@ai-sdk/google';
-import { auth } from '@clerk/nextjs/server';
-import { db, projects, messages } from '@/lib/db';
-import { eq } from 'drizzle-orm';
-import { createAgentTools } from '@/lib/agent/tools';
-import { buildSystemPrompt } from '@/lib/agent/system-prompt';
-import * as blob from '@/lib/blob';
-
-// 初始化 Google AI
-const google = createGoogleGenerativeAI({
-  apiKey: process.env.GOOGLE_AI_API_KEY,
-});
+import { type CoreMessage } from "ai";
+import { start } from "workflow/api";
+import { auth } from "@clerk/nextjs/server";
+import { db, projects, messages } from "@/lib/db";
+import { eq } from "drizzle-orm";
+import { buildSystemPrompt } from "@/lib/agent/system-prompt";
+import * as blob from "@/lib/blob";
+import { chatWorkflow } from "@/lib/agent/chat-workflow";
 
 export async function POST(request: Request) {
   // 验证用户身份
   const { userId } = await auth();
   if (!userId) {
-    return new Response('Unauthorized', { status: 401 });
+    return new Response("Unauthorized", { status: 401 });
   }
 
   const body = await request.json();
@@ -26,7 +21,7 @@ export async function POST(request: Request) {
   };
 
   if (!projectId || !message) {
-    return new Response('Missing projectId or message', { status: 400 });
+    return new Response("Missing projectId or message", { status: 400 });
   }
 
   // 获取项目信息
@@ -35,11 +30,11 @@ export async function POST(request: Request) {
   });
 
   if (!project) {
-    return new Response('Project not found', { status: 404 });
+    return new Response("Project not found", { status: 404 });
   }
 
   if (project.userId !== userId) {
-    return new Response('Forbidden', { status: 403 });
+    return new Response("Forbidden", { status: 403 });
   }
 
   // 获取历史消息
@@ -61,69 +56,75 @@ export async function POST(request: Request) {
 
   // 构建消息历史
   const coreMessages: CoreMessage[] = historyMessages.map((m) => ({
-    role: m.role as 'user' | 'assistant',
+    role: m.role as "user" | "assistant",
     content: m.content,
   }));
 
   // 添加当前用户消息
-  coreMessages.push({ role: 'user', content: message });
+  coreMessages.push({ role: "user", content: message });
 
   // 保存用户消息到数据库
   await db.insert(messages).values({
     projectId,
-    role: 'user',
+    role: "user",
     content: message,
   });
 
-  // 创建 Agent 工具
-  const tools = createAgentTools(projectId, project.currentVersion);
-
-  // 流式生成响应
-  const result = streamText({
-    model: google('gemini-2.5-flash-preview-05-20'),
-    system: systemPrompt,
+  // 启动 Workflow（可恢复的长流程）
+  const run = await start(chatWorkflow, {
     messages: coreMessages,
-    tools,
-    maxSteps: 10, // 允许多步工具调用
-    onFinish: async ({ text, toolCalls }) => {
-      // 检查是否有文件写入操作
-      const hasFileWrite = toolCalls?.some(
-        (tc) => tc.toolName === 'writeFile' || tc.toolName === 'deleteFile'
-      );
-
-      // 如果有文件变更，创建新版本
-      let newVersion: number | undefined;
-      if (hasFileWrite) {
-        newVersion = project.currentVersion + 1;
-        
-        // 复制当前版本到新版本
-        await blob.copyVersion(projectId, project.currentVersion, newVersion);
-        
-        // 更新项目版本号
-        await db
-          .update(projects)
-          .set({ 
-            currentVersion: newVersion,
-            updatedAt: new Date(),
-          })
-          .where(eq(projects.id, projectId));
-      }
-
-      // 保存 AI 响应到数据库
-      await db.insert(messages).values({
-        projectId,
-        role: 'assistant',
-        content: text,
-        toolCalls: toolCalls?.map((tc) => ({
-          id: tc.toolCallId,
-          toolName: tc.toolName,
-          input: tc.args as Record<string, unknown>,
-        })),
-        versionCreated: newVersion,
-      });
-    },
+    systemPrompt,
+    projectId,
+    version: project.currentVersion,
   });
 
-  // 返回流式响应
-  return result.toDataStreamResponse();
+  // 监听 workflow 完成事件，保存结果
+  run.result.then(async (result) => {
+    // 检查是否有文件写入操作
+    const hasFileWrite = result.toolCalls?.some(
+      (tc) => tc.toolName === "writeFile" || tc.toolName === "deleteFile"
+    );
+
+    // 如果有文件变更，创建新版本
+    let newVersion: number | undefined;
+    if (hasFileWrite) {
+      newVersion = project.currentVersion + 1;
+
+      // 复制当前版本到新版本
+      await blob.copyVersion(projectId, project.currentVersion, newVersion);
+
+      // 更新项目版本号
+      await db
+        .update(projects)
+        .set({
+          currentVersion: newVersion,
+          updatedAt: new Date(),
+        })
+        .where(eq(projects.id, projectId));
+    }
+
+    // 保存 AI 响应到数据库
+    await db.insert(messages).values({
+      projectId,
+      role: "assistant",
+      content: result.text,
+      toolCalls: result.toolCalls?.map((tc) => ({
+        id: tc.toolCallId,
+        toolName: tc.toolName,
+        input: tc.args,
+      })),
+      versionCreated: newVersion,
+    });
+  });
+
+  // 返回可恢复的流式响应
+  // x-workflow-run-id 允许客户端断线后恢复流
+  return new Response(run.readable, {
+    headers: {
+      "Content-Type": "text/event-stream",
+      "Cache-Control": "no-cache",
+      Connection: "keep-alive",
+      "x-workflow-run-id": run.id,
+    },
+  });
 }

@@ -249,7 +249,7 @@ graph TB
 | 游戏预览 | Sandpack | CodeSandbox 开源组件，内置 console |
 | 图像生成 | google/gemini-2.5-flash-image via AI Gateway | 不用 generateImage |
 | 部署域名 | `playmimi.playkit.ai` | MVP 使用 PlayKit 子域名 |
-| Workflow DevKit | MVP 不使用 | 后续迭代考虑 |
+| Workflow DevKit | **使用** | 实现可恢复流、断线重连、工具自动重试 |
 
 ---
 
@@ -581,7 +581,7 @@ playmimi/
 - 角色配置表单
 - 发布功能
 - 版本回退 UI（只保留最新版本可编辑）
-- Workflow DevKit 集成
+- ~~Workflow DevKit 集成~~ ✅ 已集成
 
 ---
 
@@ -874,8 +874,8 @@ sdk.on('error', (error) => {
 ### 长对话中断连接
 
 - 对话历史存储在数据库，刷新页面可恢复
-- 正在进行的 AI 生成会丢失，需要用户重新发送
-- 后续考虑使用 Workflow DevKit 实现可恢复的长流程
+- ✅ **已集成 Workflow DevKit**：正在进行的 AI 生成可通过 `x-workflow-run-id` 恢复
+- 客户端使用 `WorkflowChatTransport` 自动处理断线重连
 
 ### 图像生成失败
 
@@ -916,9 +916,10 @@ sdk.on('error', (error) => {
 - [ ] 硬编码 Agent Rule（待 PlayKit 提供或使用通用规则）
 
 ### AI Agent
-- [ ] 实现 5 个 Agent 工具（writeFile, readFile, listFiles, deleteFile, generateImage）
-- [ ] 硬编码 System Prompt（SDK 文档 + Agent Rule + 可用模型）
-- [ ] 实现 /api/chat：streamText + 工具调用 + 版本创建 + 错误处理
+- [x] 实现 5 个 Agent 工具（writeFile, readFile, listFiles, deleteFile, generateImage）
+- [x] 硬编码 System Prompt（SDK 文档 + Agent Rule + 可用模型）
+- [x] 实现 /api/chat：**Workflow DevKit + streamText** + 工具调用 + 版本创建
+- [x] 集成 Workflow DevKit 实现可恢复流（`lib/agent/chat-workflow.ts`）
 
 ### 前端页面
 - [ ] 构建首页：游戏描述输入框 + 项目列表

@@ -1,7 +1,8 @@
 'use client';
 
 import { useChat } from '@ai-sdk/react';
-import { useEffect, useRef, useState } from 'react';
+import { WorkflowChatTransport } from '@workflow/ai';
+import { useEffect, useRef, useState, useMemo } from 'react';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { ScrollArea } from '@/components/ui/scroll-area';
@@ -36,9 +37,14 @@ export function ChatWindow({
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const [isFocused, setIsFocused] = useState(false);
 
+  // 使用 WorkflowChatTransport 实现可恢复流
+  // 当用户断线后重新连接，会自动恢复之前的流
+  const transport = useMemo(() => new WorkflowChatTransport(), []);
+
   const { messages, input, setInput, handleSubmit, isLoading, error } = useChat({
     api: '/api/chat',
     body: { projectId },
+    transport, // 使用 Workflow Transport 实现断线恢复
     initialMessages: initialMessages.map((m) => ({
       id: m.id,
       role: m.role,
