@@ -6,7 +6,9 @@
       "Bash(npx tsc:*)",
       "WebFetch(domain:deepwiki.com)",
       "WebFetch(domain:useworkflow.dev)",
-      "WebFetch(domain:github.com)"
+      "WebFetch(domain:github.com)",
+      "WebFetch(domain:vercel.com)",
+      "WebFetch(domain:raw.githubusercontent.com)"
     ]
   }
 }

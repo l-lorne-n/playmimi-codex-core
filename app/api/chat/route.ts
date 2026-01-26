@@ -14,15 +14,30 @@ export async function POST(request: Request) {
     return new Response("Unauthorized", { status: 401 });
   }
 
+  // Get projectId from query parameter (WorkflowChatTransport body option has issues)
+  const url = new URL(request.url);
+  const projectId = url.searchParams.get("projectId");
+
   const body = await request.json();
 
-  // AI SDK 6 sends messages as an array
-  const { projectId, messages: incomingMessages } = body as {
-    projectId: string;
-    messages: Array<{ role: string; content: string }>;
+  // AI SDK 6 sends messages with parts-based structure
+  interface MessagePart {
+    type: string;
+    text?: string;
+  }
+  interface IncomingMessage {
+    id: string;
+    role: string;
+    content?: string;
+    parts?: MessagePart[];
+  }
+
+  const { messages: incomingMessages } = body as {
+    messages: IncomingMessage[];
   };
 
   if (!projectId || !incomingMessages?.length) {
+    console.log("Missing data - projectId:", projectId, "messages:", incomingMessages);
     return new Response("Missing projectId or messages", { status: 400 });
   }
 
@@ -31,7 +46,19 @@ export async function POST(request: Request) {
   if (lastMessage.role !== 'user') {
     return new Response("Last message must be from user", { status: 400 });
   }
-  const message = lastMessage.content;
+
+  // Extract text from parts or fallback to content
+  let message: string;
+  if (lastMessage.parts) {
+    message = lastMessage.parts
+      .filter((p) => p.type === 'text' && p.text)
+      .map((p) => p.text)
+      .join('');
+  } else if (lastMessage.content) {
+    message = lastMessage.content;
+  } else {
+    return new Response("Message has no content", { status: 400 });
+  }
 
   // 获取项目信息
   const project = await db.query.projects.findFirst({

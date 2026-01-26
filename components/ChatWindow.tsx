@@ -35,9 +35,10 @@ export function ChatWindow({
   const [hasAutoSent, setHasAutoSent] = useState(false);
 
   // 使用 WorkflowChatTransport 实现可恢复流
+  // Pass projectId as query parameter since body options have known issues
   const transport = useMemo(() => new WorkflowChatTransport({
-    api: '/api/chat',
-  }), []);
+    api: `/api/chat?projectId=${encodeURIComponent(projectId)}`,
+  }), [projectId]);
 
   const { messages, sendMessage, status, error } = useChat({
     transport,
@@ -71,9 +72,9 @@ export function ChatWindow({
   useEffect(() => {
     if (initialPrompt && !hasAutoSent && messages.length === 0) {
       setHasAutoSent(true);
-      sendMessage({ text: initialPrompt }, { body: { projectId } });
+      sendMessage({ text: initialPrompt });
     }
-  }, [initialPrompt, hasAutoSent, messages.length, sendMessage, projectId]);
+  }, [initialPrompt, hasAutoSent, messages.length, sendMessage]);
 
   // 获取消息文本内容
   function getMessageText(message: typeof messages[0]): string {
@@ -87,7 +88,7 @@ export function ChatWindow({
   // 处理发送
   function handleSend() {
     if (input.trim() && !isLoading) {
-      sendMessage({ text: input }, { body: { projectId } });
+      sendMessage({ text: input });
       setInput('');
     }
   }
