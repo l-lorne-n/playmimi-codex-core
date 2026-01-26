@@ -8,7 +8,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Loader } from '@/components/ai-elements/loader';
 import { cn } from '@/lib/utils';
-import { isStaticToolUIPart, getStaticToolName } from 'ai';
+import { isStaticToolUIPart, getStaticToolName, type UIMessage } from 'ai';
 import { Send } from 'lucide-react';
 
 interface ChatWindowProps {
@@ -40,9 +40,25 @@ export function ChatWindow({
     api: `/api/chat?projectId=${encodeURIComponent(projectId)}`,
   }), [projectId]);
 
-  const { messages, sendMessage, status, error } = useChat({
+  const { messages, sendMessage, setMessages, status, error } = useChat({
     transport,
   });
+
+  // Load initial messages (workaround for known useChat issue)
+  const [hasLoadedInitial, setHasLoadedInitial] = useState(false);
+  useEffect(() => {
+    if (initialMessages.length > 0 && !hasLoadedInitial) {
+      setHasLoadedInitial(true);
+      // Convert to UIMessage format
+      const uiMessages: UIMessage[] = initialMessages.map((m) => ({
+        id: m.id,
+        role: m.role,
+        parts: [{ type: 'text' as const, text: m.content }],
+        createdAt: new Date(),
+      }));
+      setMessages(uiMessages);
+    }
+  }, [initialMessages, hasLoadedInitial, setMessages]);
 
   const isLoading = status === 'streaming' || status === 'submitted';
 
