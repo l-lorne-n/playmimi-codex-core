@@ -76,29 +76,29 @@ export const messageBubble: Variants = {
 export const buttonPress = {
   whileTap: { scale: 0.97 },
   whileHover: { scale: 1.02 },
-  transition: { type: 'spring', stiffness: 400, damping: 17 },
+  transition: { type: 'spring' as const, stiffness: 400, damping: 17 },
 };
 
 // 卡片悬浮效果
 export const cardHover = {
-  whileHover: { 
-    y: -4, 
+  whileHover: {
+    y: -4,
     boxShadow: '0 10px 40px -10px rgba(0, 0, 0, 0.3)',
-    transition: { type: 'spring', stiffness: 300, damping: 20 },
+    transition: { type: 'spring' as const, stiffness: 300, damping: 20 },
   },
   whileTap: { scale: 0.98 },
 };
 
 // 默认过渡配置
 export const defaultTransition = {
-  type: 'spring',
+  type: 'spring' as const,
   stiffness: 300,
   damping: 30,
 };
 
 // 快速过渡
 export const fastTransition = {
-  type: 'spring',
+  type: 'spring' as const,
   stiffness: 500,
   damping: 30,
 };

@@ -2,13 +2,13 @@
  * PlayMimi Chat Workflow
  * 使用 Workflow DevKit 实现可恢复的 AI 对话流程
  */
-import { streamText } from "ai";
+import { streamText, stepCountIs } from "ai";
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { getWritable } from "workflow";
 import { z } from "zod";
 import * as blob from "@/lib/blob";
 import { generateImage as aiGenerateImage } from "./image";
-import type { CoreMessage, UIMessageChunk } from "ai";
+import type { ModelMessage, UIMessageChunk } from "ai";
 
 // 初始化 Google AI
 const google = createGoogleGenerativeAI({
@@ -118,7 +118,7 @@ async function generateImageStep(
  */
 async function generateStep(
   systemPrompt: string,
-  messages: CoreMessage[],
+  messages: ModelMessage[],
   projectId: string,
   version: number
 ) {
@@ -132,7 +132,7 @@ async function generateStep(
   const tools = {
     writeFile: {
       description: "写入或更新项目中的文件",
-      parameters: z.object({
+      inputSchema: z.object({
         path: z.string().describe("文件路径"),
         content: z.string().describe("文件内容"),
       }),
@@ -142,7 +142,7 @@ async function generateStep(
     },
     readFile: {
       description: "读取项目中的文件",
-      parameters: z.object({
+      inputSchema: z.object({
         path: z.string().describe("文件路径"),
       }),
       execute: async ({ path }: { path: string }) => {
@@ -151,14 +151,14 @@ async function generateStep(
     },
     listFiles: {
       description: "列出项目所有文件",
-      parameters: z.object({}),
+      inputSchema: z.object({}),
       execute: async () => {
         return listFilesStep(projectId, version);
       },
     },
     deleteFile: {
       description: "删除项目中的文件",
-      parameters: z.object({
+      inputSchema: z.object({
         path: z.string().describe("文件路径"),
       }),
       execute: async ({ path }: { path: string }) => {
@@ -167,7 +167,7 @@ async function generateStep(
     },
     generateImage: {
       description: "使用 AI 生成图片",
-      parameters: z.object({
+      inputSchema: z.object({
         prompt: z.string().describe("图片描述"),
         filename: z.string().describe("文件名"),
         size: z
@@ -195,7 +195,7 @@ async function generateStep(
     system: systemPrompt,
     messages,
     tools,
-    maxSteps: 10,
+    stopWhen: stepCountIs(10),
   });
 
   // 将流数据写入 workflow 流
@@ -208,14 +208,11 @@ async function generateStep(
 
   for await (const chunk of result.fullStream) {
     // 写入 UI 消息块
-    await writer.write({
-      type: chunk.type,
-      ...chunk,
-    } as UIMessageChunk);
+    await writer.write(chunk as UIMessageChunk);
 
     // 收集完整文本
     if (chunk.type === "text-delta") {
-      fullText += chunk.textDelta;
+      fullText += chunk.text;
     }
 
     // 收集工具调用
@@ -223,7 +220,7 @@ async function generateStep(
       toolCalls.push({
         toolCallId: chunk.toolCallId,
         toolName: chunk.toolName,
-        args: chunk.args as Record<string, unknown>,
+        args: chunk.input as Record<string, unknown>,
       });
     }
   }
@@ -238,7 +235,7 @@ async function generateStep(
 // ============================================
 
 export interface ChatWorkflowInput {
-  messages: CoreMessage[];
+  messages: ModelMessage[];
   systemPrompt: string;
   projectId: string;
   version: number;

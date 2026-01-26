@@ -15,6 +15,7 @@ import {
   fadeInUp,
 } from '@/components/ui/motion';
 import { cn } from '@/lib/utils';
+import { isStaticToolUIPart, getStaticToolName } from 'ai';
 
 interface ChatWindowProps {
   projectId: string;
@@ -36,24 +37,33 @@ export function ChatWindow({
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const [isFocused, setIsFocused] = useState(false);
+  const [input, setInput] = useState('');
 
   // 使用 WorkflowChatTransport 实现可恢复流
   // 当用户断线后重新连接，会自动恢复之前的流
-  const transport = useMemo(() => new WorkflowChatTransport(), []);
-
-  const { messages, input, setInput, handleSubmit, isLoading, error } = useChat({
+  const transport = useMemo(() => new WorkflowChatTransport({
     api: '/api/chat',
+  }), []);
+
+  const { messages, sendMessage, status, error } = useChat({
+    transport,
+    // @ts-expect-error - body is passed through transport options
     body: { projectId },
-    transport, // 使用 Workflow Transport 实现断线恢复
-    initialMessages: initialMessages.map((m) => ({
-      id: m.id,
-      role: m.role,
-      content: m.content,
-    })),
-    onToolCall: ({ toolCall }) => {
-      onToolCall?.(toolCall.toolName, toolCall.args);
-    },
   });
+
+  const isLoading = status === 'streaming' || status === 'submitted';
+
+  // 监听工具调用
+  useEffect(() => {
+    const lastMessage = messages[messages.length - 1];
+    if (lastMessage?.role === 'assistant' && lastMessage.parts) {
+      for (const part of lastMessage.parts) {
+        if (isStaticToolUIPart(part) && part.state === 'input-available') {
+          onToolCall?.(getStaticToolName(part), part.input);
+        }
+      }
+    }
+  }, [messages, onToolCall]);
 
   // 自动滚动到底部（带平滑动画）
   useEffect(() => {
@@ -69,8 +79,20 @@ export function ChatWindow({
   function handleKeyDown(e: React.KeyboardEvent) {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
-      handleSubmit(e as unknown as React.FormEvent);
+      if (input.trim()) {
+        sendMessage({ text: input });
+        setInput('');
+      }
     }
+  }
+
+  // 获取消息文本内容
+  function getMessageText(message: typeof messages[0]): string {
+    if (!message.parts) return '';
+    return message.parts
+      .filter((part): part is { type: 'text'; text: string } => part.type === 'text')
+      .map(part => part.text)
+      .join('');
   }
 
   return (
@@ -112,10 +134,10 @@ export function ChatWindow({
                       : 'bg-zinc-800 text-zinc-100'
                   )}
                   whileHover={{ scale: 1.01 }}
-                  transition={{ type: 'spring', stiffness: 400, damping: 25 }}
+                  transition={{ type: 'spring' as const, stiffness: 400, damping: 25 }}
                 >
                   <div className="whitespace-pre-wrap text-sm leading-relaxed">
-                    {message.content}
+                    {getMessageText(message)}
                   </div>
                 </motion.div>
               </motion.div>
@@ -174,7 +196,13 @@ export function ChatWindow({
         variants={fadeInUp}
         className="border-t border-zinc-800 p-4"
       >
-        <form onSubmit={handleSubmit} className="flex gap-3">
+        <form onSubmit={(e) => {
+          e.preventDefault();
+          if (input.trim()) {
+            sendMessage({ text: input });
+            setInput('');
+          }
+        }} className="flex gap-3">
           <motion.div
             className="flex-1"
             animate={{

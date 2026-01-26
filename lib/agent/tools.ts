@@ -15,11 +15,11 @@ export function createAgentTools(projectId: string, currentVersion: number) {
      */
     writeFile: tool({
       description: '写入或更新项目中的文件。用于创建 HTML、CSS、JS 文件或资源文件。',
-      parameters: z.object({
+      inputSchema: z.object({
         path: z.string().describe('文件路径，如 "index.html"、"style.css"、"script.js" 或 "assets/image.png"'),
         content: z.string().describe('文件内容'),
       }),
-      execute: async ({ path, content }) => {
+      execute: async ({ path, content }: { path: string; content: string }) => {
         const url = await blob.writeFile(projectId, currentVersion, path, content);
         return { success: true, path, url };
       },
@@ -30,11 +30,11 @@ export function createAgentTools(projectId: string, currentVersion: number) {
      */
     readFile: tool({
       description: '读取项目中指定文件的内容。可以读取任何版本的文件。',
-      parameters: z.object({
+      inputSchema: z.object({
         path: z.string().describe('文件路径'),
         version: z.number().optional().describe('版本号，不指定则读取当前版本'),
       }),
-      execute: async ({ path, version }) => {
+      execute: async ({ path, version }: { path: string; version?: number }) => {
         const targetVersion = version ?? currentVersion;
         const content = await blob.readFile(projectId, targetVersion, path);
         
@@ -51,10 +51,10 @@ export function createAgentTools(projectId: string, currentVersion: number) {
      */
     listFiles: tool({
       description: '列出项目中的所有文件。可以查看任何版本的文件列表。',
-      parameters: z.object({
+      inputSchema: z.object({
         version: z.number().optional().describe('版本号，不指定则列出当前版本'),
       }),
-      execute: async ({ version }) => {
+      execute: async ({ version }: { version?: number }) => {
         const targetVersion = version ?? currentVersion;
         const files = await blob.listFiles(projectId, targetVersion);
         
@@ -71,10 +71,10 @@ export function createAgentTools(projectId: string, currentVersion: number) {
      */
     deleteFile: tool({
       description: '删除项目中的指定文件。只能删除当前版本的文件。',
-      parameters: z.object({
+      inputSchema: z.object({
         path: z.string().describe('要删除的文件路径'),
       }),
-      execute: async ({ path }) => {
+      execute: async ({ path }: { path: string }) => {
         await blob.deleteFile(projectId, currentVersion, path);
         return { success: true, path, message: `已删除: ${path}` };
       },
@@ -85,12 +85,12 @@ export function createAgentTools(projectId: string, currentVersion: number) {
      */
     generateImage: tool({
       description: '使用 AI 生成图片并保存到项目的 assets 文件夹。',
-      parameters: z.object({
+      inputSchema: z.object({
         prompt: z.string().describe('图片描述，用于生成图片'),
         filename: z.string().describe('保存的文件名，如 "background.png"'),
         size: z.enum(['256x256', '512x512', '1024x1024']).optional().describe('图片尺寸'),
       }),
-      execute: async ({ prompt, filename, size }) => {
+      execute: async ({ prompt, filename, size }: { prompt: string; filename: string; size?: '256x256' | '512x512' | '1024x1024' }) => {
         try {
           const imageUrl = await aiGenerateImage(prompt, size);
           

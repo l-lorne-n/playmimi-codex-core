@@ -1,0 +1,12 @@
+{
+  "permissions": {
+    "allow": [
+      "WebSearch",
+      "WebFetch(domain:ai-sdk.dev)",
+      "Bash(npx tsc:*)",
+      "WebFetch(domain:deepwiki.com)",
+      "WebFetch(domain:useworkflow.dev)",
+      "WebFetch(domain:github.com)"
+    ]
+  }
+}

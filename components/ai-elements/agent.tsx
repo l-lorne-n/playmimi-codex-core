@@ -75,12 +75,19 @@ export const AgentInstructions = memo(
   )
 );
 
-export type AgentToolsProps = ComponentProps<typeof Accordion>;
+export type AgentToolsProps = Omit<ComponentProps<"div">, 'children'> & {
+  children?: React.ReactNode;
+  defaultValue?: string[];
+  value?: string[];
+  onValueChange?: (value: string[]) => void;
+};
 
-export const AgentTools = memo(({ className, ...props }: AgentToolsProps) => (
-  <div className={cn("space-y-2", className)}>
+export const AgentTools = memo(({ className, children, defaultValue, value, onValueChange, ...props }: AgentToolsProps) => (
+  <div className={cn("space-y-2", className)} {...props}>
     <span className="font-medium text-muted-foreground text-sm">Tools</span>
-    <Accordion className="rounded-md border" type="multiple" {...props} />
+    <Accordion className="rounded-md border" type="multiple" defaultValue={defaultValue} value={value} onValueChange={onValueChange}>
+      {children}
+    </Accordion>
   </div>
 ));
 

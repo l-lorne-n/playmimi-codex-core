@@ -1,11 +1,11 @@
-import { type CoreMessage } from "ai";
+import { type ModelMessage } from "ai";
 import { start } from "workflow/api";
 import { auth } from "@clerk/nextjs/server";
 import { db, projects, messages } from "@/lib/db";
 import { eq } from "drizzle-orm";
 import { buildSystemPrompt } from "@/lib/agent/system-prompt";
 import * as blob from "@/lib/blob";
-import { chatWorkflow } from "@/lib/agent/chat-workflow";
+import { chatWorkflow, type ChatWorkflowResult } from "@/lib/agent/chat-workflow";
 
 export async function POST(request: Request) {
   // 验证用户身份
@@ -55,7 +55,7 @@ export async function POST(request: Request) {
   });
 
   // 构建消息历史
-  const coreMessages: CoreMessage[] = historyMessages.map((m) => ({
+  const coreMessages: ModelMessage[] = historyMessages.map((m) => ({
     role: m.role as "user" | "assistant",
     content: m.content,
   }));
@@ -71,18 +71,18 @@ export async function POST(request: Request) {
   });
 
   // 启动 Workflow（可恢复的长流程）
-  const run = await start(chatWorkflow, {
+  const run = await start(chatWorkflow, [{
     messages: coreMessages,
     systemPrompt,
     projectId,
     version: project.currentVersion,
-  });
+  }]);
 
   // 监听 workflow 完成事件，保存结果
-  run.result.then(async (result) => {
+  run.returnValue.then(async (result: ChatWorkflowResult) => {
     // 检查是否有文件写入操作
     const hasFileWrite = result.toolCalls?.some(
-      (tc) => tc.toolName === "writeFile" || tc.toolName === "deleteFile"
+      (tc: { toolName: string }) => tc.toolName === "writeFile" || tc.toolName === "deleteFile"
     );
 
     // 如果有文件变更，创建新版本
@@ -108,7 +108,7 @@ export async function POST(request: Request) {
       projectId,
       role: "assistant",
       content: result.text,
-      toolCalls: result.toolCalls?.map((tc) => ({
+      toolCalls: result.toolCalls?.map((tc: { toolCallId: string; toolName: string; args: Record<string, unknown> }) => ({
         id: tc.toolCallId,
         toolName: tc.toolName,
         input: tc.args,
@@ -124,7 +124,7 @@ export async function POST(request: Request) {
       "Content-Type": "text/event-stream",
       "Cache-Control": "no-cache",
       Connection: "keep-alive",
-      "x-workflow-run-id": run.id,
+      "x-workflow-run-id": run.runId,
     },
   });
 }
