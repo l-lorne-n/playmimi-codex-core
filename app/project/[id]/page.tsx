@@ -9,7 +9,13 @@ import { GamePreview } from '@/components/GamePreview';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Loader } from '@/components/ai-elements/loader';
 import { cn } from '@/lib/utils';
-import { ArrowLeft, Plus, MessageSquare, PanelRightOpen, PanelRightClose } from 'lucide-react';
+import { Plus, MessageSquare, PanelRightOpen, PanelRightClose, MoreHorizontal, Trash2 } from 'lucide-react';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 
 interface Project {
   id: string;
@@ -69,6 +75,23 @@ export default function ProjectEditorPage({
       console.error('Failed to load sidebar projects:', err);
     }
   }, []);
+
+  // 删除项目
+  async function handleDeleteProject(projectId: string) {
+    // Optimistic update
+    setSidebarProjects((prev) => prev.filter((p) => p.id !== projectId));
+
+    try {
+      await fetch(`/api/projects/${projectId}`, { method: 'DELETE' });
+      // If we deleted the current project, redirect to home
+      if (projectId === id) {
+        router.push('/');
+      }
+    } catch (err) {
+      console.error('Failed to delete project:', err);
+      loadSidebarProjects();
+    }
+  }
 
   // 加载项目数据
   const loadProject = useCallback(async () => {
@@ -198,14 +221,19 @@ export default function ProjectEditorPage({
     <div className="flex h-screen bg-white">
       {/* 左侧边栏 */}
       <aside className="w-56 border-r border-zinc-200 flex flex-col bg-zinc-50">
-        {/* Logo */}
-        <div className="p-4 border-b border-zinc-200">
-          <button
-            onClick={() => router.push('/')}
-            className="flex items-center gap-2 hover:opacity-80"
-          >
-            <span className="text-lg font-semibold">PlayMimi</span>
-          </button>
+        {/* Organization Switcher */}
+        <div className="p-3 border-b border-zinc-200">
+          <OrganizationSwitcher
+            appearance={{
+              elements: {
+                rootBox: 'w-full',
+                organizationSwitcherTrigger: 'w-full justify-between px-3 py-2 rounded-md border border-zinc-200 hover:bg-zinc-100',
+              },
+            }}
+            hidePersonal={false}
+            afterCreateOrganizationUrl="/"
+            afterSelectOrganizationUrl="/"
+          />
         </div>
 
         {/* New Chat 按钮 */}
@@ -228,19 +256,44 @@ export default function ProjectEditorPage({
           <ScrollArea className="flex-1 px-1">
             <div className="space-y-0.5">
               {sidebarProjects.map((proj) => (
-                <button
+                <div
                   key={proj.id}
-                  onClick={() => router.push(`/project/${proj.id}`)}
                   className={cn(
-                    "w-full flex items-center gap-2 px-3 py-2 text-sm rounded-md text-left truncate",
+                    "group flex items-center gap-1 px-2 py-1 rounded-md",
                     proj.id === id
-                      ? "bg-zinc-200 text-zinc-900"
-                      : "text-zinc-700 hover:bg-zinc-100"
+                      ? "bg-zinc-200"
+                      : "hover:bg-zinc-100"
                   )}
                 >
-                  <MessageSquare className="h-4 w-4 flex-shrink-0 opacity-50" />
-                  <span className="truncate">{proj.title}</span>
-                </button>
+                  <button
+                    onClick={() => router.push(`/project/${proj.id}`)}
+                    className={cn(
+                      "flex-1 flex items-center gap-2 py-1 text-sm text-left truncate",
+                      proj.id === id
+                        ? "text-zinc-900"
+                        : "text-zinc-700"
+                    )}
+                  >
+                    <MessageSquare className="h-4 w-4 flex-shrink-0 opacity-50" />
+                    <span className="truncate">{proj.title}</span>
+                  </button>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <button className="p-1 rounded opacity-0 group-hover:opacity-100 hover:bg-zinc-200 transition-opacity">
+                        <MoreHorizontal className="h-4 w-4 text-zinc-500" />
+                      </button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end" className="w-40">
+                      <DropdownMenuItem
+                        onClick={() => handleDeleteProject(proj.id)}
+                        className="text-red-600 focus:text-red-600"
+                      >
+                        <Trash2 className="h-4 w-4 mr-2" />
+                        Delete
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </div>
               ))}
             </div>
           </ScrollArea>
