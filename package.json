@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@ai-sdk/google": "^3.0.13",
+    "@ai-sdk/react": "^3.0.51",
     "@clerk/nextjs": "^6.36.10",
     "@codesandbox/sandpack-react": "^2.20.0",
     "@neondatabase/serverless": "^1.0.2",
@@ -38,6 +39,7 @@
     "@streamdown/math": "^1.0.1",
     "@streamdown/mermaid": "^1.0.1",
     "@vercel/blob": "^2.0.1",
+    "@workflow/ai": "4.0.1-beta.51",
     "@xyflow/react": "^12.10.0",
     "ai": "^6.0.49",
     "ansi-to-react": "^6.2.6",
@@ -59,6 +61,7 @@
     "tailwind-merge": "^3.4.0",
     "tokenlens": "^1.3.1",
     "use-stick-to-bottom": "^1.1.2",
+    "workflow": "4.0.1-beta.50",
     "zod": "^4.3.6"
   },
   "devDependencies": {
