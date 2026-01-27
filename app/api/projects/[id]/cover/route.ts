@@ -34,6 +34,11 @@ export async function POST(
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
   }
 
+  // MVP: 如果已有封面则不允许重新生成
+  if (project.coverUrl) {
+    return NextResponse.json({ error: 'Cover already exists' }, { status: 400 });
+  }
+
   try {
     console.log(`[cover] Generating cover for project: ${projectId}`);
     const coverImage = await generateCoverImage(project.title);

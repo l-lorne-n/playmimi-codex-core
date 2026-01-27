@@ -367,7 +367,7 @@ if (typeof localStorage !== 'undefined') {
             variant="ghost"
             size="sm"
             onClick={() => setIsFullscreen(true)}
-            className="text-zinc-400 hover:text-white"
+            className="text-zinc-400 hover:text-white hover:bg-zinc-800"
           >
             <Maximize2 className="h-4 w-4 mr-2" />
             Fullscreen
