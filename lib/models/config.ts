@@ -15,6 +15,7 @@ export const MODELS = {
     inputCostUsdPerMtok: 0,
     outputCostUsdPerMtok: 0,
     gatewayOnly: false,
+    hidden: false,
   },
   'gemini-3-pro': {
     id: 'gemini-3-pro',
@@ -27,6 +28,7 @@ export const MODELS = {
     inputCostUsdPerMtok: 2.00,
     outputCostUsdPerMtok: 12.00,
     gatewayOnly: false,
+    hidden: true, // 暂时隐藏
   },
   'claude-opus-4.5': {
     id: 'claude-opus-4.5',
@@ -39,6 +41,7 @@ export const MODELS = {
     inputCostUsdPerMtok: 5.00,
     outputCostUsdPerMtok: 25.00,
     gatewayOnly: true, // 仅在 GATEWAY 模式下可用
+    hidden: false,
   },
 } as const;
 
@@ -78,6 +81,10 @@ export function isGatewayMode(): boolean {
  */
 export function getAvailableModels(gatewayMode: boolean): ModelConfig[] {
   return Object.values(MODELS).filter(model => {
+    // 隐藏的模型不显示
+    if (model.hidden) {
+      return false;
+    }
     // 如果模型需要 gateway 模式，但当前不是 gateway 模式，则过滤掉
     if (model.gatewayOnly && !gatewayMode) {
       return false;
