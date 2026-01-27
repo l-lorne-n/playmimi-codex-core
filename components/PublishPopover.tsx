@@ -124,16 +124,16 @@ export function PublishPopover({
               <GlobeLock className="h-5 w-5 text-zinc-500" />
             )}
             <span className="font-medium">
-              {project.isPublished ? 'Published to Web' : 'Publish to Web'}
+              {project.isPublished ? 'Published to Mimo' : 'Publish to Mimo'}
             </span>
           </div>
 
           {/* Description */}
           <p className="text-sm text-zinc-500">
             {project.isPublished ? (
-              <>Publish <strong>v{project.currentVersion}</strong> to the web. Your game is live in the New Games section.</>
+              <>Publish <strong>{project.title}</strong> (v{project.currentVersion}) to Mimo. Your game is live in the New Games section.</>
             ) : (
-              <>Publish <strong>v{project.currentVersion}</strong> to the web. Anyone can play it after publishing.</>
+              <>Publish <strong>{project.title}</strong> (v{project.currentVersion}) to Mimo. Anyone can play it after publishing.</>
             )}
           </p>
         </div>

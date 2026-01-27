@@ -263,7 +263,7 @@ if (typeof localStorage !== 'undefined') {
             <ArrowLeft className="h-4 w-4 mr-2" />
             Back
           </Button>
-          <h1 className="text-sm font-medium text-white truncate">
+          <h1 className="text-sm font-medium text-white truncate font-title">
             {game?.title}
           </h1>
         </div>
@@ -378,7 +378,7 @@ if (typeof localStorage !== 'undefined') {
       {isFullscreen && (
         <div className="fixed inset-0 z-50 bg-black">
           <div className="absolute top-0 left-0 right-0 h-12 bg-zinc-900 border-b border-zinc-800 flex items-center justify-between px-4 z-10">
-            <span className="text-sm text-white font-medium">{game?.title}</span>
+            <span className="text-sm text-white font-medium font-title">{game?.title}</span>
             <Button
               variant="ghost"
               size="sm"

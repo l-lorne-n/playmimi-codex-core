@@ -331,7 +331,7 @@ if (typeof localStorage !== 'undefined') {
               height={32}
               className="rounded"
             />
-            <span className="text-lg font-semibold">Mimo</span>
+            <span className="text-lg font-semibold font-title">Mimo</span>
           </button>
         </div>
 
@@ -404,7 +404,7 @@ if (typeof localStorage !== 'undefined') {
       <div className="flex-1 flex flex-col min-w-0">
         {/* 顶部导航 */}
         <header className="h-12 border-b border-zinc-200 flex items-center px-4 gap-4">
-          <h1 className="text-sm font-medium text-zinc-900 truncate">
+          <h1 className="text-sm font-medium text-zinc-900 truncate font-title">
             {project?.title}
           </h1>
           {project && project.currentVersion > 0 && (

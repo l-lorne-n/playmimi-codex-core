@@ -200,7 +200,7 @@ export default function HomePage() {
               height={32}
               className="rounded"
             />
-            <span className="text-lg font-semibold">Mimo</span>
+            <span className="text-lg font-semibold font-title">Mimo</span>
           </button>
         </div>
 
@@ -324,7 +324,7 @@ export default function HomePage() {
           <div className="flex flex-col items-center justify-center px-4 py-16 min-h-[60vh]">
             <div className="w-full max-w-2xl">
               <div className="text-center mb-8">
-                <h1 className="text-3xl font-semibold text-zinc-900 mb-2">
+                <h1 className="text-3xl font-semibold text-zinc-900 mb-2 font-title">
                   你想创造什么？
                 </h1>
                 <div className="h-8 overflow-hidden">
@@ -377,7 +377,7 @@ export default function HomePage() {
               <div className="max-w-5xl mx-auto">
                 <div className="flex items-center gap-2 mb-6">
                   <Gamepad2 className="h-5 w-5 text-zinc-600" />
-                  <h2 className="text-lg font-semibold text-zinc-900">New Games</h2>
+                  <h2 className="text-lg font-semibold text-zinc-900 font-title">New Games</h2>
                 </div>
 
                 {isLoadingGames ? (
