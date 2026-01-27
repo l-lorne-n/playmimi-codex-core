@@ -212,27 +212,33 @@ async function generateStep(
   // 使用 toUIMessageStream 转换为客户端期望的 UIMessageChunk 格式
   const uiStream = result.toUIMessageStream();
 
-  for await (const chunk of uiStream) {
-    // 将 UI 消息块序列化为 SSE 格式写入流
-    // HTTP 响应流只接受 string/Buffer/Uint8Array
-    await writer.write(`data: ${JSON.stringify(chunk)}\n\n`);
+  try {
+    for await (const chunk of uiStream) {
+      // 将 UI 消息块序列化为 SSE 格式写入流
+      // HTTP 响应流只接受 string/Buffer/Uint8Array
+      await writer.write(`data: ${JSON.stringify(chunk)}\n\n`);
 
-    // 收集完整文本
-    if (chunk.type === "text-delta") {
-      fullText += chunk.delta;
+      // 收集完整文本
+      if (chunk.type === "text-delta") {
+        fullText += chunk.delta;
+      }
+
+      // 收集工具调用（tool-input-available 表示工具调用输入已完成）
+      if (chunk.type === "tool-input-available") {
+        toolCalls.push({
+          toolCallId: chunk.toolCallId,
+          toolName: chunk.toolName,
+          args: chunk.input as Record<string, unknown>,
+        });
+      }
     }
 
-    // 收集工具调用（tool-input-available 表示工具调用输入已完成）
-    if (chunk.type === "tool-input-available") {
-      toolCalls.push({
-        toolCallId: chunk.toolCallId,
-        toolName: chunk.toolName,
-        args: chunk.input as Record<string, unknown>,
-      });
-    }
+    // 发送完成信号
+    await writer.write(`data: [DONE]\n\n`);
+  } finally {
+    // 确保关闭 writer
+    await writer.close();
   }
-
-  writer.releaseLock();
 
   return { text: fullText, toolCalls };
 }

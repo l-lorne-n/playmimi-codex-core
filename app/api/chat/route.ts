@@ -116,44 +116,57 @@ export async function POST(request: Request) {
   }]);
 
   // 监听 workflow 完成事件，保存结果
-  run.returnValue.then(async (result: ChatWorkflowResult) => {
-    // 检查是否有文件写入操作
-    const hasFileWrite = result.toolCalls?.some(
-      (tc: { toolName: string }) => tc.toolName === "writeFile" || tc.toolName === "deleteFile"
-    );
+  run.returnValue
+    .then(async (result: ChatWorkflowResult) => {
+      console.log("[chat] Workflow completed, saving result...", {
+        textLength: result.text?.length,
+        toolCallsCount: result.toolCalls?.length,
+      });
 
-    // 如果有文件变更，创建新版本
-    let newVersion: number | undefined;
-    if (hasFileWrite) {
-      newVersion = project.currentVersion + 1;
+      // 检查是否有文件写入操作
+      const hasFileWrite = result.toolCalls?.some(
+        (tc: { toolName: string }) => tc.toolName === "writeFile" || tc.toolName === "deleteFile"
+      );
 
-      // 复制当前版本到新版本
-      await blob.copyVersion(projectId, project.currentVersion, newVersion);
+      // 如果有文件变更，创建新版本
+      let newVersion: number | undefined;
+      if (hasFileWrite) {
+        newVersion = project.currentVersion + 1;
 
-      // 更新项目版本号
-      await db
-        .update(projects)
-        .set({
-          currentVersion: newVersion,
-          updatedAt: new Date(),
-        })
-        .where(eq(projects.id, projectId));
-    }
+        // 复制当前版本到新版本
+        await blob.copyVersion(projectId, project.currentVersion, newVersion);
 
-    // 保存 AI 响应到数据库
-    await db.insert(messages).values({
-      projectId,
-      role: "assistant",
-      content: result.text,
-      toolCalls: result.toolCalls?.map((tc: { toolCallId: string; toolName: string; args: Record<string, unknown> }) => ({
-        id: tc.toolCallId,
-        toolName: tc.toolName,
-        input: tc.args,
-      })),
-      versionCreated: newVersion,
-      versionBefore: project.currentVersion,
+        // 更新项目版本号
+        await db
+          .update(projects)
+          .set({
+            currentVersion: newVersion,
+            updatedAt: new Date(),
+          })
+          .where(eq(projects.id, projectId));
+
+        console.log("[chat] Version updated:", newVersion);
+      }
+
+      // 保存 AI 响应到数据库
+      await db.insert(messages).values({
+        projectId,
+        role: "assistant",
+        content: result.text || "",
+        toolCalls: result.toolCalls?.map((tc: { toolCallId: string; toolName: string; args: Record<string, unknown> }) => ({
+          id: tc.toolCallId,
+          toolName: tc.toolName,
+          input: tc.args,
+        })),
+        versionCreated: newVersion,
+        versionBefore: project.currentVersion,
+      });
+
+      console.log("[chat] Assistant message saved to database");
+    })
+    .catch((error) => {
+      console.error("[chat] Failed to save workflow result:", error);
     });
-  });
 
   // 返回可恢复的流式响应
   // x-workflow-run-id 允许客户端断线后恢复流

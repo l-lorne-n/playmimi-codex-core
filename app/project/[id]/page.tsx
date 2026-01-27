@@ -365,6 +365,14 @@ export default function ProjectEditorPage({
               initialPrompt={initialPrompt}
               onToolCall={handleToolCall}
               onMessageEdit={() => loadProject()}
+              onFinish={() => {
+                console.log('[ProjectPage] Chat finished, waiting for DB save...');
+                // 等待一小段时间确保数据库写入完成
+                setTimeout(() => {
+                  console.log('[ProjectPage] Reloading project...');
+                  loadProject();
+                }, 500);
+              }}
               className="flex-1"
             />
           </div>

@@ -53,6 +53,7 @@ interface ChatWindowProps {
   initialPrompt?: string | null;
   onToolCall?: (toolName: string, args: unknown) => void;
   onMessageEdit?: () => void;
+  onFinish?: () => void;  // 对话完成后的回调
   className?: string;
 }
 
@@ -305,6 +306,7 @@ export function ChatWindow({
   initialPrompt,
   onToolCall,
   onMessageEdit,
+  onFinish,
   className,
 }: ChatWindowProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -366,6 +368,19 @@ export function ChatWindow({
   }, [initialMessages, hasLoadedInitial, setMessages]);
 
   const isLoading = status === 'streaming' || status === 'submitted';
+
+  // 追踪上一次的状态，用于检测流完成
+  const prevStatusRef = useRef(status);
+
+  // 监听流完成事件
+  useEffect(() => {
+    // 当状态从 streaming 变为 ready 时，触发 onFinish
+    if (prevStatusRef.current === 'streaming' && status === 'ready') {
+      console.log('[ChatWindow] Stream finished, calling onFinish');
+      onFinish?.();
+    }
+    prevStatusRef.current = status;
+  }, [status, onFinish]);
 
   // 监听工具调用（使用 ref 追踪已处理的 tool calls，避免重复触发）
   useEffect(() => {
