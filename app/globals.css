@@ -156,17 +156,3 @@
 .sp-console {
   height: 100% !important;
 }
-
-/* 隐藏 "Open in CodeSandbox" 按钮 */
-.sp-preview-actions,
-[title="Open in CodeSandbox"],
-[aria-label="Open in CodeSandbox"],
-button[title*="CodeSandbox"],
-button[title*="Sandbox"] {
-  display: none !important;
-}
-
-/* 隐藏 Sandpack 底部工具栏 */
-.sp-bridge-frame {
-  display: none !important;
-}

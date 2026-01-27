@@ -5,9 +5,11 @@ import {
   SandpackProvider,
   SandpackPreview,
   SandpackConsole,
+  useSandpackConsole,
 } from '@codesandbox/sandpack-react';
-import { motion, AnimatePresence, fadeIn } from '@/components/ui/motion';
+import { motion, AnimatePresence } from '@/components/ui/motion';
 import { Skeleton } from '@/components/ui/skeleton';
+import { AlertCircle } from 'lucide-react';
 
 interface GamePreviewProps {
   files: {
@@ -17,6 +19,155 @@ interface GamePreviewProps {
   };
   className?: string;
   isUpdating?: boolean;
+}
+
+// 内部组件：使用 useSandpackConsole hook 监听错误
+function SandpackContent({
+  activeTab,
+  setActiveTab,
+  isLoaded,
+  setIsLoaded,
+  isUpdating,
+}: {
+  activeTab: 'preview' | 'console';
+  setActiveTab: (tab: 'preview' | 'console') => void;
+  isLoaded: boolean;
+  setIsLoaded: (loaded: boolean) => void;
+  isUpdating?: boolean;
+}) {
+  const { logs } = useSandpackConsole({ resetOnPreviewRestart: true });
+
+  // 统计错误数量
+  const errorCount = useMemo(() => {
+    return logs.filter((log) => log.method === 'error').length;
+  }, [logs]);
+
+  // 有新错误时自动切换到控制台
+  useEffect(() => {
+    if (errorCount > 0 && activeTab === 'preview') {
+      // 可选：自动切换到控制台显示错误
+      // setActiveTab('console');
+    }
+  }, [errorCount, activeTab]);
+
+  return (
+    <>
+      {/* 标签栏 */}
+      <div className="flex items-center border-b border-zinc-800 px-2">
+        <motion.button
+          onClick={() => setActiveTab('preview')}
+          className={`px-4 py-2 text-sm font-medium transition-colors relative ${
+            activeTab === 'preview'
+              ? 'text-white'
+              : 'text-zinc-500 hover:text-zinc-300'
+          }`}
+          whileHover={{ scale: 1.02 }}
+          whileTap={{ scale: 0.98 }}
+        >
+          预览
+          {activeTab === 'preview' && (
+            <motion.div
+              layoutId="activeTab"
+              className="absolute bottom-0 left-0 right-0 h-0.5 bg-blue-500"
+              transition={{ type: 'spring', stiffness: 500, damping: 30 }}
+            />
+          )}
+        </motion.button>
+        <motion.button
+          onClick={() => setActiveTab('console')}
+          className={`px-4 py-2 text-sm font-medium transition-colors relative flex items-center gap-2 ${
+            activeTab === 'console'
+              ? 'text-white'
+              : 'text-zinc-500 hover:text-zinc-300'
+          }`}
+          whileHover={{ scale: 1.02 }}
+          whileTap={{ scale: 0.98 }}
+        >
+          控制台
+          {/* 错误数量徽章 */}
+          {errorCount > 0 && (
+            <span className="flex items-center gap-1 text-xs bg-red-500 text-white px-1.5 py-0.5 rounded-full">
+              <AlertCircle className="w-3 h-3" />
+              {errorCount}
+            </span>
+          )}
+          {activeTab === 'console' && (
+            <motion.div
+              layoutId="activeTab"
+              className="absolute bottom-0 left-0 right-0 h-0.5 bg-blue-500"
+              transition={{ type: 'spring', stiffness: 500, damping: 30 }}
+            />
+          )}
+        </motion.button>
+
+        {/* 更新指示器 */}
+        <AnimatePresence>
+          {isUpdating && (
+            <motion.div
+              initial={{ opacity: 0, scale: 0.8 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.8 }}
+              className="ml-auto mr-2 flex items-center gap-2 text-xs text-blue-400"
+            >
+              <motion.div
+                className="w-2 h-2 bg-blue-400 rounded-full"
+                animate={{ opacity: [1, 0.3, 1] }}
+                transition={{ duration: 1, repeat: Infinity }}
+              />
+              更新中...
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
+
+      {/* 内容区 */}
+      <div className="flex-1 min-h-0 relative">
+        <AnimatePresence mode="wait">
+          {activeTab === 'preview' ? (
+            <motion.div
+              key="preview"
+              initial={{ opacity: 0, x: -10 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: 10 }}
+              transition={{ duration: 0.15 }}
+              className="h-full"
+            >
+              {/* 加载骨架屏 */}
+              <AnimatePresence>
+                {!isLoaded && (
+                  <motion.div
+                    initial={{ opacity: 1 }}
+                    exit={{ opacity: 0 }}
+                    className="absolute inset-0 z-10 bg-zinc-900 p-4"
+                  >
+                    <Skeleton className="w-full h-full rounded-lg" />
+                  </motion.div>
+                )}
+              </AnimatePresence>
+
+              <SandpackPreview
+                showNavigator={false}
+                showRefreshButton={true}
+                showOpenInCodeSandbox={false}
+                style={{ height: '100%' }}
+              />
+            </motion.div>
+          ) : (
+            <motion.div
+              key="console"
+              initial={{ opacity: 0, x: 10 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: -10 }}
+              transition={{ duration: 0.15 }}
+              className="h-full"
+            >
+              <SandpackConsole style={{ height: '100%' }} />
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
+    </>
+  );
 }
 
 export function GamePreview({ files, className, isUpdating }: GamePreviewProps) {
@@ -99,132 +250,30 @@ console.log('🎮 PlayMimi - 等待生成游戏...');`,
     return result;
   }, [files]);
 
-  const hasContent = files.html || files.css || files.js;
-
   return (
     <motion.div
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       className={`flex flex-col h-full bg-zinc-900 ${className}`}
     >
-      {/* 标签栏 */}
-      <div className="flex items-center border-b border-zinc-800 px-2">
-        <motion.button
-          onClick={() => setActiveTab('preview')}
-          className={`px-4 py-2 text-sm font-medium transition-colors relative ${
-            activeTab === 'preview'
-              ? 'text-white'
-              : 'text-zinc-500 hover:text-zinc-300'
-          }`}
-          whileHover={{ scale: 1.02 }}
-          whileTap={{ scale: 0.98 }}
-        >
-          预览
-          {activeTab === 'preview' && (
-            <motion.div
-              layoutId="activeTab"
-              className="absolute bottom-0 left-0 right-0 h-0.5 bg-blue-500"
-              transition={{ type: 'spring', stiffness: 500, damping: 30 }}
-            />
-          )}
-        </motion.button>
-        <motion.button
-          onClick={() => setActiveTab('console')}
-          className={`px-4 py-2 text-sm font-medium transition-colors relative ${
-            activeTab === 'console'
-              ? 'text-white'
-              : 'text-zinc-500 hover:text-zinc-300'
-          }`}
-          whileHover={{ scale: 1.02 }}
-          whileTap={{ scale: 0.98 }}
-        >
-          控制台
-          {activeTab === 'console' && (
-            <motion.div
-              layoutId="activeTab"
-              className="absolute bottom-0 left-0 right-0 h-0.5 bg-blue-500"
-              transition={{ type: 'spring', stiffness: 500, damping: 30 }}
-            />
-          )}
-        </motion.button>
-
-        {/* 更新指示器 */}
-        <AnimatePresence>
-          {isUpdating && (
-            <motion.div
-              initial={{ opacity: 0, scale: 0.8 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.8 }}
-              className="ml-auto mr-2 flex items-center gap-2 text-xs text-blue-400"
-            >
-              <motion.div
-                className="w-2 h-2 bg-blue-400 rounded-full"
-                animate={{ opacity: [1, 0.3, 1] }}
-                transition={{ duration: 1, repeat: Infinity }}
-              />
-              更新中...
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </div>
-
-      {/* 内容区 */}
-      <div className="flex-1 min-h-0 relative">
-        <SandpackProvider
-          template="static"
-          files={sandpackFiles}
-          options={{
-            externalResources: [
-              'https://unpkg.com/playkit-sdk@latest/dist/playkit-sdk.umd.js',
-            ],
-          }}
-          theme="dark"
-        >
-          <AnimatePresence mode="wait">
-            {activeTab === 'preview' ? (
-              <motion.div
-                key="preview"
-                initial={{ opacity: 0, x: -10 }}
-                animate={{ opacity: 1, x: 0 }}
-                exit={{ opacity: 0, x: 10 }}
-                transition={{ duration: 0.15 }}
-                className="h-full"
-              >
-                {/* 加载骨架屏 */}
-                <AnimatePresence>
-                  {!isLoaded && (
-                    <motion.div
-                      initial={{ opacity: 1 }}
-                      exit={{ opacity: 0 }}
-                      className="absolute inset-0 z-10 bg-zinc-900 p-4"
-                    >
-                      <Skeleton className="w-full h-full rounded-lg" />
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-
-                <SandpackPreview
-                  showNavigator={false}
-                  showRefreshButton={true}
-                  showOpenInCodeSandbox={false}
-                  style={{ height: '100%' }}
-                />
-              </motion.div>
-            ) : (
-              <motion.div
-                key="console"
-                initial={{ opacity: 0, x: 10 }}
-                animate={{ opacity: 1, x: 0 }}
-                exit={{ opacity: 0, x: -10 }}
-                transition={{ duration: 0.15 }}
-                className="h-full"
-              >
-                <SandpackConsole style={{ height: '100%' }} />
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </SandpackProvider>
-      </div>
+      <SandpackProvider
+        template="static"
+        files={sandpackFiles}
+        options={{
+          externalResources: [
+            'https://unpkg.com/playkit-sdk@latest/dist/playkit-sdk.umd.js',
+          ],
+        }}
+        theme="dark"
+      >
+        <SandpackContent
+          activeTab={activeTab}
+          setActiveTab={setActiveTab}
+          isLoaded={isLoaded}
+          setIsLoaded={setIsLoaded}
+          isUpdating={isUpdating}
+        />
+      </SandpackProvider>
     </motion.div>
   );
 }

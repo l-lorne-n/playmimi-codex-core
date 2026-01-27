@@ -155,12 +155,13 @@ async function updateProjectVersionStep(
 
 /**
  * 生成图片 - 带自动重试
+ * @param path 完整文件路径，由 agent 决定（如 "assets/girl.png"）
  */
 async function generateImageStep(
   projectId: string,
   version: number,
   prompt: string,
-  filename: string,
+  path: string,
   size?: "256x256" | "512x512" | "1024x1024"
 ) {
   "use step";
@@ -168,21 +169,21 @@ async function generateImageStep(
     // 生成图片，返回 base64 和 mimeType
     const imageResult = await aiGenerateImage(prompt, size);
 
-    // 上传二进制图片到 Blob（正确的方式）
-    const blobUrl = await blob.writeImageFromBase64(
+    // 上传到 agent 指定的路径
+    const url = await blob.writeBinaryFile(
       projectId,
       version,
-      filename,
+      path,
       imageResult.base64,
       imageResult.mimeType
     );
 
-    console.log(`[generateImageStep] Image saved to: ${blobUrl}`);
+    console.log(`[generateImageStep] Image saved: ${path} -> ${url}`);
 
     return {
       success: true,
-      path: `assets/${filename}`,
-      url: blobUrl,
+      path,
+      url,
       prompt,
     };
   } catch (error) {
@@ -247,10 +248,10 @@ async function generateStep(
       },
     },
     generateImage: {
-      description: "使用 AI 生成图片",
+      description: "使用 AI 生成图片并保存到指定路径",
       inputSchema: z.object({
         prompt: z.string().describe("图片描述"),
-        filename: z.string().describe("文件名"),
+        path: z.string().describe("保存路径，如 assets/girl.png"),
         size: z
           .enum(["256x256", "512x512", "1024x1024"])
           .optional()
@@ -258,14 +259,14 @@ async function generateStep(
       }),
       execute: async ({
         prompt,
-        filename,
+        path,
         size,
       }: {
         prompt: string;
-        filename: string;
+        path: string;
         size?: "256x256" | "512x512" | "1024x1024";
       }) => {
-        return generateImageStep(projectId, version, prompt, filename, size);
+        return generateImageStep(projectId, version, prompt, path, size);
       },
     },
   };

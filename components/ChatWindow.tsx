@@ -241,10 +241,10 @@ function extractFilesFromParts(parts: UIMessage['parts']): Array<{ path: string;
       const toolName = getToolOrDynamicToolName(part);
       if (toolName === 'writeFile' || toolName === 'deleteFile' || toolName === 'generateImage') {
         const input = (part.input ?? {}) as Record<string, unknown>;
-        const path = (input.path || input.filename) as string;
+        const path = input.path as string;
         if (path) {
           files.push({
-            path: toolName === 'generateImage' ? `assets/${path}` : path,
+            path,
             status: toolName === 'deleteFile' ? 'deleted' : 'added',
           });
         }
@@ -276,9 +276,7 @@ function AssistantMessage({
       return toolCalls
         .filter((tc) => tc.toolName === 'writeFile' || tc.toolName === 'deleteFile' || tc.toolName === 'generateImage')
         .map((tc) => ({
-          path: tc.toolName === 'generateImage'
-            ? `assets/${(tc.input as { filename?: string })?.filename || 'image'}`
-            : (tc.input as { path?: string })?.path || 'unknown',
+          path: (tc.input as { path?: string })?.path || 'unknown',
           status: tc.toolName === 'deleteFile' ? 'deleted' as const : 'added' as const,
         }));
     }

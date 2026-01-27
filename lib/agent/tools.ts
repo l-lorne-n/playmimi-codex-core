@@ -84,30 +84,30 @@ export function createAgentTools(projectId: string, currentVersion: number) {
      * 生成图片
      */
     generateImage: tool({
-      description: '使用 AI 生成图片并保存到项目的 assets 文件夹。',
+      description: '使用 AI 生成图片并保存到指定路径',
       inputSchema: z.object({
         prompt: z.string().describe('图片描述，用于生成图片'),
-        filename: z.string().describe('保存的文件名，如 "background.png"'),
+        path: z.string().describe('保存路径，如 "assets/background.png"'),
         size: z.enum(['256x256', '512x512', '1024x1024']).optional().describe('图片尺寸'),
       }),
-      execute: async ({ prompt, filename, size }: { prompt: string; filename: string; size?: '256x256' | '512x512' | '1024x1024' }) => {
+      execute: async ({ prompt, path, size }: { prompt: string; path: string; size?: '256x256' | '512x512' | '1024x1024' }) => {
         try {
           // 生成图片，返回 base64 和 mimeType
           const imageResult = await aiGenerateImage(prompt, size);
 
-          // 上传二进制图片到 Blob（正确的方式）
-          const blobUrl = await blob.writeImageFromBase64(
+          // 上传到指定路径
+          const url = await blob.writeBinaryFile(
             projectId,
             currentVersion,
-            filename,
+            path,
             imageResult.base64,
             imageResult.mimeType
           );
 
           return {
             success: true,
-            path: `assets/${filename}`,
-            url: blobUrl,
+            path,
+            url,
             prompt,
           };
         } catch (error) {
