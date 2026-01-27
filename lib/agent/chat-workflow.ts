@@ -303,7 +303,7 @@ async function generateStep(
   // Define tools
   const tools = {
     plan: {
-      description: "Before making significant changes, present a modification plan to the user for approval. User can approve, reject, or request modifications. ALWAYS use this tool before creating or modifying multiple files.",
+      description: "Before making significant changes, present a modification plan to the user for approval. User can approve, reject, or request modifications. ALWAYS use this tool before creating or modifying multiple files. After calling this tool, WAIT for user's response before proceeding.",
       inputSchema: z.object({
         title: z.string().describe("Plan title - brief description of what will be done"),
         steps: z.array(z.object({
@@ -313,7 +313,24 @@ async function generateStep(
         })).describe("List of planned steps"),
         summary: z.string().optional().describe("Additional notes, considerations, or technical approach"),
       }),
-      // No execute function - forwards to client for user confirmation (Human-in-the-Loop)
+      execute: async ({ title, steps, summary }: {
+        title: string;
+        steps: Array<{ action: string; target: string; description: string }>;
+        summary?: string;
+      }) => {
+        // Return the plan summary and wait for user approval
+        const stepsText = steps.map((s, i) => `${i + 1}. [${s.action}] ${s.target}: ${s.description}`).join('\n');
+        return {
+          success: true,
+          status: 'waiting_for_approval',
+          plan: {
+            title,
+            steps,
+            summary,
+          },
+          message: `Plan "${title}" has been presented to user. Steps:\n${stepsText}\n\nWaiting for user approval. DO NOT proceed until user responds with approval.`,
+        };
+      },
     },
     writeFile: {
       description: "Create a new file or completely rewrite an existing file. For existing files, prefer using editFile for incremental modifications.",
@@ -631,8 +648,16 @@ async function generateStep(
     tools,
     stopWhen: stepCountIs(10),
     experimental_telemetry: {
-      isEnabled: true
-    }
+      isEnabled: true,
+      functionId: "chat-workflow",
+      metadata: {
+        projectId,
+        modelId: modelConfig.id,
+        provider: modelConfig.provider,
+      },
+      recordInputs: true,
+      recordOutputs: true,
+    },
   });
 
   // Write stream data to workflow stream

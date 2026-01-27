@@ -81,11 +81,21 @@
     "thinking": "Thinking...",
     "saveAndRegenerate": "Save & Regenerate",
     "tools": {
+      "plan": "Planning changes",
       "writeFile": "Making logics",
       "readFile": "Reading file",
+      "editFile": "Editing code",
+      "searchCode": "Searching code",
       "deleteFile": "Removing logics",
       "listFiles": "Understanding game",
       "generateImage": "Making visuals"
+    },
+    "plan": {
+      "approve": "Approve",
+      "reject": "Reject",
+      "approved": "Approved",
+      "rejected": "Rejected",
+      "waitingApproval": "Waiting for your approval..."
     },
     "toolStatus": {
       "running": "Running...",

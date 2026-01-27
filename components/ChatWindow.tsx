@@ -352,12 +352,16 @@ function AssistantMessage({
   projectTitle,
   toolCalls,
   isStreaming,
+  onPlanApprove,
+  onPlanReject,
 }: {
   message: UIMessage;
   versionCreated?: number;
   projectTitle?: string;
   toolCalls?: ToolCall[];
   isStreaming?: boolean;
+  onPlanApprove?: (toolCallId: string) => void;
+  onPlanReject?: (toolCallId: string) => void;
 }) {
   const t = useTranslations();
 
@@ -419,6 +423,52 @@ function AssistantMessage({
         flushTextBuffer();
 
         const toolName = getToolOrDynamicToolName(part);
+        const toolCallId = 'toolCallId' in part ? (part as { toolCallId: string }).toolCallId : '';
+
+        // Special handling for plan tool (Human-in-the-Loop)
+        if (toolName === 'plan') {
+          const planInput = part.input as PlanInput | undefined;
+          const isComplete = part.state === 'output-available';
+          const isStreaming = part.state === 'input-streaming' || part.state === 'input-available';
+
+          // Check if plan output indicates waiting for approval
+          const planOutput = part.output as { status?: string; plan?: PlanInput } | undefined;
+          const isWaitingApproval = isComplete && planOutput?.status === 'waiting_for_approval';
+          const planData = planOutput?.plan || planInput;
+
+          // Debug logging
+          console.log('[ChatWindow] Plan tool detected:', { state: part.state, input: planInput, output: planOutput, toolCallId });
+
+          // If still streaming or no plan data, show loading state
+          if (isStreaming || !planData?.title) {
+            result.push(
+              <div key={`plan-loading-${keyIndex}`} className="my-2 p-4 border border-zinc-200 rounded-xl bg-zinc-50">
+                <div className="flex items-center gap-2 text-zinc-500">
+                  <div className="w-4 h-4 border-2 border-zinc-400 border-t-transparent rounded-full animate-spin" />
+                  <span>{t('chat.plan.waitingApproval')}</span>
+                </div>
+              </div>
+            );
+            keyIndex++;
+            continue;
+          }
+
+          result.push(
+            <div key={`plan-${keyIndex}`} className="my-2">
+              <PlanApprovalCard
+                plan={planData}
+                toolCallId={toolCallId}
+                onApprove={() => onPlanApprove?.(toolCallId)}
+                onReject={() => onPlanReject?.(toolCallId)}
+                isApproved={false}
+                isRejected={false}
+              />
+            </div>
+          );
+          keyIndex++;
+          continue;
+        }
+
         const translationKey = toolTranslationKeys[toolName];
         const title = translationKey ? t(translationKey) : toolName;
         const isComplete = part.state === 'output-available';
@@ -445,7 +495,7 @@ function AssistantMessage({
     flushTextBuffer();
 
     return result;
-  }, [message.parts, t]);
+  }, [message.parts, t, onPlanApprove, onPlanReject]);
 
   return (
     <div className="flex flex-col gap-3">
@@ -529,6 +579,19 @@ export function ChatWindow({
   const { messages, sendMessage, setMessages, status, error, stop } = useChat({
     transport,
   });
+
+  // Handle plan approval (Human-in-the-Loop)
+  // Since WorkflowChatTransport may not support addToolOutput, we send a special message instead
+  const handlePlanApprove = async (toolCallId: string) => {
+    console.log('[ChatWindow] Approving plan:', toolCallId);
+    sendMessage({ text: `[PLAN_APPROVED:${toolCallId}] 继续执行计划` });
+  };
+
+  // Handle plan rejection (Human-in-the-Loop)
+  const handlePlanReject = async (toolCallId: string) => {
+    console.log('[ChatWindow] Rejecting plan:', toolCallId);
+    sendMessage({ text: `[PLAN_REJECTED:${toolCallId}] 请根据我的需求调整计划` });
+  };
 
   // 加载初始消息
   const [hasLoadedInitial, setHasLoadedInitial] = useState(false);
@@ -730,6 +793,8 @@ export function ChatWindow({
                 projectTitle={projectTitle}
                 toolCalls={meta?.toolCalls}
                 isStreaming={isCurrentlyStreaming}
+                onPlanApprove={handlePlanApprove}
+                onPlanReject={handlePlanReject}
               />
             );
           })}

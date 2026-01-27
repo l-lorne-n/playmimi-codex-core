@@ -81,11 +81,21 @@
     "thinking": "思考中...",
     "saveAndRegenerate": "保存并重新生成",
     "tools": {
+      "plan": "规划修改",
       "writeFile": "制作逻辑",
       "readFile": "读取文件",
+      "editFile": "编辑代码",
+      "searchCode": "搜索代码",
       "deleteFile": "移除逻辑",
       "listFiles": "理解游戏",
       "generateImage": "制作视觉"
+    },
+    "plan": {
+      "approve": "批准",
+      "reject": "拒绝",
+      "approved": "已批准",
+      "rejected": "已拒绝",
+      "waitingApproval": "等待您的确认..."
     },
     "toolStatus": {
       "running": "执行中...",

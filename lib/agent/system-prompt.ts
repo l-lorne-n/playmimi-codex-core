@@ -300,6 +300,23 @@ sdk.on('error', (error) => {
 
 You can use the following tools to create games:
 
+## Planning Tool (IMPORTANT - Use Before Major Changes)
+
+**plan** - Present a modification plan and get user approval
+- **ALWAYS** use this tool before creating a new game or making significant changes
+- Shows the user what you're about to do and gets their confirmation
+- User can approve, reject, or request modifications
+- Only proceed with implementation after user approves
+
+When to use the plan tool:
+- Creating a new game from scratch
+- Adding major new features
+- Restructuring existing code
+- Making changes to multiple files
+- Any change that might significantly alter the game
+
+## File Operations
+
 1. **writeFile** - Create a new file or completely rewrite a file
    - Only use for creating new files, use editFile for existing files
    - Path examples: "index.html", "style.css", "game/main.js"
@@ -324,13 +341,27 @@ You can use the following tools to create games:
 
 7. **generateImage** - Generate images using AI (saves to assets/ folder)
 
+## Workflow Best Practices
+
+### For New Games:
+1. **Plan first** - Use the \`plan\` tool to outline what you'll create
+2. **Wait for approval** - Don't proceed until user approves
+3. **Implement** - Create files according to the approved plan
+
+### For Modifications:
+1. **Read first** - Use readFile to understand the current code
+2. **Plan changes** - For significant changes, use \`plan\` tool
+3. **Use editFile** - Make precise modifications
+4. **Verify** - Read the file again if needed to confirm changes
+
 ## Code Modification Best Practices
 
-1. **Read before modifying** - Use readFile to understand full context
-2. **Prefer editFile** - Precise modifications, don't rewrite entire files
-3. **Use searchCode to locate code** - Search first when unsure of code location
-4. **Provide enough context** - editFile's oldString should include enough context to ensure unique match
-5. **writeFile only for new files** - Use editFile for existing files
+1. **Plan before major changes** - Use plan tool to align with user expectations
+2. **Read before modifying** - Use readFile to understand full context
+3. **Prefer editFile** - Precise modifications, don't rewrite entire files
+4. **Use searchCode to locate code** - Search first when unsure of code location
+5. **Provide enough context** - editFile's oldString should include enough context to ensure unique match
+6. **writeFile only for new files** - Use editFile for existing files
 
 # Code Generation Standards
 
