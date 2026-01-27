@@ -1,13 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { start } from 'workflow/api';
 import { auth } from '@clerk/nextjs/server';
 import { db, projects } from '@/lib/db';
 import { eq } from 'drizzle-orm';
-import { generateCoverImage } from '@/lib/agent/image';
-import { writeCoverImage } from '@/lib/blob';
+import { publishWorkflow } from '@/lib/workflows/publish-workflow';
 
 /**
  * POST /api/projects/[id]/publish
- * 发布或取消发布项目
+ * 发布或取消发布项目（使用 Workflow 实现）
  */
 export async function POST(
   request: NextRequest,
@@ -46,43 +46,27 @@ export async function POST(
     const body = await request.json();
     const shouldPublish = body.publish !== false; // 默认为发布
 
-    let coverUrl = project.coverUrl;
+    // 启动发布 Workflow
+    const run = await start(publishWorkflow, [{
+      projectId,
+      projectTitle: project.title,
+      publish: shouldPublish,
+      currentCoverUrl: project.coverUrl,
+    }]);
 
-    // 首次发布且没有封面时，自动生成封面
-    if (shouldPublish && !coverUrl) {
-      try {
-        console.log(`[publish] Generating cover for project: ${projectId}`);
-        const coverImage = await generateCoverImage(project.title);
-        coverUrl = await writeCoverImage(projectId, coverImage.base64, coverImage.mimeType);
-        console.log(`[publish] Cover generated: ${coverUrl}`);
-      } catch (coverError) {
-        // 封面生成失败不阻止发布
-        console.error('[publish] Failed to generate cover:', coverError);
-      }
-    }
+    console.log("[publish] Workflow started, runId:", run.runId);
 
-    await db.update(projects).set({
-      isPublished: shouldPublish,
-      publishedAt: shouldPublish ? new Date() : null,
-      coverUrl,
-      updatedAt: new Date(),
-    }).where(eq(projects.id, projectId));
-
-    // 获取更新后的项目数据
-    const updatedProject = await db.query.projects.findFirst({
-      where: eq(projects.id, projectId),
-    });
-
-    return NextResponse.json({
-      success: true,
-      isPublished: shouldPublish,
-      coverUrl: updatedProject?.coverUrl,
-      viewCount: updatedProject?.viewCount || 0,
-      playCount: updatedProject?.playCount || 0,
-      publishedAt: updatedProject?.publishedAt?.toISOString(),
+    // 返回可恢复的流式响应
+    return new Response(run.readable, {
+      headers: {
+        "Content-Type": "text/event-stream",
+        "Cache-Control": "no-cache",
+        Connection: "keep-alive",
+        "x-workflow-run-id": run.runId,
+      },
     });
   } catch (error) {
-    console.error('Failed to publish project:', error);
+    console.error('Failed to start publish workflow:', error);
     return NextResponse.json(
       { error: 'Failed to publish project' },
       { status: 500 }

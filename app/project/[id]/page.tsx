@@ -24,6 +24,7 @@ import Image from 'next/image';
 interface Project {
   id: string;
   title: string;
+  isTitleGenerated?: boolean;
   currentVersion: number;
   playkitGameId: string;
   isPublished?: boolean;
@@ -434,7 +435,7 @@ if (typeof localStorage !== 'undefined') {
                   <button
                     onClick={() => router.push(`/project/${proj.id}`)}
                     className={cn(
-                      "flex-1 flex items-center gap-2 py-1 text-sm text-left truncate",
+                      "flex-1 flex items-center gap-2 py-1 text-sm text-left min-w-0",
                       proj.id === id
                         ? "text-zinc-900"
                         : "text-zinc-700"
@@ -445,7 +446,7 @@ if (typeof localStorage !== 'undefined') {
                   </button>
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
-                      <button className="p-1 rounded opacity-0 group-hover:opacity-100 hover:bg-zinc-200 transition-opacity">
+                      <button className="flex-shrink-0 p-1 rounded opacity-0 group-hover:opacity-100 hover:bg-zinc-200 transition-opacity">
                         <MoreHorizontal className="h-4 w-4 text-zinc-500" />
                       </button>
                     </DropdownMenuTrigger>
@@ -536,6 +537,7 @@ if (typeof localStorage !== 'undefined') {
             <ChatWindow
               projectId={id}
               projectTitle={project?.title}
+              isTitleGenerated={project?.isTitleGenerated}
               initialMessages={messages}
               initialPrompt={initialPrompt}
               onToolCall={handleToolCall}

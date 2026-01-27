@@ -15,7 +15,9 @@
       "Bash(cd:*)",
       "WebFetch(domain:sandpack.codesandbox.io)",
       "Bash(find:*)",
-      "WebFetch(domain:next-intl.dev)"
+      "WebFetch(domain:next-intl.dev)",
+      "Bash(pnpm run build:*)",
+      "WebFetch(domain:gist.github.com)"
     ]
   }
 }

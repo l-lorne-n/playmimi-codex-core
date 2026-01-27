@@ -42,6 +42,7 @@ import type { ToolCall } from '@/lib/db/schema';
 interface ChatWindowProps {
   projectId: string;
   projectTitle?: string;
+  isTitleGenerated?: boolean;  // 标题是否已由 AI 生成（来自数据库）
   initialMessages?: Array<{
     id: string;
     role: 'user' | 'assistant';
@@ -327,6 +328,7 @@ function AssistantMessage({
 export function ChatWindow({
   projectId,
   projectTitle,
+  isTitleGenerated = false,
   initialMessages = [],
   initialPrompt,
   onToolCall,
@@ -342,9 +344,8 @@ export function ChatWindow({
   // 使用 ref 追踪已发送的初始 prompt，避免 React 严格模式下重复发送
   const hasAutoSentRef = useRef(false);
 
-  // 追踪是否已经生成过标题（检查项目标题是否为默认值，如果不是默认值说明已有标题）
-  const DEFAULT_TITLE = '未命名游戏';
-  const hasTitleGeneratedRef = useRef(projectTitle !== DEFAULT_TITLE && projectTitle !== undefined);
+  // 追踪是否已经生成过标题（使用数据库字段）
+  const hasTitleGeneratedRef = useRef(isTitleGenerated);
 
   // 存储初始消息的元数据（toolCalls, versionCreated等）
   const messageMetaRef = useRef<

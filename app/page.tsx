@@ -360,14 +360,14 @@ export default function HomePage() {
                       >
                         <button
                           onClick={() => router.push(`/project/${project.id}`)}
-                          className="flex-1 flex items-center gap-2 py-1 text-sm text-zinc-700 text-left truncate"
+                          className="flex-1 flex items-center gap-2 py-1 text-sm text-zinc-700 text-left min-w-0"
                         >
                           <MessageSquare className="h-4 w-4 flex-shrink-0 opacity-50" />
                           <span className="truncate">{project.title}</span>
                         </button>
                         <DropdownMenu>
                           <DropdownMenuTrigger asChild>
-                            <button className="p-1 rounded opacity-0 group-hover:opacity-100 hover:bg-zinc-200 transition-opacity">
+                            <button className="flex-shrink-0 p-1 rounded opacity-0 group-hover:opacity-100 hover:bg-zinc-200 transition-opacity">
                               <MoreHorizontal className="h-4 w-4 text-zinc-500" />
                             </button>
                           </DropdownMenuTrigger>

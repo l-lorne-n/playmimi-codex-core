@@ -13,6 +13,7 @@ export const projects = pgTable('projects', {
   id: uuid('id').primaryKey().defaultRandom(),
   userId: text('user_id').notNull(), // Clerk 用户 ID
   title: text('title').notNull(),
+  isTitleGenerated: boolean('is_title_generated').notNull().default(false), // 标题是否已由 AI 生成
   currentVersion: integer('current_version').notNull().default(0),
   playkitGameId: text('playkit_game_id').notNull(),
   isPublished: boolean('is_published').notNull().default(false),

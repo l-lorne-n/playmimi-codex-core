@@ -43,6 +43,7 @@ export function PublishPopover({
 }: PublishPopoverProps) {
   const [open, setOpen] = useState(false);
   const [isPublishing, setIsPublishing] = useState(false);
+  const [publishStep, setPublishStep] = useState<string>(''); // 当前发布步骤
   const [copied, setCopied] = useState(false);
   const [activeTab, setActiveTab] = useState<'stats' | 'feedback'>('stats');
   const [feedback, setFeedback] = useState<FeedbackData | null>(null);
@@ -76,25 +77,85 @@ export function PublishPopover({
 
   async function handlePublish() {
     setIsPublishing(true);
+    setPublishStep('');
+
     try {
+      // 执行发布/取消发布 Workflow（SSE 流式响应）
       const res = await fetch(`/api/projects/${project.id}/publish`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ publish: !project.isPublished }),
       });
 
-      if (res.ok) {
-        const data = await res.json();
-        onPublishChange(data.isPublished, {
-          viewCount: data.viewCount,
-          playCount: data.playCount,
-          publishedAt: data.publishedAt,
-        });
+      if (!res.ok) {
+        throw new Error('Failed to start publish workflow');
+      }
+
+      // 读取 SSE 流
+      const reader = res.body?.getReader();
+      if (!reader) {
+        throw new Error('No response body');
+      }
+
+      const decoder = new TextDecoder();
+      let buffer = '';
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+
+        buffer += decoder.decode(value, { stream: true });
+
+        // 解析 SSE 事件
+        const lines = buffer.split('\n');
+        buffer = lines.pop() || ''; // 保留最后一个不完整的行
+
+        for (const line of lines) {
+          if (line.startsWith('data: ')) {
+            const data = line.slice(6);
+            if (data === '[DONE]') continue;
+
+            try {
+              const event = JSON.parse(data);
+
+              // 更新进度状态
+              if (event.step === 'cover') {
+                if (event.status === 'generating') {
+                  setPublishStep('Generating cover...');
+                } else if (event.status === 'done' && event.coverUrl) {
+                  // 封面生成完成，更新 UI
+                  onPublishChange(project.isPublished || false, {
+                    viewCount: project.viewCount || 0,
+                    playCount: project.playCount || 0,
+                    coverUrl: event.coverUrl,
+                  });
+                }
+              } else if (event.step === 'publish') {
+                if (event.status === 'updating') {
+                  setPublishStep('Publishing...');
+                } else if (event.status === 'done') {
+                  // 发布完成，更新 UI
+                  onPublishChange(event.isPublished, {
+                    viewCount: event.viewCount,
+                    playCount: event.playCount,
+                    publishedAt: event.publishedAt,
+                    coverUrl: event.coverUrl,
+                  });
+                }
+              } else if (event.step === 'complete') {
+                setPublishStep('');
+              }
+            } catch {
+              // 忽略解析错误
+            }
+          }
+        }
       }
     } catch (err) {
       console.error('Failed to publish:', err);
     } finally {
       setIsPublishing(false);
+      setPublishStep('');
     }
   }
 
@@ -325,10 +386,13 @@ export function PublishPopover({
             <Button
               className="w-full bg-zinc-900 hover:bg-zinc-800"
               onClick={handlePublish}
-              disabled={isPublishing}
+              disabled={isPublishing || isMakingCover}
             >
               {isPublishing ? (
-                <Loader className="h-4 w-4" />
+                <span className="flex items-center gap-2">
+                  <Loader className="h-4 w-4" />
+                  {publishStep || 'Processing...'}
+                </span>
               ) : project.isPublished ? (
                 'Unpublish'
               ) : (

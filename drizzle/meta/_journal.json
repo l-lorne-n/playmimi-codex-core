@@ -15,6 +15,13 @@
       "when": 1769448381202,
       "tag": "0001_small_sphinx",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1769500146420,
+      "tag": "0002_special_black_bolt",
+      "breakpoints": true
     }
   ]
 }

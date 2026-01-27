@@ -31,6 +31,11 @@ export async function POST(
     return NextResponse.json({ error: 'Project not found' }, { status: 404 });
   }
 
+  // 如果标题已经生成过，直接返回当前标题
+  if (project.isTitleGenerated) {
+    return NextResponse.json({ title: project.title, alreadyGenerated: true });
+  }
+
   // 获取用户消息
   const body = await request.json();
   const { userMessage } = body as { userMessage: string };
@@ -52,14 +57,14 @@ export async function POST(
 Just output the title, nothing else. No quotes, no explanation.
 
 User request: "${userMessage}"`,
-      maxTokens: 30,
     });
 
     const title = result.text.trim().slice(0, 50); // 限制长度
 
-    // 更新项目标题
+    // 更新项目标题并标记为已生成
     await db.update(projects).set({
       title,
+      isTitleGenerated: true,
       updatedAt: new Date(),
     }).where(eq(projects.id, id));
 
