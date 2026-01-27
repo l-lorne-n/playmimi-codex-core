@@ -22,6 +22,13 @@
       "when": 1769500146420,
       "tag": "0002_special_black_bolt",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1769600000000,
+      "tag": "0003_remix_feature",
+      "breakpoints": true
     }
   ]
 }

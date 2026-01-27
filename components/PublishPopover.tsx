@@ -10,7 +10,8 @@ import {
 } from '@/components/ui/popover';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Loader } from '@/components/ai-elements/loader';
-import { Globe, GlobeLock, Eye, Gamepad2, Copy, Check, ExternalLink, ThumbsUp, MessageSquare, ImagePlus } from 'lucide-react';
+import { Globe, GlobeLock, Eye, Gamepad2, Copy, Check, ExternalLink, ThumbsUp, MessageSquare, ImagePlus, GitFork } from 'lucide-react';
+import { Switch } from '@/components/ui/switch';
 import { cn } from '@/lib/utils';
 
 interface FeedbackData {
@@ -29,8 +30,10 @@ interface PublishPopoverProps {
     viewCount?: number;
     playCount?: number;
     coverUrl?: string | null;
+    allowRemix?: boolean;
   };
   onPublishChange: (isPublished: boolean, stats?: { viewCount: number; playCount: number; publishedAt?: string; coverUrl?: string }) => void;
+  onAllowRemixChange?: (allowRemix: boolean) => void;
   onMakeCover?: () => void;
   isMakingCover?: boolean;
 }
@@ -38,6 +41,7 @@ interface PublishPopoverProps {
 export function PublishPopover({
   project,
   onPublishChange,
+  onAllowRemixChange,
   onMakeCover,
   isMakingCover,
 }: PublishPopoverProps) {
@@ -48,6 +52,7 @@ export function PublishPopover({
   const [activeTab, setActiveTab] = useState<'stats' | 'feedback'>('stats');
   const [feedback, setFeedback] = useState<FeedbackData | null>(null);
   const [isLoadingFeedback, setIsLoadingFeedback] = useState(false);
+  const [isUpdatingRemix, setIsUpdatingRemix] = useState(false);
 
   const playUrl = typeof window !== 'undefined'
     ? `${window.location.origin}/play/${project.id}`
@@ -165,6 +170,24 @@ export function PublishPopover({
     setTimeout(() => setCopied(false), 2000);
   }
 
+  async function handleAllowRemixChange(checked: boolean) {
+    setIsUpdatingRemix(true);
+    try {
+      const res = await fetch(`/api/projects/${project.id}/settings`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ allowRemix: checked }),
+      });
+      if (res.ok) {
+        onAllowRemixChange?.(checked);
+      }
+    } catch (err) {
+      console.error('Failed to update allowRemix:', err);
+    } finally {
+      setIsUpdatingRemix(false);
+    }
+  }
+
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
@@ -203,6 +226,22 @@ export function PublishPopover({
               <>Publish <strong>{project.title}</strong> (v{project.currentVersion}) to Mimo. Anyone can play it after publishing.</>
             )}
           </p>
+
+          {/* Allow Remix Setting */}
+          <div className="flex items-center justify-between py-2 px-3 bg-zinc-50 rounded-lg">
+            <div className="flex items-center gap-2">
+              <GitFork className="h-4 w-4 text-zinc-500" />
+              <div>
+                <p className="text-sm font-medium text-zinc-700">Allow Remix</p>
+                <p className="text-xs text-zinc-500">他人可以复制代码创建新项目</p>
+              </div>
+            </div>
+            <Switch
+              checked={project.allowRemix ?? true}
+              onCheckedChange={handleAllowRemixChange}
+              disabled={isUpdatingRemix}
+            />
+          </div>
         </div>
 
         {/* Tabs - only when published */}

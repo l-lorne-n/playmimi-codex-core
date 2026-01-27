@@ -11,7 +11,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from '@/components/ui/popover';
-import { ArrowLeft, Maximize2, X, ThumbsUp, MessageSquare, Check } from 'lucide-react';
+import { ArrowLeft, Maximize2, X, ThumbsUp, MessageSquare, Check, GitFork } from 'lucide-react';
 import { getStoredToken, normalizePlaykitUrl } from '@/lib/playkit/auth';
 
 interface GameFiles {
@@ -25,6 +25,7 @@ interface Game {
   title: string;
   playkitGameId: string;
   currentVersion: number;
+  allowRemix?: boolean;
 }
 
 export default function PlayPage({
@@ -45,6 +46,7 @@ export default function PlayPage({
   const [feedbackPopoverOpen, setFeedbackPopoverOpen] = useState(false);
   const [feedbackText, setFeedbackText] = useState('');
   const [feedbackSubmitted, setFeedbackSubmitted] = useState(false);
+  const [isRemixing, setIsRemixing] = useState(false);
   const hasRecordedView = useRef(false);
   const hasRecordedPlay = useRef(false);
 
@@ -231,6 +233,31 @@ if (typeof localStorage !== 'undefined') {
     }
   }
 
+  // 处理 Remix
+  async function handleRemix() {
+    setIsRemixing(true);
+    try {
+      const res = await fetch(`/api/projects/${id}/remix`, {
+        method: 'POST',
+      });
+
+      if (res.ok) {
+        const data = await res.json();
+        router.push(`/project/${data.project.id}`);
+      } else if (res.status === 401) {
+        // 未登录，跳转到首页（会触发登录）
+        router.push('/');
+      } else {
+        const error = await res.json();
+        console.error('Failed to remix:', error.error);
+      }
+    } catch (err) {
+      console.error('Failed to remix:', err);
+    } finally {
+      setIsRemixing(false);
+    }
+  }
+
   if (isLoading) {
     return (
       <div className="flex h-screen items-center justify-center bg-zinc-900">
@@ -269,6 +296,24 @@ if (typeof localStorage !== 'undefined') {
           </h1>
         </div>
         <div className="flex items-center gap-2">
+          {/* Remix 按钮 */}
+          {game?.allowRemix !== false && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={handleRemix}
+              disabled={isRemixing}
+              className="text-zinc-400 hover:text-white hover:bg-zinc-800"
+            >
+              {isRemixing ? (
+                <Loader className="h-4 w-4 mr-2" />
+              ) : (
+                <GitFork className="h-4 w-4 mr-2" />
+              )}
+              Remix
+            </Button>
+          )}
+
           {/* 点赞按钮 */}
           <Popover open={likePopoverOpen} onOpenChange={setLikePopoverOpen}>
             <PopoverTrigger asChild>

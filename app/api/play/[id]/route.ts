@@ -26,6 +26,7 @@ export async function GET(
         playkitGameId: true,
         currentVersion: true,
         publishedAt: true,
+        allowRemix: true,
       },
     });
 

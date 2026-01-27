@@ -41,6 +41,7 @@ interface Project {
   viewCount?: number;
   playCount?: number;
   coverUrl?: string | null;
+  allowRemix?: boolean;
 }
 
 interface ToolCall {
@@ -324,6 +325,13 @@ if (typeof localStorage !== 'undefined') {
     }
   }
 
+  // 处理 allowRemix 变化
+  function handleAllowRemixChange(allowRemix: boolean) {
+    if (project) {
+      setProject({ ...project, allowRemix });
+    }
+  }
+
   // 更新选择的模型
   async function handleModelChange(newModel: ModelId) {
     if (!project) return;
@@ -536,6 +544,7 @@ if (typeof localStorage !== 'undefined') {
             <PublishPopover
               project={project}
               onPublishChange={handlePublishChange}
+              onAllowRemixChange={handleAllowRemixChange}
               onMakeCover={handleMakeCover}
               isMakingCover={isMakingCover}
             />

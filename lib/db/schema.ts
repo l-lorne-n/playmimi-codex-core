@@ -22,6 +22,8 @@ export const projects = pgTable('projects', {
   coverUrl: text('cover_url'), // AI 生成的封面图 URL
   viewCount: integer('view_count').notNull().default(0),
   playCount: integer('play_count').notNull().default(0),
+  allowRemix: boolean('allow_remix').notNull().default(true), // 是否允许他人 Remix
+  sourceProjectId: uuid('source_project_id'), // Remix 来源项目 ID（如果是 remix 的话）
   createdAt: timestamp('created_at').notNull().defaultNow(),
   updatedAt: timestamp('updated_at').notNull().defaultNow(),
 });

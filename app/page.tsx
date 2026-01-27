@@ -9,7 +9,7 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { Loader } from '@/components/ai-elements/loader';
 import { CreditsDisplay } from '@/components/CreditsDisplay';
 import { cn } from '@/lib/utils';
-import { Plus, MessageSquare, ChevronDown, MoreHorizontal, Trash2, Gamepad2, Menu } from 'lucide-react';
+import { Plus, MessageSquare, ChevronDown, MoreHorizontal, Trash2, Gamepad2, Menu, GitFork } from 'lucide-react';
 import Image from 'next/image';
 import { ModelSelectorButton } from '@/components/ModelSelectorButton';
 import { DEFAULT_MODEL, type ModelId } from '@/lib/models/config';
@@ -44,6 +44,7 @@ interface PublishedGame {
   currentVersion: number;
   coverUrl: string | null;
   publishedAt: string;
+  allowRemix?: boolean;
 }
 
 // 预设的游戏创意
@@ -119,6 +120,7 @@ export default function HomePage() {
   const [balance, setBalance] = useState<number | null>(null);
   const [selectedModel, setSelectedModel] = useState<ModelId>(DEFAULT_MODEL);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [remixingGameId, setRemixingGameId] = useState<string | null>(null);
   const hasFetchedBalanceRef = useRef(false);
   const ideaIndexRef = useRef(0); // 追踪预设创意的索引
   const isGeneratingModeRef = useRef(false); // 是否进入AI生成模式
@@ -302,6 +304,36 @@ export default function HomePage() {
   // 点击创意文本，追加到输入框
   function handleIdeaClick(idea: string) {
     setDescription((prev) => prev ? `${prev} ${idea}` : idea);
+  }
+
+  // 处理 Remix
+  async function handleRemix(gameId: string, e: React.MouseEvent) {
+    e.stopPropagation(); // 阻止触发游戏卡片的点击事件
+
+    // 未登录时，提示登录
+    if (!isSignedIn) {
+      openSignIn();
+      return;
+    }
+
+    setRemixingGameId(gameId);
+    try {
+      const res = await fetch(`/api/projects/${gameId}/remix`, {
+        method: 'POST',
+      });
+
+      if (res.ok) {
+        const data = await res.json();
+        router.push(`/project/${data.project.id}`);
+      } else {
+        const error = await res.json();
+        console.error('Failed to remix:', error.error);
+      }
+    } catch (err) {
+      console.error('Failed to remix:', err);
+    } finally {
+      setRemixingGameId(null);
+    }
   }
 
   if (!isLoaded) {
@@ -567,12 +599,12 @@ export default function HomePage() {
                 ) : (
                   <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 md:gap-4">
                     {publishedGames.map((game) => (
-                      <button
+                      <div
                         key={game.id}
+                        className="group relative text-left p-3 md:p-4 rounded-xl border border-zinc-200 hover:border-zinc-300 hover:shadow-md transition-all bg-white cursor-pointer"
                         onClick={() => router.push(`/play/${game.id}`)}
-                        className="group text-left p-3 md:p-4 rounded-xl border border-zinc-200 hover:border-zinc-300 hover:shadow-md transition-all bg-white"
                       >
-                        <div className="aspect-video bg-gradient-to-br from-zinc-100 to-zinc-200 rounded-lg mb-2 md:mb-3 flex items-center justify-center overflow-hidden">
+                        <div className="aspect-video bg-gradient-to-br from-zinc-100 to-zinc-200 rounded-lg mb-2 md:mb-3 flex items-center justify-center overflow-hidden relative">
                           {game.coverUrl ? (
                             <Image
                               src={game.coverUrl}
@@ -584,6 +616,25 @@ export default function HomePage() {
                           ) : (
                             <Gamepad2 className="h-8 w-8 text-zinc-400 group-hover:text-zinc-500 transition-colors" />
                           )}
+                          {/* Remix 按钮 - hover 时显示 */}
+                          {(game.allowRemix !== false) && (
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity h-8 px-2 bg-white/90 hover:bg-white shadow-sm"
+                              onClick={(e) => handleRemix(game.id, e)}
+                              disabled={remixingGameId === game.id}
+                            >
+                              {remixingGameId === game.id ? (
+                                <Loader className="h-4 w-4" />
+                              ) : (
+                                <>
+                                  <GitFork className="h-4 w-4 mr-1" />
+                                  Remix
+                                </>
+                              )}
+                            </Button>
+                          )}
                         </div>
                         <h3 className="font-medium text-zinc-900 truncate font-title text-sm md:text-base">
                           {game.title}
@@ -591,7 +642,7 @@ export default function HomePage() {
                         <p className="text-xs text-zinc-500 mt-1">
                           {new Date(game.publishedAt).toLocaleDateString()}
                         </p>
-                      </button>
+                      </div>
                     ))}
                   </div>
                 )}

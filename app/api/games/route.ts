@@ -23,6 +23,7 @@ export async function GET(request: NextRequest) {
         coverUrl: true,
         publishedAt: true,
         createdAt: true,
+        allowRemix: true,
       },
     });
 
