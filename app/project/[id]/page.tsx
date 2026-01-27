@@ -137,25 +137,44 @@ export default function ProjectEditorPage({
   async function loadGameFiles(projectId: string, version: number) {
     setIsUpdatingPreview(true);
     try {
-      const baseUrl = `${process.env.NEXT_PUBLIC_BLOB_URL || ''}/projects/${projectId}/v${version}`;
+      // 通过 API 获取文件 URL
+      const res = await fetch(`/api/projects/${projectId}/files?version=${version}`);
+      if (!res.ok) {
+        console.error('Failed to fetch file list:', res.status);
+        return;
+      }
 
-      const [htmlRes, cssRes, jsRes] = await Promise.allSettled([
-        fetch(`${baseUrl}/index.html`),
-        fetch(`${baseUrl}/style.css`),
-        fetch(`${baseUrl}/script.js`),
-      ]);
+      const data = await res.json();
+      const fileMap = data.files as Record<string, string>;
 
       const files: GameFiles = {};
 
-      if (htmlRes.status === 'fulfilled' && htmlRes.value.ok) {
-        files.html = await htmlRes.value.text();
+      // 并行获取文件内容
+      const fetchPromises: Promise<void>[] = [];
+
+      if (fileMap['index.html']) {
+        fetchPromises.push(
+          fetch(fileMap['index.html'])
+            .then(r => r.ok ? r.text() : null)
+            .then(content => { if (content) files.html = content; })
+        );
       }
-      if (cssRes.status === 'fulfilled' && cssRes.value.ok) {
-        files.css = await cssRes.value.text();
+      if (fileMap['style.css']) {
+        fetchPromises.push(
+          fetch(fileMap['style.css'])
+            .then(r => r.ok ? r.text() : null)
+            .then(content => { if (content) files.css = content; })
+        );
       }
-      if (jsRes.status === 'fulfilled' && jsRes.value.ok) {
-        files.js = await jsRes.value.text();
+      if (fileMap['script.js']) {
+        fetchPromises.push(
+          fetch(fileMap['script.js'])
+            .then(r => r.ok ? r.text() : null)
+            .then(content => { if (content) files.js = content; })
+        );
       }
+
+      await Promise.all(fetchPromises);
 
       setGameFiles(files);
 
@@ -170,14 +189,14 @@ export default function ProjectEditorPage({
     }
   }
 
-  // 处理工具调用（用于刷新预览）
+  // 处理工具调用（用于实时刷新预览）
+  // 注意：不在这里更新 version，version 由 workflow 完成后通过 loadProject 更新
+  // 工具执行时文件写入到当前 version，workflow 完成后才创建新 version
   function handleToolCall(toolName: string) {
-    if (toolName === 'writeFile' || toolName === 'deleteFile') {
+    if (toolName === 'writeFile' || toolName === 'deleteFile' || toolName === 'generateImage') {
       if (project) {
-        loadGameFiles(project.id, project.currentVersion + 1);
-        setProject((prev) =>
-          prev ? { ...prev, currentVersion: prev.currentVersion + 1 } : prev
-        );
+        // 实时预览：加载当前版本的文件（工具写入的是当前版本）
+        loadGameFiles(project.id, project.currentVersion);
       }
     }
   }

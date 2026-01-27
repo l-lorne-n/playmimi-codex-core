@@ -165,25 +165,28 @@ async function generateImageStep(
 ) {
   "use step";
   try {
-    const imageUrl = await aiGenerateImage(prompt, size);
+    // 生成图片，返回 base64 和 mimeType
+    const imageResult = await aiGenerateImage(prompt, size);
 
-    // 下载图片并保存到 Blob
-    const response = await fetch(imageUrl);
-    const imageBuffer = await response.arrayBuffer();
-    const base64 = Buffer.from(imageBuffer).toString("base64");
-    const dataUrl = `data:image/png;base64,${base64}`;
+    // 上传二进制图片到 Blob（正确的方式）
+    const blobUrl = await blob.writeImageFromBase64(
+      projectId,
+      version,
+      filename,
+      imageResult.base64,
+      imageResult.mimeType
+    );
 
-    // 保存到 assets 文件夹
-    const assetPath = `assets/${filename}`;
-    const blobUrl = await blob.writeFile(projectId, version, assetPath, dataUrl);
+    console.log(`[generateImageStep] Image saved to: ${blobUrl}`);
 
     return {
       success: true,
-      path: assetPath,
+      path: `assets/${filename}`,
       url: blobUrl,
       prompt,
     };
   } catch (error) {
+    console.error(`[generateImageStep] Error:`, error);
     return {
       success: false,
       error: error instanceof Error ? error.message : "图片生成失败",

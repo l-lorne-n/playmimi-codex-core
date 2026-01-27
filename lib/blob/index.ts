@@ -1,4 +1,5 @@
 import { put, del, list, head } from '@vercel/blob';
+import crypto from 'crypto';
 
 /**
  * 获取项目版本的 Blob 路径前缀
@@ -26,12 +27,52 @@ export async function writeFile(
   content: string
 ): Promise<string> {
   const blobPath = getFilePath(projectId, version, filePath);
-  
+
   const blob = await put(blobPath, content, {
     access: 'public',
     addRandomSuffix: false,
   });
-  
+
+  return blob.url;
+}
+
+/**
+ * 上传二进制图片到 Blob（从 base64 数据）
+ * 返回图片的公开 URL
+ */
+export async function writeImageFromBase64(
+  projectId: string,
+  version: number,
+  filename: string,
+  base64Data: string,
+  mimeType: string
+): Promise<string> {
+  // 转换 base64 为 Buffer
+  const buffer = Buffer.from(base64Data, 'base64');
+
+  // 检查文件大小 (最大 10MB)
+  const maxSize = 10 * 1024 * 1024;
+  if (buffer.length > maxSize) {
+    throw new Error(`图片过大: ${buffer.length} bytes (最大 10MB)`);
+  }
+
+  // 确定文件扩展名
+  const ext = mimeType.split('/')[1]?.replace(/[^a-z0-9]/gi, '').toLowerCase() || 'png';
+
+  // 生成唯一文件名
+  const hash = crypto.createHash('md5').update(base64Data.substring(0, 1000)).digest('hex').substring(0, 8);
+  const assetPath = `assets/${filename.replace(/\.[^/.]+$/, '')}-${hash}.${ext}`;
+
+  const blobPath = getFilePath(projectId, version, assetPath);
+
+  const blob = await put(blobPath, buffer, {
+    access: 'public',
+    contentType: mimeType,
+    addRandomSuffix: false,
+  });
+
+  console.log(`[blob] Image uploaded: ${assetPath} -> ${blob.url}`);
+
   return blob.url;
 }
 

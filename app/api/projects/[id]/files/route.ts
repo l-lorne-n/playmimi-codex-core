@@ -1,0 +1,63 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { auth } from '@clerk/nextjs/server';
+import { db, projects } from '@/lib/db';
+import { eq } from 'drizzle-orm';
+import * as blob from '@/lib/blob';
+
+/**
+ * GET /api/projects/[id]/files?version=X
+ * 获取项目指定版本的所有文件及其 URL
+ */
+export async function GET(
+  request: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  const { userId } = await auth();
+  if (!userId) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
+
+  const { id: projectId } = await params;
+
+  // 验证项目所有权
+  const project = await db.query.projects.findFirst({
+    where: eq(projects.id, projectId),
+  });
+
+  if (!project) {
+    return NextResponse.json({ error: 'Project not found' }, { status: 404 });
+  }
+
+  if (project.userId !== userId) {
+    return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+  }
+
+  // 获取版本号（默认使用当前版本）
+  const url = new URL(request.url);
+  const versionParam = url.searchParams.get('version');
+  const version = versionParam ? parseInt(versionParam, 10) : project.currentVersion;
+
+  if (isNaN(version) || version < 0) {
+    return NextResponse.json({ error: 'Invalid version' }, { status: 400 });
+  }
+
+  try {
+    // 获取文件列表
+    const files = await blob.listFiles(projectId, version);
+
+    // 构建文件映射 { path: url }
+    const fileMap: Record<string, string> = {};
+    for (const file of files) {
+      fileMap[file.path] = file.url;
+    }
+
+    return NextResponse.json({
+      version,
+      files: fileMap,
+      fileList: files,
+    });
+  } catch (error) {
+    console.error('Failed to list files:', error);
+    return NextResponse.json({ error: 'Failed to list files' }, { status: 500 });
+  }
+}

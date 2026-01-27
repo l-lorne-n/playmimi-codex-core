@@ -92,21 +92,21 @@ export function createAgentTools(projectId: string, currentVersion: number) {
       }),
       execute: async ({ prompt, filename, size }: { prompt: string; filename: string; size?: '256x256' | '512x512' | '1024x1024' }) => {
         try {
-          const imageUrl = await aiGenerateImage(prompt, size);
-          
-          // 下载图片并保存到 Blob
-          const response = await fetch(imageUrl);
-          const imageBuffer = await response.arrayBuffer();
-          const base64 = Buffer.from(imageBuffer).toString('base64');
-          const dataUrl = `data:image/png;base64,${base64}`;
-          
-          // 保存到 assets 文件夹
-          const assetPath = `assets/${filename}`;
-          const blobUrl = await blob.writeFile(projectId, currentVersion, assetPath, dataUrl);
-          
+          // 生成图片，返回 base64 和 mimeType
+          const imageResult = await aiGenerateImage(prompt, size);
+
+          // 上传二进制图片到 Blob（正确的方式）
+          const blobUrl = await blob.writeImageFromBase64(
+            projectId,
+            currentVersion,
+            filename,
+            imageResult.base64,
+            imageResult.mimeType
+          );
+
           return {
             success: true,
-            path: assetPath,
+            path: `assets/${filename}`,
             url: blobUrl,
             prompt,
           };

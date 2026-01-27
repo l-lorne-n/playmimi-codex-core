@@ -22,17 +22,29 @@ const sizeToAspectRatio: Record<string, AspectRatio> = {
 };
 
 /**
+ * 图片生成结果
+ */
+export interface GeneratedImageResult {
+  /** 原始 base64 数据（不含 data URL 前缀） */
+  base64: string;
+  /** MIME 类型，如 image/png */
+  mimeType: string;
+}
+
+/**
  * 使用 AI 生成图片
  * @param prompt 图片描述
  * @param size 图片尺寸（可选）
- * @returns 图片的 base64 data URL
+ * @returns 图片的 base64 数据和 MIME 类型
  */
 export async function generateImage(
   prompt: string,
   size?: '256x256' | '512x512' | '1024x1024'
-): Promise<string> {
+): Promise<GeneratedImageResult> {
   // 确定宽高比
   const aspectRatio: AspectRatio = size ? (sizeToAspectRatio[size] ?? '1:1') : '1:1';
+
+  console.log(`[generateImage] Generating image with prompt: "${prompt.substring(0, 50)}..."`);
 
   // 使用 Gemini 2.5 Flash 的图像生成能力
   // 图像会作为 files 数组返回
@@ -53,8 +65,11 @@ export async function generateImage(
   if (result.files && result.files.length > 0) {
     for (const file of result.files) {
       if (file.mediaType.startsWith('image/')) {
-        // 使用 GeneratedFile 提供的 base64 属性
-        return `data:${file.mediaType};base64,${file.base64}`;
+        console.log(`[generateImage] Image generated, mimeType: ${file.mediaType}, size: ${file.base64.length} chars`);
+        return {
+          base64: file.base64,
+          mimeType: file.mediaType,
+        };
       }
     }
   }
