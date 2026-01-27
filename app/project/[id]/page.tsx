@@ -322,16 +322,15 @@ if (typeof localStorage !== 'undefined') {
         <div className="p-3 border-b border-zinc-200">
           <button
             onClick={() => router.push('/')}
-            className="flex items-center gap-2 px-2 py-1 hover:opacity-80 transition-opacity"
+            className="px-2 py-1 hover:opacity-80 transition-opacity"
           >
             <Image
-              src="/image/header_logo.png"
+              src="/image/mimo_logo_main_full.png"
               alt="Mimo"
-              width={32}
-              height={32}
-              className="rounded"
+              width={120}
+              height={40}
+              className="h-8 w-auto"
             />
-            <span className="text-lg font-semibold font-title">Mimo</span>
           </button>
         </div>
 

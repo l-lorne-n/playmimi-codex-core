@@ -80,9 +80,9 @@ function renderMessagePart(part: UIMessage['parts'][number], index: number) {
   // 文本部分
   if (part.type === 'text') {
     return (
-      <div key={index} className="whitespace-pre-wrap text-sm leading-relaxed">
+      <MessageResponse key={index} className="text-sm leading-relaxed">
         {part.text}
-      </div>
+      </MessageResponse>
     );
   }
 
