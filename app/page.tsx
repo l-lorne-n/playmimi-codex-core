@@ -17,7 +17,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { fetchAndStorePlayerToken, getStoredBalance, type BalanceInfo } from '@/lib/playkit/auth';
+import { fetchAndStorePlayerToken, getStoredBalance } from '@/lib/playkit/auth';
 
 const PENDING_PROMPT_KEY = 'mimo_pending_prompt';
 
@@ -63,7 +63,7 @@ export default function HomePage() {
   const [currentIdeaIndex, setCurrentIdeaIndex] = useState(0);
   const [prevIdeaIndex, setPrevIdeaIndex] = useState<number | null>(null);
   const [isAnimating, setIsAnimating] = useState(false);
-  const [balance, setBalance] = useState<BalanceInfo | null>(null);
+  const [balance, setBalance] = useState<number | null>(null);
   const hasFetchedBalanceRef = useRef(false);
 
   // 循环切换游戏创意

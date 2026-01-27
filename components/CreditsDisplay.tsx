@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { Button } from '@/components/ui/button';
 import {
   Popover,
@@ -8,28 +8,85 @@ import {
   PopoverTrigger,
 } from '@/components/ui/popover';
 import { Gift, Coins } from 'lucide-react';
-import { getStoredBalance, type BalanceInfo } from '@/lib/playkit/auth';
+import { getStoredBalance, fetchPlayerInfo, updateStoredBalance } from '@/lib/playkit/auth';
 
 const RECHARGE_URL = 'https://api.playkit.ai/recharge';
+const POLL_INTERVAL = 60 * 1000; // 1 minute
 
 interface CreditsDisplayProps {
-  balance?: BalanceInfo | null;
+  balance?: number | null;
+  onBalanceUpdate?: (balance: number) => void;
 }
 
-export function CreditsDisplay({ balance: propBalance }: CreditsDisplayProps) {
-  const [balance, setBalance] = useState<BalanceInfo | null>(propBalance ?? null);
+export function CreditsDisplay({ balance: propBalance, onBalanceUpdate }: CreditsDisplayProps) {
+  const [balance, setBalance] = useState<number | null>(propBalance ?? null);
   const [open, setOpen] = useState(false);
 
+  // Sync with prop
   useEffect(() => {
-    if (propBalance) {
+    if (propBalance !== undefined && propBalance !== null) {
       setBalance(propBalance);
-    } else {
-      const stored = getStoredBalance();
-      if (stored) setBalance(stored);
     }
   }, [propBalance]);
 
-  const total = balance?.total ?? 0;
+  // Initialize from storage
+  useEffect(() => {
+    if (balance === null) {
+      const stored = getStoredBalance();
+      if (stored !== null) setBalance(stored);
+    }
+  }, [balance]);
+
+  // Fetch latest balance
+  const refreshBalance = useCallback(async () => {
+    const info = await fetchPlayerInfo();
+    if (info) {
+      setBalance(info.credits);
+      updateStoredBalance(info.credits);
+      onBalanceUpdate?.(info.credits);
+    }
+  }, [onBalanceUpdate]);
+
+  // Poll balance every minute when page is visible
+  useEffect(() => {
+    let intervalId: NodeJS.Timeout | null = null;
+
+    const startPolling = () => {
+      // Initial fetch
+      refreshBalance();
+      // Set up interval
+      intervalId = setInterval(refreshBalance, POLL_INTERVAL);
+    };
+
+    const stopPolling = () => {
+      if (intervalId) {
+        clearInterval(intervalId);
+        intervalId = null;
+      }
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        startPolling();
+      } else {
+        stopPolling();
+      }
+    };
+
+    // Start if visible
+    if (document.visibilityState === 'visible') {
+      startPolling();
+    }
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    return () => {
+      stopPolling();
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [refreshBalance]);
+
+  const displayBalance = balance ?? 0;
 
   return (
     <div className="flex items-center gap-2">
@@ -50,27 +107,13 @@ export function CreditsDisplay({ balance: propBalance }: CreditsDisplayProps) {
         <PopoverTrigger asChild>
           <Button variant="outline" size="sm" className="gap-1.5">
             <Coins className="h-4 w-4" />
-            <span>{total.toFixed(2)}</span>
+            <span>{displayBalance.toFixed(2)}</span>
           </Button>
         </PopoverTrigger>
-        <PopoverContent align="end" className="w-64 p-0">
-          <div className="p-4 space-y-3">
-            <h3 className="font-medium text-sm">Credit Balance</h3>
-
-            <div className="space-y-2 text-sm">
-              <div className="flex justify-between">
-                <span className="text-zinc-600">Gifted credits</span>
-                <span>{(balance?.gifted ?? 0).toFixed(2)}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-zinc-600">Monthly credits</span>
-                <span>{(balance?.monthly ?? 0).toFixed(2)}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-zinc-600">Purchased credits</span>
-                <span>{(balance?.purchased ?? 0).toFixed(2)}</span>
-              </div>
-            </div>
+        <PopoverContent align="end" className="w-56 p-0">
+          <div className="p-4 space-y-2">
+            <h3 className="font-medium text-sm text-zinc-500">Credit Balance</h3>
+            <p className="text-2xl font-semibold">{displayBalance.toFixed(2)}</p>
           </div>
 
           <div className="border-t border-zinc-200 p-2 space-y-2">

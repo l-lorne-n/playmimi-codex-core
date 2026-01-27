@@ -1,22 +1,9 @@
 const PLAYKIT_API = 'https://lab-staging.playkit.ai';
 
-export interface BalanceInfo {
-  gifted: number;
-  monthly: number;
-  purchased: number;
-  total: number;
-}
-
-interface PlayerTokenResponse {
-  success: boolean;
-  globalToken: string;
-  balance?: BalanceInfo;
-}
-
 /**
  * 使用 Clerk token 获取 PlayKit player token
  */
-export async function fetchPlayerToken(clerkToken: string): Promise<PlayerTokenResponse> {
+export async function fetchPlayerToken(clerkToken: string): Promise<{ globalToken: string; balance: number }> {
   const response = await fetch(`${PLAYKIT_API}/api/auth/get-player-global-token`, {
     method: 'POST',
     headers: {
@@ -37,23 +24,43 @@ export async function fetchPlayerToken(clerkToken: string): Promise<PlayerTokenR
   }
 
   return {
-    success: data.success,
     globalToken: data.globalToken,
-    balance: data.balance,
+    balance: data.balance ?? 0,
   };
 }
 
 /**
  * 获取并存储 PlayKit player token 和 balance
  */
-export async function fetchAndStorePlayerToken(clerkToken: string): Promise<BalanceInfo | undefined> {
+export async function fetchAndStorePlayerToken(clerkToken: string): Promise<number> {
   const { globalToken, balance } = await fetchPlayerToken(clerkToken);
   localStorage.setItem('shared_token', globalToken);
-  if (balance) {
-    localStorage.setItem('playkit_balance', JSON.stringify(balance));
-  }
-  console.log('[PlayKit] Player token stored');
+  localStorage.setItem('playkit_balance', String(balance));
+  console.log('[PlayKit] Player token stored, balance:', balance);
   return balance;
+}
+
+/**
+ * 获取玩家信息（包括最新余额）
+ */
+export async function fetchPlayerInfo(): Promise<{ credits: number } | null> {
+  const token = getStoredToken();
+  if (!token) return null;
+
+  try {
+    const response = await fetch(`${PLAYKIT_API}/api/external/player-info`, {
+      headers: {
+        'Authorization': `Bearer ${token}`,
+      },
+    });
+
+    if (!response.ok) return null;
+
+    const data = await response.json();
+    return { credits: data.credits ?? 0 };
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -67,23 +74,20 @@ export function getStoredToken(): string | null {
 /**
  * 获取已存储的 balance
  */
-export function getStoredBalance(): BalanceInfo | null {
+export function getStoredBalance(): number | null {
   if (typeof window === 'undefined') return null;
   const stored = localStorage.getItem('playkit_balance');
   if (!stored) return null;
-  try {
-    return JSON.parse(stored);
-  } catch {
-    return null;
-  }
+  const num = parseFloat(stored);
+  return isNaN(num) ? null : num;
 }
 
 /**
  * 更新存储的 balance
  */
-export function updateStoredBalance(balance: BalanceInfo): void {
+export function updateStoredBalance(balance: number): void {
   if (typeof window === 'undefined') return;
-  localStorage.setItem('playkit_balance', JSON.stringify(balance));
+  localStorage.setItem('playkit_balance', String(balance));
 }
 
 /**

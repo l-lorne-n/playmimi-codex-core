@@ -17,7 +17,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { getStoredToken, getStoredBalance, fetchAndStorePlayerToken, type BalanceInfo } from '@/lib/playkit/auth';
+import { getStoredToken, getStoredBalance, fetchAndStorePlayerToken } from '@/lib/playkit/auth';
 import { PublishPopover } from '@/components/PublishPopover';
 import Image from 'next/image';
 
@@ -82,7 +82,7 @@ export default function ProjectEditorPage({
   const [sidebarProjects, setSidebarProjects] = useState<SidebarProject[]>([]);
   const [initialPrompt, setInitialPrompt] = useState<string | null>(null);
   const [isMakingCover, setIsMakingCover] = useState(false);
-  const [balance, setBalance] = useState<BalanceInfo | null>(null);
+  const [balance, setBalance] = useState<number | null>(null);
   const hasFetchedBalanceRef = useRef(false);
 
   // 检查是否有文件
