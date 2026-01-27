@@ -12,9 +12,28 @@ import {
   ModelSelectorLogo,
   ModelSelectorName,
 } from '@/components/ai-elements/model-selector';
-import { MODELS, type ModelId } from '@/lib/models/config';
+import { MODELS, type ModelId, type ModelConfig } from '@/lib/models/config';
 import { Check, ChevronDown } from 'lucide-react';
 import { cn } from '@/lib/utils';
+
+// 模型标签组件
+function ModelLabel({ labelType }: { labelType: ModelConfig['labelType'] }) {
+  if (labelType === 'paid') {
+    return (
+      <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-700 font-medium">
+        付费
+      </span>
+    );
+  }
+  if (labelType === 'limited-free') {
+    return (
+      <span className="text-[10px] px-1.5 py-0.5 rounded bg-blue-100 text-blue-700 font-medium">
+        限时免费
+      </span>
+    );
+  }
+  return null;
+}
 
 interface ModelSelectorButtonProps {
   selectedModel: ModelId;
@@ -46,11 +65,7 @@ export function ModelSelectorButton({
         >
           <ModelSelectorLogo provider="google" className="size-4" />
           <span className="text-xs font-medium">{currentModel.displayName}</span>
-          {currentModel.isPaid && (
-            <span className="text-[10px] px-1 py-0.5 rounded bg-amber-100 text-amber-700 font-medium">
-              Paid
-            </span>
-          )}
+          <ModelLabel labelType={currentModel.labelType} />
           <ChevronDown className="h-3 w-3 opacity-50" />
         </Button>
       </ModelSelectorTrigger>
@@ -69,11 +84,7 @@ export function ModelSelectorButton({
               >
                 <ModelSelectorLogo provider="google" className="size-4" />
                 <ModelSelectorName>{model.displayName}</ModelSelectorName>
-                {model.isPaid && (
-                  <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-700 font-medium">
-                    Paid
-                  </span>
-                )}
+                <ModelLabel labelType={model.labelType} />
                 {selectedModel === model.id && (
                   <Check className="h-4 w-4 text-green-600 ml-auto" />
                 )}

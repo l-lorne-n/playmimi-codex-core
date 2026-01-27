@@ -11,6 +11,7 @@ export const MODELS = {
     gatewayId: 'google/gemini-3-flash',
     googleSdkId: 'gemini-3-flash-preview',
     isPaid: false,
+    labelType: 'limited-free' as const, // 限时免费
     inputCostUsdPerMtok: 0,
     outputCostUsdPerMtok: 0,
   },
@@ -21,6 +22,7 @@ export const MODELS = {
     gatewayId: 'google/gemini-3-pro-preview',
     googleSdkId: 'gemini-3-pro-preview',
     isPaid: true,
+    labelType: 'paid' as const, // 付费
     inputCostUsdPerMtok: 2.00,
     outputCostUsdPerMtok: 12.00,
   },
