@@ -366,7 +366,11 @@ async function generateStep(
 
   // 使用 streamText 生成响应
   // 根据 provider 和环境选择模型
-  const model = process.env.DEFAULT_AI_PROVIDER === "GATEWAY"
+  // gatewayOnly 模型（如 Claude）只能通过 gateway 访问
+  const useGateway = modelConfig.gatewayOnly || 
+    process.env.DEFAULT_AI_PROVIDER === "GATEWAY" || 
+    !process.env.DEFAULT_AI_PROVIDER;
+  const model = useGateway
     ? modelConfig.gatewayId
     : google(modelConfig.googleSdkId);
 
