@@ -312,7 +312,7 @@ export default function HomePage() {
         <div className="h-12 border-b border-zinc-200 flex items-center px-3">
           <button
             onClick={() => router.push('/')}
-            className="block hover:opacity-80 transition-opacity"
+            className="block hover:opacity-80 transition-opacity cursor-pointer"
           >
             <Image
               src="/image/mimo_logo_main_full.png"
