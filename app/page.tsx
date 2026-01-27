@@ -32,6 +32,7 @@ interface PublishedGame {
   title: string;
   playkitGameId: string;
   currentVersion: number;
+  coverUrl: string | null;
   publishedAt: string;
 }
 
@@ -395,8 +396,18 @@ export default function HomePage() {
                         onClick={() => router.push(`/play/${game.id}`)}
                         className="group text-left p-4 rounded-xl border border-zinc-200 hover:border-zinc-300 hover:shadow-md transition-all bg-white"
                       >
-                        <div className="aspect-video bg-gradient-to-br from-zinc-100 to-zinc-200 rounded-lg mb-3 flex items-center justify-center">
-                          <Gamepad2 className="h-8 w-8 text-zinc-400 group-hover:text-zinc-500 transition-colors" />
+                        <div className="aspect-video bg-gradient-to-br from-zinc-100 to-zinc-200 rounded-lg mb-3 flex items-center justify-center overflow-hidden">
+                          {game.coverUrl ? (
+                            <Image
+                              src={game.coverUrl}
+                              alt={game.title}
+                              width={320}
+                              height={180}
+                              className="w-full h-full object-cover"
+                            />
+                          ) : (
+                            <Gamepad2 className="h-8 w-8 text-zinc-400 group-hover:text-zinc-500 transition-colors" />
+                          )}
                         </div>
                         <h3 className="font-medium text-zinc-900 truncate">
                           {game.title}

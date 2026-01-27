@@ -150,11 +150,36 @@ export async function getPreviewUrl(
   version: number
 ): Promise<string | null> {
   const blobPath = getFilePath(projectId, version, 'index.html');
-  
+
   try {
     const blobInfo = await head(blobPath);
     return blobInfo?.url ?? null;
   } catch {
     return null;
   }
+}
+
+/**
+ * 上传项目封面图（项目级别，不属于任何版本）
+ */
+export async function writeCoverImage(
+  projectId: string,
+  base64Data: string,
+  mimeType: string
+): Promise<string> {
+  const buffer = Buffer.from(base64Data, 'base64');
+
+  // 根据 MIME 类型确定扩展名
+  const ext = mimeType === 'image/png' ? 'png' : 'jpg';
+  const blobPath = `projects/${projectId}/cover.${ext}`;
+
+  const blob = await put(blobPath, buffer, {
+    access: 'public',
+    contentType: mimeType,
+    addRandomSuffix: false,
+  });
+
+  console.log(`[blob] Cover image uploaded: ${blobPath} -> ${blob.url}`);
+
+  return blob.url;
 }

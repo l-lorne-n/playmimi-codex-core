@@ -77,3 +77,45 @@ export async function generateImage(
   // 如果没有找到图片，抛出错误
   throw new Error('No image generated in response');
 }
+
+/**
+ * 为游戏生成封面图
+ * @param gameTitle 游戏标题
+ * @returns 图片的 base64 数据和 MIME 类型
+ */
+export async function generateCoverImage(
+  gameTitle: string
+): Promise<GeneratedImageResult> {
+  const prompt = `Create a visually appealing game cover art for a game titled "${gameTitle}".
+The image should be eye-catching, colorful, and suitable as a thumbnail/cover for a casual game.
+Style: modern, playful, game-like aesthetic. No text in the image.`;
+
+  console.log(`[generateCoverImage] Generating cover for: "${gameTitle}"`);
+
+  const result = await generateText({
+    model: google('gemini-2.5-flash-image'),
+    prompt,
+    providerOptions: {
+      google: {
+        responseModalities: ['TEXT', 'IMAGE'],
+        imageConfig: {
+          aspectRatio: '16:9',
+        },
+      } satisfies GoogleGenerativeAIProviderOptions,
+    },
+  });
+
+  if (result.files && result.files.length > 0) {
+    for (const file of result.files) {
+      if (file.mediaType.startsWith('image/')) {
+        console.log(`[generateCoverImage] Cover generated, mimeType: ${file.mediaType}`);
+        return {
+          base64: file.base64,
+          mimeType: file.mediaType,
+        };
+      }
+    }
+  }
+
+  throw new Error('No cover image generated');
+}

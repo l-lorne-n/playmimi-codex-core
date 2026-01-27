@@ -17,6 +17,7 @@ export const projects = pgTable('projects', {
   playkitGameId: text('playkit_game_id').notNull(),
   isPublished: boolean('is_published').notNull().default(false),
   publishedAt: timestamp('published_at'),
+  coverUrl: text('cover_url'), // AI 生成的封面图 URL
   viewCount: integer('view_count').notNull().default(0),
   playCount: integer('play_count').notNull().default(0),
   createdAt: timestamp('created_at').notNull().defaultNow(),

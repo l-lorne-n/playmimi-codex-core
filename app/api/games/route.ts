@@ -20,6 +20,7 @@ export async function GET(request: NextRequest) {
         title: true,
         playkitGameId: true,
         currentVersion: true,
+        coverUrl: true,
         publishedAt: true,
         createdAt: true,
       },

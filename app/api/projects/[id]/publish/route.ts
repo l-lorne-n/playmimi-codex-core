@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@clerk/nextjs/server';
 import { db, projects } from '@/lib/db';
 import { eq } from 'drizzle-orm';
+import { generateCoverImage } from '@/lib/agent/image';
+import { writeCoverImage } from '@/lib/blob';
 
 /**
  * POST /api/projects/[id]/publish
@@ -44,9 +46,25 @@ export async function POST(
     const body = await request.json();
     const shouldPublish = body.publish !== false; // 默认为发布
 
+    let coverUrl = project.coverUrl;
+
+    // 首次发布且没有封面时，自动生成封面
+    if (shouldPublish && !coverUrl) {
+      try {
+        console.log(`[publish] Generating cover for project: ${projectId}`);
+        const coverImage = await generateCoverImage(project.title);
+        coverUrl = await writeCoverImage(projectId, coverImage.base64, coverImage.mimeType);
+        console.log(`[publish] Cover generated: ${coverUrl}`);
+      } catch (coverError) {
+        // 封面生成失败不阻止发布
+        console.error('[publish] Failed to generate cover:', coverError);
+      }
+    }
+
     await db.update(projects).set({
       isPublished: shouldPublish,
       publishedAt: shouldPublish ? new Date() : null,
+      coverUrl,
       updatedAt: new Date(),
     }).where(eq(projects.id, projectId));
 
@@ -58,6 +76,7 @@ export async function POST(
     return NextResponse.json({
       success: true,
       isPublished: shouldPublish,
+      coverUrl: updatedProject?.coverUrl,
       viewCount: updatedProject?.viewCount || 0,
       playCount: updatedProject?.playCount || 0,
       publishedAt: updatedProject?.publishedAt?.toISOString(),
