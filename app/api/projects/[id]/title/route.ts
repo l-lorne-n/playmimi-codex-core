@@ -1,0 +1,72 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { auth } from '@clerk/nextjs/server';
+import { db, projects } from '@/lib/db';
+import { eq, and } from 'drizzle-orm';
+import { generateText } from 'ai';
+import { createGoogleGenerativeAI } from '@ai-sdk/google';
+
+// 初始化 Google AI
+const google = createGoogleGenerativeAI({
+  apiKey: process.env.GOOGLE_AI_API_KEY,
+});
+
+// 生成项目标题
+export async function POST(
+  request: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  const { userId } = await auth();
+  if (!userId) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
+
+  const { id } = await params;
+
+  // 验证项目所有权
+  const project = await db.query.projects.findFirst({
+    where: and(eq(projects.id, id), eq(projects.userId, userId)),
+  });
+
+  if (!project) {
+    return NextResponse.json({ error: 'Project not found' }, { status: 404 });
+  }
+
+  // 获取用户消息
+  const body = await request.json();
+  const { userMessage } = body as { userMessage: string };
+
+  if (!userMessage) {
+    return NextResponse.json({ error: 'No message provided' }, { status: 400 });
+  }
+
+  try {
+    // 根据 AI 提供商配置选择模型
+    const model = process.env.DEFAULT_AI_PROVIDER === "GATEWAY"
+      ? "google/gemini-2.5-flash"
+      : google('gemini-2.5-flash');
+
+    // 使用 AI 生成简短的标题
+    const result = await generateText({
+      model,
+      prompt: `Based on this user request for a game, generate a very short title (3-5 words max, in the same language as the request).
+Just output the title, nothing else. No quotes, no explanation.
+
+User request: "${userMessage}"`,
+      maxTokens: 30,
+    });
+
+    const title = result.text.trim().slice(0, 50); // 限制长度
+
+    // 更新项目标题
+    await db.update(projects).set({
+      title,
+      updatedAt: new Date(),
+    }).where(eq(projects.id, id));
+
+    return NextResponse.json({ title });
+  } catch (error) {
+    console.error('[title] Failed to generate title:', error);
+    // 如果生成失败，使用默认标题
+    return NextResponse.json({ title: project.title });
+  }
+}

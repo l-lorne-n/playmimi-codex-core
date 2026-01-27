@@ -36,7 +36,7 @@ import {
   getToolOrDynamicToolName,
   type UIMessage,
 } from 'ai';
-import { Send, Pencil, X, Check } from 'lucide-react';
+import { Send, Pencil, X, Check, Square } from 'lucide-react';
 import type { ToolCall } from '@/lib/db/schema';
 
 interface ChatWindowProps {
@@ -54,6 +54,8 @@ interface ChatWindowProps {
   onToolCall?: (toolName: string, args: unknown) => void;
   onMessageEdit?: () => void;
   onFinish?: () => void;  // 对话完成后的回调
+  onStreamingChange?: (isStreaming: boolean) => void;  // 流式状态变化回调
+  onTitleGenerated?: (title: string) => void;  // 标题生成后的回调
   className?: string;
 }
 
@@ -330,6 +332,8 @@ export function ChatWindow({
   onToolCall,
   onMessageEdit,
   onFinish,
+  onStreamingChange,
+  onTitleGenerated,
   className,
 }: ChatWindowProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -337,6 +341,9 @@ export function ChatWindow({
 
   // 使用 ref 追踪已发送的初始 prompt，避免 React 严格模式下重复发送
   const hasAutoSentRef = useRef(false);
+
+  // 追踪是否已经生成过标题（如果已有初始消息，说明是旧项目，不需要生成）
+  const hasTitleGeneratedRef = useRef(initialMessages.length > 0);
 
   // 存储初始消息的元数据（toolCalls, versionCreated等）
   const messageMetaRef = useRef<
@@ -371,7 +378,7 @@ export function ChatWindow({
     [projectId]
   );
 
-  const { messages, sendMessage, setMessages, status, error } = useChat({
+  const { messages, sendMessage, setMessages, status, error, stop } = useChat({
     transport,
   });
 
@@ -392,6 +399,11 @@ export function ChatWindow({
 
   const isLoading = status === 'streaming' || status === 'submitted';
 
+  // 通知父组件流式状态变化
+  useEffect(() => {
+    onStreamingChange?.(isLoading);
+  }, [isLoading, onStreamingChange]);
+
   // 追踪上一次的状态，用于检测流完成
   const prevStatusRef = useRef(status);
 
@@ -401,9 +413,34 @@ export function ChatWindow({
     if (prevStatusRef.current === 'streaming' && status === 'ready') {
       console.log('[ChatWindow] Stream finished, calling onFinish');
       onFinish?.();
+
+      // 如果是第一次对话完成且还没生成标题，则生成标题
+      // 检查是否有用户消息（说明是首次对话）
+      if (!hasTitleGeneratedRef.current && onTitleGenerated) {
+        const firstUserMessage = messages.find(m => m.role === 'user');
+        if (firstUserMessage) {
+          hasTitleGeneratedRef.current = true;
+          const userText = getMessageText(firstUserMessage);
+          if (userText) {
+            // 异步生成标题
+            fetch(`/api/projects/${projectId}/title`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ userMessage: userText }),
+            })
+              .then(res => res.json())
+              .then(data => {
+                if (data.title) {
+                  onTitleGenerated(data.title);
+                }
+              })
+              .catch(err => console.error('[ChatWindow] Failed to generate title:', err));
+          }
+        }
+      }
     }
     prevStatusRef.current = status;
-  }, [status, onFinish]);
+  }, [status, onFinish, messages, projectId, onTitleGenerated]);
 
   // 监听工具调用（使用 ref 追踪已处理的 tool calls，避免重复触发）
   useEffect(() => {
@@ -558,18 +595,26 @@ export function ChatWindow({
               className="min-h-[80px] resize-none pr-14 rounded-xl border-zinc-200 focus:border-zinc-400 focus:ring-zinc-400"
               disabled={isLoading}
             />
-            <Button
-              size="icon"
-              onClick={handleSend}
-              disabled={isLoading || !input.trim()}
-              className="absolute bottom-3 right-3 h-8 w-8 rounded-lg"
-            >
-              {isLoading ? (
-                <Loader className="h-4 w-4" />
-              ) : (
+            {isLoading ? (
+              <Button
+                size="icon"
+                variant="destructive"
+                onClick={() => stop()}
+                className="absolute bottom-3 right-3 h-8 w-8 rounded-lg"
+                title="Stop generating"
+              >
+                <Square className="h-4 w-4" />
+              </Button>
+            ) : (
+              <Button
+                size="icon"
+                onClick={handleSend}
+                disabled={!input.trim()}
+                className="absolute bottom-3 right-3 h-8 w-8 rounded-lg"
+              >
                 <Send className="h-4 w-4" />
-              )}
-            </Button>
+              </Button>
+            )}
           </div>
         </div>
       </div>

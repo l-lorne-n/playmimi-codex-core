@@ -14,7 +14,8 @@
       "Bash(timeout 10 grep:*)",
       "Bash(cd:*)",
       "WebFetch(domain:sandpack.codesandbox.io)",
-      "Bash(find:*)"
+      "Bash(find:*)",
+      "WebFetch(domain:next-intl.dev)"
     ]
   }
 }

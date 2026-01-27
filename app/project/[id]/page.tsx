@@ -83,6 +83,7 @@ export default function ProjectEditorPage({
   const [initialPrompt, setInitialPrompt] = useState<string | null>(null);
   const [isMakingCover, setIsMakingCover] = useState(false);
   const [balance, setBalance] = useState<number | null>(null);
+  const [isStreaming, setIsStreaming] = useState(false);
   const hasFetchedBalanceRef = useRef(false);
 
   // 检查是否有文件
@@ -276,6 +277,18 @@ if (typeof localStorage !== 'undefined') {
         coverUrl: stats?.coverUrl ?? project.coverUrl,
       });
     }
+  }
+
+  // 处理标题生成
+  function handleTitleGenerated(title: string) {
+    // 更新当前项目标题
+    if (project) {
+      setProject({ ...project, title });
+    }
+    // 更新侧边栏项目标题
+    setSidebarProjects(prev =>
+      prev.map(p => p.id === id ? { ...p, title } : p)
+    );
   }
 
   // 生成封面
@@ -518,7 +531,7 @@ if (typeof localStorage !== 'undefined') {
           {/* 对话窗口 */}
           <div className={cn(
             "flex flex-col transition-all duration-300 min-h-0",
-            showPreview && hasFiles ? "w-1/2" : "w-full"
+            showPreview && hasFiles && !isStreaming ? "w-1/2" : "w-full"
           )}>
             <ChatWindow
               projectId={id}
@@ -535,12 +548,14 @@ if (typeof localStorage !== 'undefined') {
                   loadProject();
                 }, 500);
               }}
+              onStreamingChange={setIsStreaming}
+              onTitleGenerated={handleTitleGenerated}
               className="flex-1"
             />
           </div>
 
-          {/* 游戏预览 - 只在有文件且 showPreview 时显示 */}
-          {showPreview && hasFiles && (
+          {/* 游戏预览 - 只在有文件、showPreview 且不在流式对话时显示 */}
+          {showPreview && hasFiles && !isStreaming && (
             <div className="w-1/2 flex flex-col min-h-0 border-l border-zinc-200">
               {/* 预览头部 */}
               <div className="h-10 border-b border-zinc-200 flex items-center justify-between px-3 bg-zinc-50">
