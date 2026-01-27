@@ -443,7 +443,7 @@ export default function HomePage() {
             <div className="w-full max-w-2xl">
               <div className="text-center mb-8">
                 <h1 className="text-3xl font-semibold text-zinc-900 mb-2 font-title">
-                  你想创造什么？
+                你想做什么AI游戏？
                 </h1>
                 <div className="h-8 overflow-hidden relative">
                   {/* 退出的文本 */}
