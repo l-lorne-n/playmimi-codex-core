@@ -37,7 +37,7 @@ import {
   getToolOrDynamicToolName,
   type UIMessage,
 } from 'ai';
-import { Send, Pencil, X, Check, Square } from 'lucide-react';
+import { Send, Pencil, X, Check, Square, CheckCircle2, XCircle, FileCode, FilePlus, FileX, Image, MoreHorizontal } from 'lucide-react';
 import type { ToolCall } from '@/lib/db/schema';
 import { DEFAULT_MODEL, type ModelId } from '@/lib/models/config';
 
@@ -66,12 +66,21 @@ interface ChatWindowProps {
 
 // 工具名称到翻译 key 的映射
 const toolTranslationKeys: Record<string, string> = {
+  plan: 'chat.tools.plan',
   writeFile: 'chat.tools.writeFile',
   readFile: 'chat.tools.readFile',
+  editFile: 'chat.tools.editFile',
+  searchCode: 'chat.tools.searchCode',
   deleteFile: 'chat.tools.deleteFile',
   listFiles: 'chat.tools.listFiles',
   generateImage: 'chat.tools.generateImage',
 };
+
+// Plan approval constants (shared with backend)
+const PLAN_APPROVAL = {
+  APPROVED: 'APPROVED: User approved the plan. Proceed with implementation.',
+  REJECTED: 'REJECTED: User rejected the plan.',
+} as const;
 
 // 获取消息文本内容
 function getMessageText(message: UIMessage): string {
@@ -198,6 +207,118 @@ function VersionCard({
         </CommitFiles>
       </CommitContent>
     </Commit>
+  );
+}
+
+// Plan step type
+interface PlanStep {
+  action: 'create' | 'modify' | 'delete' | 'generate_image' | 'other';
+  target: string;
+  description: string;
+}
+
+// Plan input type
+interface PlanInput {
+  title: string;
+  steps: PlanStep[];
+  summary?: string;
+}
+
+// Action icon mapping
+function getActionIcon(action: PlanStep['action']) {
+  switch (action) {
+    case 'create': return <FilePlus className="h-4 w-4 text-green-600" />;
+    case 'modify': return <FileCode className="h-4 w-4 text-blue-600" />;
+    case 'delete': return <FileX className="h-4 w-4 text-red-600" />;
+    case 'generate_image': return <Image className="h-4 w-4 text-purple-600" />;
+    default: return <MoreHorizontal className="h-4 w-4 text-zinc-600" />;
+  }
+}
+
+// Plan Approval Card component
+function PlanApprovalCard({
+  plan,
+  toolCallId,
+  onApprove,
+  onReject,
+  isApproved,
+  isRejected,
+}: {
+  plan: PlanInput;
+  toolCallId: string;
+  onApprove: () => void;
+  onReject: () => void;
+  isApproved?: boolean;
+  isRejected?: boolean;
+}) {
+  const t = useTranslations();
+  const isPending = !isApproved && !isRejected;
+
+  return (
+    <div className="border border-zinc-200 rounded-xl overflow-hidden bg-white shadow-sm">
+      {/* Header */}
+      <div className="bg-zinc-50 px-4 py-3 border-b border-zinc-200">
+        <div className="flex items-center justify-between">
+          <h3 className="font-medium text-zinc-900">{plan.title}</h3>
+          {isApproved && (
+            <span className="flex items-center gap-1 text-sm text-green-600">
+              <CheckCircle2 className="h-4 w-4" />
+              {t('chat.plan.approved')}
+            </span>
+          )}
+          {isRejected && (
+            <span className="flex items-center gap-1 text-sm text-red-600">
+              <XCircle className="h-4 w-4" />
+              {t('chat.plan.rejected')}
+            </span>
+          )}
+        </div>
+      </div>
+
+      {/* Steps */}
+      <div className="p-4 space-y-3">
+        {plan.steps.map((step, index) => (
+          <div key={index} className="flex items-start gap-3">
+            <div className="flex-shrink-0 mt-0.5">
+              {getActionIcon(step.action)}
+            </div>
+            <div className="flex-1 min-w-0">
+              <div className="font-mono text-sm text-zinc-700 truncate">{step.target}</div>
+              <div className="text-sm text-zinc-500">{step.description}</div>
+            </div>
+          </div>
+        ))}
+
+        {plan.summary && (
+          <div className="mt-3 pt-3 border-t border-zinc-100 text-sm text-zinc-600">
+            {plan.summary}
+          </div>
+        )}
+      </div>
+
+      {/* Actions */}
+      {isPending && (
+        <div className="px-4 py-3 bg-zinc-50 border-t border-zinc-200 flex gap-2 justify-end">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={onReject}
+            className="text-red-600 hover:text-red-700 hover:bg-red-50"
+          >
+            <XCircle className="h-4 w-4 mr-1" />
+            {t('chat.plan.reject')}
+          </Button>
+          <Button
+            size="sm"
+            onClick={onApprove}
+            className="bg-green-600 hover:bg-green-700 text-white"
+          >
+            <CheckCircle2 className="h-4 w-4 mr-1" />
+            {t('chat.plan.approve')}
+          </Button>
+        </div>
+      )}
+    </div>
   );
 }
 

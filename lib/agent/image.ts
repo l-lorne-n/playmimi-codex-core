@@ -2,15 +2,15 @@ import { generateText } from 'ai';
 import { createGoogleGenerativeAI } from '@ai-sdk/google';
 import type { GoogleGenerativeAIProviderOptions } from '@ai-sdk/google';
 
-// 使用 Gemini 2.5 Flash 的图像生成能力
+// Using Gemini 2.5 Flash image generation capabilities
 const google = createGoogleGenerativeAI({
   apiKey: process.env.GOOGLE_AI_API_KEY,
 });
 
-// 支持的宽高比类型
+// Supported aspect ratio types
 type AspectRatio = '1:1' | '16:9' | '9:16' | '3:4' | '4:3' | '2:3' | '3:2' | '4:5' | '5:4' | '21:9';
 
-// 尺寸到宽高比的映射
+// Size to aspect ratio mapping
 const sizeToAspectRatio: Record<string, AspectRatio> = {
   '256x256': '1:1',
   '512x512': '1:1',
@@ -22,32 +22,32 @@ const sizeToAspectRatio: Record<string, AspectRatio> = {
 };
 
 /**
- * 图片生成结果
+ * Image generation result
  */
 export interface GeneratedImageResult {
-  /** 原始 base64 数据（不含 data URL 前缀） */
+  /** Raw base64 data (without data URL prefix) */
   base64: string;
-  /** MIME 类型，如 image/png */
+  /** MIME type, e.g. image/png */
   mimeType: string;
 }
 
 /**
- * 使用 AI 生成图片
- * @param prompt 图片描述
- * @param size 图片尺寸（可选）
- * @returns 图片的 base64 数据和 MIME 类型
+ * Generate image using AI
+ * @param prompt Image description
+ * @param size Image size (optional)
+ * @returns Image base64 data and MIME type
  */
 export async function generateImage(
   prompt: string,
   size?: '256x256' | '512x512' | '1024x1024'
 ): Promise<GeneratedImageResult> {
-  // 确定宽高比
+  // Determine aspect ratio
   const aspectRatio: AspectRatio = size ? (sizeToAspectRatio[size] ?? '1:1') : '1:1';
 
   console.log(`[generateImage] Generating image with prompt: "${prompt.substring(0, 50)}..."`);
 
-  // 使用 Gemini 2.5 Flash 的图像生成能力
-  // 图像会作为 files 数组返回
+  // Using Gemini 2.5 Flash image generation capabilities
+  // Images are returned in the files array
   const model = process.env.DEFAULT_AI_PROVIDER === "GATEWAY"
     ? "google/gemini-2.5-flash-image"
     : google('gemini-2.5-flash-image');
@@ -65,7 +65,7 @@ export async function generateImage(
     },
   });
 
-  // 从响应中提取图片文件
+  // Extract image file from response
   if (result.files && result.files.length > 0) {
     for (const file of result.files) {
       if (file.mediaType.startsWith('image/')) {
@@ -78,14 +78,14 @@ export async function generateImage(
     }
   }
 
-  // 如果没有找到图片，抛出错误
+  // If no image found, throw error
   throw new Error('No image generated in response');
 }
 
 /**
- * 为游戏生成封面图
- * @param gameTitle 游戏标题
- * @returns 图片的 base64 数据和 MIME 类型
+ * Generate cover image for a game
+ * @param gameTitle Game title
+ * @returns Image base64 data and MIME type
  */
 export async function generateCoverImage(
   gameTitle: string

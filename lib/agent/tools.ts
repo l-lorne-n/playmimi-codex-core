@@ -4,20 +4,20 @@ import * as blob from '@/lib/blob';
 import { generateImage as aiGenerateImage } from './image';
 
 /**
- * 创建 Agent 工具集
- * @param projectId 当前项目 ID
- * @param currentVersion 当前版本号
+ * Create Agent Tools
+ * @param projectId Current project ID
+ * @param currentVersion Current version number
  */
 export function createAgentTools(projectId: string, currentVersion: number) {
   return {
     /**
-     * 写入/更新文件
+     * Write/Update file
      */
     writeFile: tool({
-      description: '写入或更新项目中的文件。用于创建 HTML、CSS、JS 文件或资源文件。',
+      description: 'Write or update a file in the project. Used to create HTML, CSS, JS files or asset files.',
       inputSchema: z.object({
-        path: z.string().describe('文件路径，如 "index.html"、"style.css"、"script.js" 或 "assets/image.png"'),
-        content: z.string().describe('文件内容'),
+        path: z.string().describe('File path, e.g. "index.html", "style.css", "script.js" or "assets/image.png"'),
+        content: z.string().describe('File content'),
       }),
       execute: async ({ path, content }: { path: string; content: string }) => {
         const url = await blob.writeFile(projectId, currentVersion, path, content);
@@ -26,38 +26,38 @@ export function createAgentTools(projectId: string, currentVersion: number) {
     }),
 
     /**
-     * 读取文件内容
+     * Read file content
      */
     readFile: tool({
-      description: '读取项目中指定文件的内容。可以读取任何版本的文件。',
+      description: 'Read the content of a specified file in the project. Can read files from any version.',
       inputSchema: z.object({
-        path: z.string().describe('文件路径'),
-        version: z.number().optional().describe('版本号，不指定则读取当前版本'),
+        path: z.string().describe('File path'),
+        version: z.number().optional().describe('Version number, defaults to current version if not specified'),
       }),
       execute: async ({ path, version }: { path: string; version?: number }) => {
         const targetVersion = version ?? currentVersion;
         const content = await blob.readFile(projectId, targetVersion, path);
-        
+
         if (content === null) {
-          return { success: false, error: `文件不存在: ${path}` };
+          return { success: false, error: `File not found: ${path}` };
         }
-        
+
         return { success: true, path, content };
       },
     }),
 
     /**
-     * 列出项目所有文件
+     * List all project files
      */
     listFiles: tool({
-      description: '列出项目中的所有文件。可以查看任何版本的文件列表。',
+      description: 'List all files in the project. Can view file list from any version.',
       inputSchema: z.object({
-        version: z.number().optional().describe('版本号，不指定则列出当前版本'),
+        version: z.number().optional().describe('Version number, defaults to current version if not specified'),
       }),
       execute: async ({ version }: { version?: number }) => {
         const targetVersion = version ?? currentVersion;
         const files = await blob.listFiles(projectId, targetVersion);
-        
+
         return {
           success: true,
           version: targetVersion,
@@ -67,35 +67,35 @@ export function createAgentTools(projectId: string, currentVersion: number) {
     }),
 
     /**
-     * 删除文件
+     * Delete file
      */
     deleteFile: tool({
-      description: '删除项目中的指定文件。只能删除当前版本的文件。',
+      description: 'Delete a specified file from the project. Can only delete files from current version.',
       inputSchema: z.object({
-        path: z.string().describe('要删除的文件路径'),
+        path: z.string().describe('File path to delete'),
       }),
       execute: async ({ path }: { path: string }) => {
         await blob.deleteFile(projectId, currentVersion, path);
-        return { success: true, path, message: `已删除: ${path}` };
+        return { success: true, path, message: `Deleted: ${path}` };
       },
     }),
 
     /**
-     * 生成图片
+     * Generate image
      */
     generateImage: tool({
-      description: '使用 AI 生成图片并保存到指定路径',
+      description: 'Generate an image using AI and save it to the specified path',
       inputSchema: z.object({
-        prompt: z.string().describe('图片描述，用于生成图片'),
-        path: z.string().describe('保存路径，如 "assets/background.png"'),
-        size: z.enum(['256x256', '512x512', '1024x1024']).optional().describe('图片尺寸'),
+        prompt: z.string().describe('Image description for generation'),
+        path: z.string().describe('Save path, e.g. "assets/background.png"'),
+        size: z.enum(['256x256', '512x512', '1024x1024']).optional().describe('Image size'),
       }),
       execute: async ({ prompt, path, size }: { prompt: string; path: string; size?: '256x256' | '512x512' | '1024x1024' }) => {
         try {
-          // 生成图片，返回 base64 和 mimeType
+          // Generate image, returns base64 and mimeType
           const imageResult = await aiGenerateImage(prompt, size);
 
-          // 上传到指定路径
+          // Upload to specified path
           const url = await blob.writeBinaryFile(
             projectId,
             currentVersion,
@@ -113,7 +113,7 @@ export function createAgentTools(projectId: string, currentVersion: number) {
         } catch (error) {
           return {
             success: false,
-            error: error instanceof Error ? error.message : '图片生成失败',
+            error: error instanceof Error ? error.message : 'Image generation failed',
           };
         }
       },

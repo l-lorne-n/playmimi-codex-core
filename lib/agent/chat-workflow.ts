@@ -1,6 +1,6 @@
 /**
  * PlayMimi Chat Workflow
- * 使用 Workflow DevKit 实现可恢复的 AI 对话流程
+ * Resumable AI conversation workflow using Workflow DevKit
  */
 import { streamText, stepCountIs } from "ai";
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
@@ -11,17 +11,17 @@ import { generateImage as aiGenerateImage } from "./image";
 import type { ModelMessage } from "ai";
 import { MODELS, getModelConfig, DEFAULT_MODEL, type ModelId, type ModelConfig } from "@/lib/models/config";
 
-// 初始化 Google AI
+// Initialize Google AI
 const google = createGoogleGenerativeAI({
   apiKey: process.env.GOOGLE_AI_API_KEY,
 });
 
 // ============================================
-// Step Functions (带自动重试能力)
+// Step Functions (with automatic retry capability)
 // ============================================
 
 /**
- * 写入文件 - 带自动重试
+ * Write file - with automatic retry
  */
 async function writeFileStep(
   projectId: string,
@@ -35,7 +35,7 @@ async function writeFileStep(
 }
 
 /**
- * 读取文件 - 带自动重试
+ * Read file - with automatic retry
  */
 async function readFileStep(
   projectId: string,
@@ -51,7 +51,7 @@ async function readFileStep(
 }
 
 /**
- * 列出文件 - 带自动重试
+ * List files - with automatic retry
  */
 async function listFilesStep(projectId: string, version: number) {
   "use step";
@@ -64,7 +64,7 @@ async function listFilesStep(projectId: string, version: number) {
 }
 
 /**
- * 删除文件 - 带自动重试
+ * Delete file - with automatic retry
  */
 async function deleteFileStep(
   projectId: string,
@@ -86,7 +86,7 @@ interface ToolCallData {
 }
 
 /**
- * 保存 Assistant 消息到数据库 - 带自动重试
+ * Save Assistant message to database - with automatic retry
  */
 async function saveAssistantMessageStep(
   projectId: string,
@@ -118,7 +118,7 @@ async function saveAssistantMessageStep(
 }
 
 /**
- * 更新项目版本号 - 带自动重试
+ * Update project version number - with automatic retry
  */
 async function updateProjectVersionStep(
   projectId: string,
@@ -140,8 +140,8 @@ async function updateProjectVersionStep(
 }
 
 /**
- * 生成图片 - 带自动重试
- * @param path 完整文件路径，由 agent 决定（如 "assets/girl.png"）
+ * Generate image - with automatic retry
+ * @param path Full file path, determined by agent (e.g. "assets/girl.png")
  */
 async function generateImageStep(
   projectId: string,
@@ -152,10 +152,10 @@ async function generateImageStep(
 ) {
   "use step";
   try {
-    // 生成图片，返回 base64 和 mimeType
+    // Generate image, returns base64 and mimeType
     const imageResult = await aiGenerateImage(prompt, size);
 
-    // 上传到 agent 指定的路径
+    // Upload to agent-specified path
     const url = await blob.writeBinaryFile(
       projectId,
       version,
@@ -245,8 +245,8 @@ async function chargeBillingStep(
 }
 
 /**
- * LLM 生成步骤 - 带自动重试
- * 版本管理：第一次写操作时创建新版本，后续操作在新版本下进行
+ * LLM generation step - with automatic retry
+ * Version management: Create new version on first write operation, subsequent operations work in new version
  */
 async function generateStep(
   systemPrompt: string,
@@ -262,17 +262,17 @@ async function generateStep(
 }> {
   "use step";
 
-  // 获取可写流（写入 SSE 格式字符串）
+  // Get writable stream (writes SSE format strings)
   const writable = getWritable<string>();
   const writer = writable.getWriter();
 
-  // 版本管理状态
+  // Version management state
   let workingVersion = version;
   let newVersionCreated: number | undefined = undefined;
 
   /**
-   * 确保新版本已创建（首次写操作时调用）
-   * 复制当前版本到新版本，并更新 DB
+   * Ensure new version is created (called on first write operation)
+   * Copy current version to new version and update DB
    */
   async function ensureNewVersion(): Promise<number> {
     if (newVersionCreated !== undefined) {
@@ -282,10 +282,10 @@ async function generateStep(
     const newVersion = version + 1;
     console.log(`[generateStep] First write detected, creating version ${newVersion}`);
 
-    // 复制当前版本到新版本
+    // Copy current version to new version
     await blob.copyVersion(projectId, version, newVersion);
 
-    // 更新数据库版本号
+    // Update database version number
     const { db, projects } = await import("@/lib/db");
     const { eq } = await import("drizzle-orm");
     await db.update(projects).set({
@@ -302,6 +302,19 @@ async function generateStep(
 
   // Define tools
   const tools = {
+    plan: {
+      description: "Before making significant changes, present a modification plan to the user for approval. User can approve, reject, or request modifications. ALWAYS use this tool before creating or modifying multiple files.",
+      inputSchema: z.object({
+        title: z.string().describe("Plan title - brief description of what will be done"),
+        steps: z.array(z.object({
+          action: z.enum(["create", "modify", "delete", "generate_image", "other"]).describe("Action type"),
+          target: z.string().describe("Target (file path or description)"),
+          description: z.string().describe("Detailed description of this step"),
+        })).describe("List of planned steps"),
+        summary: z.string().optional().describe("Additional notes, considerations, or technical approach"),
+      }),
+      // No execute function - forwards to client for user confirmation (Human-in-the-Loop)
+    },
     writeFile: {
       description: "Create a new file or completely rewrite an existing file. For existing files, prefer using editFile for incremental modifications.",
       inputSchema: z.object({
@@ -332,11 +345,11 @@ async function generateStep(
         const maxLines = limit || 500;
         const maxLineLength = 2000;
 
-        // 截取指定范围的行
+        // Extract specified range of lines
         const endLine = Math.min(startLine + maxLines - 1, totalLines);
         const selectedLines = lines.slice(startLine - 1, endLine);
 
-        // 添加行号并截断过长的行
+        // Add line numbers and truncate overly long lines
         const numberedContent = selectedLines.map((line, index) => {
           const lineNum = String(startLine + index).padStart(3, '0');
           const truncatedLine = line.length > maxLineLength
@@ -357,12 +370,12 @@ async function generateStep(
       },
     },
     editFile: {
-      description: "精确修改文件中的代码。使用 oldString 指定要替换的原文本，newString 指定新文本。修改前必须先用 readFile 读取文件。",
+      description: "Precisely modify code in a file. Use oldString to specify the original text to replace, newString for the new text. Must read the file with readFile before editing.",
       inputSchema: z.object({
-        path: z.string().describe("文件路径"),
-        oldString: z.string().describe("要替换的原文本（需在文件中唯一匹配）"),
-        newString: z.string().describe("替换后的新文本"),
-        replaceAll: z.boolean().optional().describe("是否替换所有匹配项，默认 false"),
+        path: z.string().describe("File path"),
+        oldString: z.string().describe("Original text to replace (must uniquely match in file)"),
+        newString: z.string().describe("New text to replace with"),
+        replaceAll: z.boolean().optional().describe("Whether to replace all matches, defaults to false"),
       }),
       execute: async ({
         path,
@@ -375,15 +388,15 @@ async function generateStep(
         newString: string;
         replaceAll?: boolean;
       }) => {
-        // 1. 读取当前文件内容
+        // 1. Read current file content
         const readResult = await readFileStep(projectId, workingVersion, path);
         if (!readResult.success || readResult.content === undefined) {
-          return { success: false, error: `文件不存在: ${path}` };
+          return { success: false, error: `File not found: ${path}` };
         }
 
         const content = readResult.content;
 
-        // 2. 精确匹配查找
+        // 2. Find exact matches
         const exactMatches: number[] = [];
         let searchIndex = 0;
         while (true) {
@@ -393,11 +406,11 @@ async function generateStep(
           searchIndex = foundIndex + 1;
         }
 
-        // 3. 如果精确匹配失败，尝试模糊匹配（忽略缩进差异）
+        // 3. If exact match fails, try fuzzy matching (ignoring indentation differences)
         let fuzzyMatch = false;
         let normalizedOldString = oldString;
         if (exactMatches.length === 0) {
-          // 规范化空白字符进行模糊匹配
+          // Normalize whitespace for fuzzy matching
           const normalizeWhitespace = (s: string) =>
             s.split('\n').map(line => line.trim()).join('\n');
 
@@ -405,7 +418,7 @@ async function generateStep(
           normalizedOldString = normalizeWhitespace(oldString);
 
           if (normalizedContent.includes(normalizedOldString)) {
-            // 找到模糊匹配，尝试在原文中定位
+            // Found fuzzy match, try to locate in original content
             const lines = content.split('\n');
             const oldLines = oldString.split('\n').map(l => l.trim());
 
@@ -418,7 +431,7 @@ async function generateStep(
                 }
               }
               if (match) {
-                // 找到匹配位置，计算实际的 oldString（保留原始缩进）
+                // Found match position, calculate actual oldString (preserving original indentation)
                 const actualOldLines = lines.slice(i, i + oldLines.length);
                 oldString = actualOldLines.join('\n');
                 exactMatches.push(content.indexOf(oldString));
@@ -429,18 +442,18 @@ async function generateStep(
           }
         }
 
-        // 4. 验证匹配结果
+        // 4. Validate match results
         if (exactMatches.length === 0) {
-          // 提供更有帮助的错误信息
+          // Provide helpful error message
           const preview = oldString.slice(0, 100).replace(/\n/g, '\\n');
           return {
             success: false,
-            error: `未找到匹配内容: "${preview}${oldString.length > 100 ? '...' : ''}"。请确保 oldString 与文件内容完全一致（包括空格和换行）。建议先使用 readFile 查看文件内容。`
+            error: `No match found: "${preview}${oldString.length > 100 ? '...' : ''}". Ensure oldString exactly matches the file content (including spaces and newlines). Use readFile first to view file content.`
           };
         }
 
         if (exactMatches.length > 1 && !replaceAll) {
-          // 找到多个匹配，需要更多上下文
+          // Found multiple matches, need more context
           const lines = content.split('\n');
           const matchLocations = exactMatches.map(pos => {
             const linesBefore = content.slice(0, pos).split('\n');
@@ -448,11 +461,11 @@ async function generateStep(
           });
           return {
             success: false,
-            error: `找到 ${exactMatches.length} 个匹配（行 ${matchLocations.join(', ')}）。请提供更多上下文使 oldString 唯一匹配，或设置 replaceAll: true 替换所有匹配。`
+            error: `Found ${exactMatches.length} matches (lines ${matchLocations.join(', ')}). Provide more context to make oldString unique, or set replaceAll: true to replace all matches.`
           };
         }
 
-        // 5. 执行替换
+        // 5. Execute replacement
         await ensureNewVersion();
         let newContent: string;
         let replacementCount: number;
@@ -465,10 +478,10 @@ async function generateStep(
           replacementCount = 1;
         }
 
-        // 6. 写入文件
+        // 6. Write file
         await writeFileStep(projectId, workingVersion, path, newContent);
 
-        // 7. 返回结果摘要
+        // 7. Return result summary
         const oldLines = oldString.split('\n').length;
         const newLines = newString.split('\n').length;
         const lineDiff = newLines - oldLines;
@@ -478,26 +491,26 @@ async function generateStep(
           path,
           replacementCount,
           fuzzyMatch,
-          summary: `已${replaceAll ? '全部' : ''}替换 ${replacementCount} 处匹配。行数变化: ${lineDiff >= 0 ? '+' : ''}${lineDiff}`,
+          summary: `Replaced ${replacementCount} match${replacementCount > 1 ? 'es' : ''}${replaceAll ? ' (all)' : ''}. Line change: ${lineDiff >= 0 ? '+' : ''}${lineDiff}`,
         };
       },
     },
     searchCode: {
-      description: "在项目代码中搜索文本或正则表达式，帮助定位代码位置。",
+      description: "Search for text or regex patterns in project code to locate code positions.",
       inputSchema: z.object({
-        pattern: z.string().describe("搜索文本或正则表达式"),
-        filePattern: z.string().optional().describe("文件过滤模式，如 '*.js' 或 '*.html'"),
+        pattern: z.string().describe("Search text or regular expression"),
+        filePattern: z.string().optional().describe("File filter pattern, e.g. '*.js' or '*.html'"),
       }),
       execute: async ({ pattern, filePattern }: { pattern: string; filePattern?: string }) => {
-        // 1. 获取文件列表
+        // 1. Get file list
         const filesResult = await listFilesStep(projectId, workingVersion);
         if (!filesResult.success) {
-          return { success: false, error: "无法获取文件列表" };
+          return { success: false, error: "Failed to get file list" };
         }
 
         const files = filesResult.files || [];
 
-        // 2. 过滤文件
+        // 2. Filter files
         let targetFiles = files.map(f => f.path);
         if (filePattern) {
           const regex = new RegExp(
@@ -506,13 +519,13 @@ async function generateStep(
           targetFiles = targetFiles.filter(f => regex.test(f));
         }
 
-        // 3. 搜索每个文件
+        // 3. Search each file
         const results: Array<{ file: string; matches: Array<{ line: number; content: string }> }> = [];
         let searchRegex: RegExp;
         try {
           searchRegex = new RegExp(pattern, 'gi');
         } catch {
-          // 如果不是有效正则，当作普通文本搜索
+          // If not a valid regex, treat as plain text search
           searchRegex = new RegExp(pattern.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi');
         }
 
@@ -529,7 +542,7 @@ async function generateStep(
                 line: index + 1,
                 content: line.trim().slice(0, 100) + (line.trim().length > 100 ? '...' : ''),
               });
-              searchRegex.lastIndex = 0; // 重置正则状态
+              searchRegex.lastIndex = 0; // Reset regex state
             }
           });
 
@@ -538,9 +551,9 @@ async function generateStep(
           }
         }
 
-        // 4. 格式化输出
+        // 4. Format output
         if (results.length === 0) {
-          return { success: true, message: `未找到匹配 "${pattern}" 的内容`, matches: [] };
+          return { success: true, message: `No matches found for "${pattern}"`, matches: [] };
         }
 
         const totalMatches = results.reduce((sum, r) => sum + r.matches.length, 0);
@@ -558,16 +571,16 @@ async function generateStep(
       },
     },
     listFiles: {
-      description: "列出项目所有文件",
+      description: "List all files in the project",
       inputSchema: z.object({}),
       execute: async () => {
         return listFilesStep(projectId, workingVersion);
       },
     },
     deleteFile: {
-      description: "删除项目中的文件",
+      description: "Delete a file from the project",
       inputSchema: z.object({
-        path: z.string().describe("文件路径"),
+        path: z.string().describe("File path"),
       }),
       execute: async ({ path }: { path: string }) => {
         await ensureNewVersion();
@@ -575,14 +588,14 @@ async function generateStep(
       },
     },
     generateImage: {
-      description: "使用 AI 生成图片并保存到指定路径",
+      description: "Generate an image using AI and save it to the specified path",
       inputSchema: z.object({
-        prompt: z.string().describe("图片描述"),
-        path: z.string().describe("保存路径，如 assets/girl.png"),
+        prompt: z.string().describe("Image description"),
+        path: z.string().describe("Save path, e.g. assets/girl.png"),
         size: z
           .enum(["256x256", "512x512", "1024x1024"])
           .optional()
-          .describe("图片尺寸"),
+          .describe("Image size"),
       }),
       execute: async ({
         prompt,
@@ -599,9 +612,9 @@ async function generateStep(
     },
   };
 
-  // 使用 streamText 生成响应
-  // 根据 provider 和环境选择模型
-  // gatewayOnly 模型（如 Claude）只能通过 gateway 访问
+  // Use streamText to generate response
+  // Select model based on provider and environment
+  // gatewayOnly models (like Claude) can only be accessed through gateway
   const useGateway = modelConfig.gatewayOnly || 
     process.env.DEFAULT_AI_PROVIDER === "GATEWAY" || 
     !process.env.DEFAULT_AI_PROVIDER;
@@ -622,7 +635,7 @@ async function generateStep(
     }
   });
 
-  // 将流数据写入 workflow 流
+  // Write stream data to workflow stream
   let fullText = "";
   const toolCalls: Array<{
     toolCallId: string;
@@ -630,21 +643,21 @@ async function generateStep(
     args: Record<string, unknown>;
   }> = [];
 
-  // 使用 toUIMessageStream 转换为客户端期望的 UIMessageChunk 格式
+  // Use toUIMessageStream to convert to UIMessageChunk format expected by client
   const uiStream = result.toUIMessageStream();
 
   try {
     for await (const chunk of uiStream) {
-      // 将 UI 消息块序列化为 SSE 格式写入流
-      // HTTP 响应流只接受 string/Buffer/Uint8Array
+      // Serialize UI message chunk to SSE format and write to stream
+      // HTTP response stream only accepts string/Buffer/Uint8Array
       await writer.write(`data: ${JSON.stringify(chunk)}\n\n`);
 
-      // 收集完整文本
+      // Collect full text
       if (chunk.type === "text-delta") {
         fullText += chunk.delta;
       }
 
-      // 收集工具调用（tool-input-available 表示工具调用输入已完成）
+      // Collect tool calls (tool-input-available indicates tool call input is complete)
       if (chunk.type === "tool-input-available") {
         console.log("[generateStep] Tool call detected:", chunk.toolName);
         toolCalls.push({
@@ -655,7 +668,7 @@ async function generateStep(
       }
     }
 
-    // 发送完成信号
+    // Send completion signal
     await writer.write(`data: [DONE]\n\n`);
 
     // Get token usage from the result
@@ -676,7 +689,7 @@ async function generateStep(
 
     return { text: fullText, toolCalls, newVersion: newVersionCreated, usage };
   } finally {
-    // 确保关闭 writer
+    // Ensure writer is closed
     await writer.close();
   }
 }
@@ -704,8 +717,8 @@ export interface ChatWorkflowResult {
 }
 
 /**
- * 主聊天 Workflow
- * 可恢复、可重试的 AI 对话流程
+ * Main Chat Workflow
+ * Resumable and retryable AI conversation workflow
  */
 export async function chatWorkflow(
   input: ChatWorkflowInput
@@ -719,7 +732,7 @@ export async function chatWorkflow(
 
   console.log("[chatWorkflow] Starting workflow for project:", projectId, "version:", version, "model:", modelConfig.id);
 
-  // 1. 执行 LLM 生成步骤
+  // 1. Execute LLM generation step
   const result = await generateStep(systemPrompt, messages, projectId, version, modelConfig);
 
   console.log("[chatWorkflow] LLM generation completed:", {
@@ -730,14 +743,14 @@ export async function chatWorkflow(
     usage: result.usage,
   });
 
-  // 2. 保存 assistant 消息到数据库（由 step 保证持久化）
-  // 版本管理已在 generateStep 中处理（首次写操作时创建新版本）
+  // 2. Save assistant message to database (persistence guaranteed by step)
+  // Version management is handled in generateStep (new version created on first write)
   console.log("[chatWorkflow] Saving assistant message...");
   await saveAssistantMessageStep(
     projectId,
     result.text,
     result.toolCalls || [],
-    result.newVersion,  // 使用 generateStep 返回的新版本号
+    result.newVersion,  // Use new version number returned by generateStep
     version
   );
 
