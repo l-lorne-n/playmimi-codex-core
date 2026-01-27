@@ -8,12 +8,12 @@ import { Textarea } from '@/components/ui/textarea';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Loader } from '@/components/ai-elements/loader';
 import {
-  Tool,
-  ToolHeader,
-  ToolContent,
-  ToolInput,
-  ToolOutput,
-} from '@/components/ai-elements/tool';
+  Task,
+  TaskTrigger,
+  TaskContent,
+  TaskItem,
+  TaskItemFile,
+} from '@/components/ai-elements/task';
 import {
   Commit,
   CommitHeader,
@@ -36,7 +36,7 @@ import {
   getToolOrDynamicToolName,
   type UIMessage,
 } from 'ai';
-import { Send, Pencil, X, Check } from 'lucide-react';
+import { Send, Pencil, X, Check, FileIcon } from 'lucide-react';
 import type { ToolCall } from '@/lib/db/schema';
 
 interface ChatWindowProps {
@@ -56,13 +56,29 @@ interface ChatWindowProps {
   className?: string;
 }
 
-// 格式化工具名称
-function formatToolName(name: string): string {
-  return name
-    .replace(/([A-Z])/g, ' $1')
-    .replace(/^./, (s) => s.toUpperCase())
-    .trim();
-}
+// 工具名称到友好显示的映射
+const toolDisplayInfo: Record<string, { title: string; getDescription: (input: Record<string, unknown>) => string }> = {
+  writeFile: {
+    title: 'Writing file',
+    getDescription: (input) => `${input.path || 'file'}`,
+  },
+  readFile: {
+    title: 'Reading file',
+    getDescription: (input) => `${input.path || 'file'}`,
+  },
+  deleteFile: {
+    title: 'Deleting file',
+    getDescription: (input) => `${input.path || 'file'}`,
+  },
+  listFiles: {
+    title: 'Listing files',
+    getDescription: () => 'project files',
+  },
+  generateImage: {
+    title: 'Generating image',
+    getDescription: (input) => `${input.filename || 'image'}`,
+  },
+};
 
 // 获取消息文本内容
 function getMessageText(message: UIMessage): string {
@@ -87,39 +103,37 @@ function renderMessagePart(part: UIMessage['parts'][number], index: number) {
   // 工具部分 (包括静态和动态工具)
   if (isToolUIPart(part)) {
     const toolName = getToolOrDynamicToolName(part);
+    const toolInfo = toolDisplayInfo[toolName];
+    const input = (part.input ?? {}) as Record<string, unknown>;
 
-    // 根据工具类型渲染不同的 ToolHeader
-    const renderToolHeader = () => {
-      if (part.type === 'dynamic-tool') {
-        return (
-          <ToolHeader
-            type="dynamic-tool"
-            state={part.state}
-            toolName={toolName}
-            title={formatToolName(toolName)}
-          />
-        );
-      }
-      // 静态工具
-      return (
-        <ToolHeader
-          type={part.type}
-          state={part.state}
-          title={formatToolName(toolName)}
-        />
-      );
-    };
+    // 获取友好的显示信息
+    const title = toolInfo?.title || toolName;
+    const description = toolInfo?.getDescription(input) || '';
+
+    // 根据状态显示不同的指示器
+    const isComplete = part.state === 'output-available';
+    const isError = part.state === 'output-error' || part.state === 'output-denied';
+    const isRunning = part.state === 'input-available' || part.state === 'input-streaming';
 
     return (
-      <Tool key={index} defaultOpen={part.state !== 'output-available'}>
-        {renderToolHeader()}
-        <ToolContent>
-          <ToolInput input={part.input} />
-          {part.state === 'output-available' && (
-            <ToolOutput output={part.output} errorText={part.errorText} />
+      <Task key={index} defaultOpen={false}>
+        <TaskTrigger title={`${title}${description ? `: ${description}` : ''}`} />
+        <TaskContent>
+          <TaskItem>
+            {isRunning && <span className="text-yellow-600">Running...</span>}
+            {isComplete && <span className="text-green-600">Completed</span>}
+            {isError && <span className="text-red-600">Failed</span>}
+          </TaskItem>
+          {description && (
+            <TaskItem>
+              <TaskItemFile>
+                <FileIcon className="h-3 w-3" />
+                <span>{description}</span>
+              </TaskItemFile>
+            </TaskItem>
           )}
-        </ToolContent>
-      </Tool>
+        </TaskContent>
+      </Task>
     );
   }
 
