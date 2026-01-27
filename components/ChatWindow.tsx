@@ -479,9 +479,9 @@ export function ChatWindow({
   }
 
   return (
-    <div className={cn('flex flex-col h-full bg-white', className)}>
+    <div className={cn('flex flex-col h-full min-h-0 bg-white', className)}>
       {/* 消息列表 */}
-      <ScrollArea className="flex-1" ref={scrollRef}>
+      <ScrollArea className="flex-1 min-h-0" ref={scrollRef}>
         <div className="max-w-3xl mx-auto space-y-4 p-4 pt-6">
           {messages.length === 0 && !initialPrompt && (
             <div className="text-center text-zinc-400 py-12">

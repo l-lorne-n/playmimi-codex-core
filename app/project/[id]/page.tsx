@@ -374,7 +374,7 @@ export default function ProjectEditorPage({
         <div className="flex-1 flex min-h-0">
           {/* 对话窗口 */}
           <div className={cn(
-            "flex flex-col transition-all duration-300",
+            "flex flex-col transition-all duration-300 min-h-0",
             showPreview && hasFiles ? "w-1/2 border-r border-zinc-200" : "w-full"
           )}>
             <ChatWindow
