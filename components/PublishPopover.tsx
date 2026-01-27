@@ -25,6 +25,7 @@ interface PublishPopoverProps {
     id: string;
     title: string;
     currentVersion: number;
+    publishedVersion?: number | null;
     isPublished?: boolean;
     publishedAt?: string;
     viewCount?: number;
@@ -32,7 +33,7 @@ interface PublishPopoverProps {
     coverUrl?: string | null;
     allowRemix?: boolean;
   };
-  onPublishChange: (isPublished: boolean, stats?: { viewCount: number; playCount: number; publishedAt?: string; coverUrl?: string }) => void;
+  onPublishChange: (isPublished: boolean, stats?: { viewCount: number; playCount: number; publishedAt?: string; coverUrl?: string; publishedVersion?: number }) => void;
   onAllowRemixChange?: (allowRemix: boolean) => void;
   onMakeCover?: () => void;
   isMakingCover?: boolean;
@@ -53,6 +54,13 @@ export function PublishPopover({
   const [feedback, setFeedback] = useState<FeedbackData | null>(null);
   const [isLoadingFeedback, setIsLoadingFeedback] = useState(false);
   const [isUpdatingRemix, setIsUpdatingRemix] = useState(false);
+  const [isUpdatingVersion, setIsUpdatingVersion] = useState(false);
+
+  // 检查是否有新版本可更新
+  const hasNewVersion = project.isPublished && 
+    project.publishedVersion !== undefined && 
+    project.publishedVersion !== null &&
+    project.currentVersion > project.publishedVersion;
 
   const playUrl = typeof window !== 'undefined'
     ? `${window.location.origin}/play/${project.id}`
@@ -145,6 +153,7 @@ export function PublishPopover({
                     playCount: event.playCount,
                     publishedAt: event.publishedAt,
                     coverUrl: event.coverUrl,
+                    publishedVersion: event.publishedVersion,
                   });
                 }
               } else if (event.step === 'complete') {
@@ -188,6 +197,29 @@ export function PublishPopover({
     }
   }
 
+  // 更新发布版本到最新版本
+  async function handleUpdateVersion() {
+    setIsUpdatingVersion(true);
+    try {
+      const res = await fetch(`/api/projects/${project.id}/settings`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ publishedVersion: project.currentVersion }),
+      });
+      if (res.ok) {
+        onPublishChange(true, {
+          viewCount: project.viewCount || 0,
+          playCount: project.playCount || 0,
+          publishedVersion: project.currentVersion,
+        });
+      }
+    } catch (err) {
+      console.error('Failed to update version:', err);
+    } finally {
+      setIsUpdatingVersion(false);
+    }
+  }
+
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
@@ -221,11 +253,38 @@ export function PublishPopover({
           {/* Description */}
           <p className="text-sm text-zinc-500">
             {project.isPublished ? (
-              <>Publish <strong>{project.title}</strong> (v{project.currentVersion}) to Mimo. Your game is live in the New Games section.</>
+              <>
+                <strong>{project.title}</strong> 正在运行 v{project.publishedVersion ?? project.currentVersion}。
+                {hasNewVersion && (
+                  <span className="text-amber-600"> 有新版本 v{project.currentVersion} 可更新！</span>
+                )}
+              </>
             ) : (
-              <>Publish <strong>{project.title}</strong> (v{project.currentVersion}) to Mimo. Anyone can play it after publishing.</>
+              <>发布 <strong>{project.title}</strong> (v{project.currentVersion}) 到 Mimo。发布后所有人都可以游玩。</>
             )}
           </p>
+
+          {/* Update Version Banner - 当有新版本时显示 */}
+          {hasNewVersion && (
+            <div className="flex items-center justify-between p-3 bg-amber-50 border border-amber-200 rounded-lg">
+              <div className="text-sm">
+                <p className="font-medium text-amber-800">新版本可用</p>
+                <p className="text-amber-600 text-xs">v{project.publishedVersion} → v{project.currentVersion}</p>
+              </div>
+              <Button
+                size="sm"
+                onClick={handleUpdateVersion}
+                disabled={isUpdatingVersion}
+                className="bg-amber-600 hover:bg-amber-700"
+              >
+                {isUpdatingVersion ? (
+                  <Loader className="h-4 w-4" />
+                ) : (
+                  '更新版本'
+                )}
+              </Button>
+            </div>
+          )}
 
           {/* Allow Remix Setting */}
           <div className="flex items-center justify-between py-2 px-3 bg-zinc-50 rounded-lg">

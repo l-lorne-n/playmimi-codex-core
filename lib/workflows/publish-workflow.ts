@@ -61,7 +61,8 @@ async function generateCoverStep(
 async function updatePublishStatusStep(
   projectId: string,
   isPublished: boolean,
-  coverUrl?: string
+  coverUrl?: string,
+  currentVersion?: number
 ): Promise<{
   success: boolean;
   isPublished: boolean;
@@ -69,6 +70,7 @@ async function updatePublishStatusStep(
   viewCount: number;
   playCount: number;
   coverUrl?: string;
+  publishedVersion?: number;
 }> {
   "use step";
 
@@ -89,6 +91,10 @@ async function updatePublishStatusStep(
 
     if (isPublished) {
       updateData.publishedAt = new Date();
+      // 锁定发布版本
+      if (currentVersion !== undefined) {
+        updateData.publishedVersion = currentVersion;
+      }
     }
 
     if (coverUrl) {
@@ -111,6 +117,7 @@ async function updatePublishStatusStep(
       viewCount: project?.viewCount ?? 0,
       playCount: project?.playCount ?? 0,
       coverUrl: project?.coverUrl ?? undefined,
+      publishedVersion: project?.publishedVersion ?? undefined,
     };
 
     await writer.write(`data: ${JSON.stringify({ step: "publish", status: "done", ...result })}\n\n`);
@@ -137,6 +144,7 @@ export interface PublishWorkflowInput {
   projectTitle: string;
   publish: boolean;
   currentCoverUrl?: string | null;
+  currentVersion?: number;
 }
 
 export interface PublishWorkflowResult {
@@ -146,6 +154,7 @@ export interface PublishWorkflowResult {
   viewCount: number;
   playCount: number;
   coverUrl?: string;
+  publishedVersion?: number;
   error?: string;
 }
 
@@ -159,7 +168,7 @@ export async function publishWorkflow(
 ): Promise<PublishWorkflowResult> {
   "use workflow";
 
-  const { projectId, projectTitle, publish, currentCoverUrl } = input;
+  const { projectId, projectTitle, publish, currentCoverUrl, currentVersion } = input;
 
   try {
     let coverUrl = currentCoverUrl ?? undefined;
@@ -175,7 +184,7 @@ export async function publishWorkflow(
     }
 
     // 更新发布状态
-    const result = await updatePublishStatusStep(projectId, publish, coverUrl);
+    const result = await updatePublishStatusStep(projectId, publish, coverUrl, currentVersion);
 
     return result;
   } catch (error) {

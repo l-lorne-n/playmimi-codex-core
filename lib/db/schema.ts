@@ -15,6 +15,7 @@ export const projects = pgTable('projects', {
   title: text('title').notNull(),
   isTitleGenerated: boolean('is_title_generated').notNull().default(false), // 标题是否已由 AI 生成
   currentVersion: integer('current_version').notNull().default(0),
+  publishedVersion: integer('published_version'), // 发布时锁定的版本号
   playkitGameId: text('playkit_game_id').notNull(),
   selectedModel: text('selected_model').notNull().default('gemini-3-flash'), // 选择的 AI 模型
   isPublished: boolean('is_published').notNull().default(false),

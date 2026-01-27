@@ -56,6 +56,7 @@ export async function POST(
       projectTitle: project.title,
       publish: shouldPublish,
       currentCoverUrl: project.coverUrl,
+      currentVersion: project.currentVersion,
     }]);
 
     console.log("[publish] Workflow started, runId:", run.runId);

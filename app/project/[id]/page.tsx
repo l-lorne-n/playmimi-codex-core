@@ -34,6 +34,7 @@ interface Project {
   title: string;
   isTitleGenerated?: boolean;
   currentVersion: number;
+  publishedVersion?: number | null;
   playkitGameId: string;
   selectedModel?: string;
   isPublished?: boolean;
@@ -282,7 +283,7 @@ if (typeof localStorage !== 'undefined') {
   // 处理发布状态变化
   function handlePublishChange(
     isPublished: boolean,
-    stats?: { viewCount: number; playCount: number; publishedAt?: string; coverUrl?: string }
+    stats?: { viewCount: number; playCount: number; publishedAt?: string; coverUrl?: string; publishedVersion?: number }
   ) {
     if (project) {
       setProject({
@@ -292,6 +293,7 @@ if (typeof localStorage !== 'undefined') {
         viewCount: stats?.viewCount ?? project.viewCount,
         playCount: stats?.playCount ?? project.playCount,
         coverUrl: stats?.coverUrl ?? project.coverUrl,
+        publishedVersion: stats?.publishedVersion ?? project.publishedVersion,
       });
     }
   }

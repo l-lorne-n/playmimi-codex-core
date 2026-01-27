@@ -43,6 +43,11 @@ export async function PATCH(
       updateData.allowRemix = body.allowRemix;
     }
 
+    // 更新 publishedVersion 设置
+    if (typeof body.publishedVersion === 'number') {
+      updateData.publishedVersion = body.publishedVersion;
+    }
+
     await db.update(projects).set(updateData).where(eq(projects.id, projectId));
 
     // 获取更新后的项目
@@ -51,12 +56,14 @@ export async function PATCH(
       columns: {
         id: true,
         allowRemix: true,
+        publishedVersion: true,
       },
     });
 
     return NextResponse.json({
       success: true,
       allowRemix: updatedProject?.allowRemix,
+      publishedVersion: updatedProject?.publishedVersion,
     });
   } catch (error) {
     console.error('Failed to update project settings:', error);

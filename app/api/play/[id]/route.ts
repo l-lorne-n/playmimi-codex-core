@@ -25,6 +25,7 @@ export async function GET(
         title: true,
         playkitGameId: true,
         currentVersion: true,
+        publishedVersion: true,
         publishedAt: true,
         allowRemix: true,
       },
@@ -37,8 +38,11 @@ export async function GET(
       );
     }
 
+    // 使用发布版本（如果有），否则使用当前版本（兼容旧数据）
+    const versionToServe = game.publishedVersion ?? game.currentVersion;
+
     // 获取文件列表
-    const files = await blob.listFiles(game.id, game.currentVersion);
+    const files = await blob.listFiles(game.id, versionToServe);
     const fileMap: Record<string, string> = {};
     for (const file of files) {
       fileMap[file.path] = file.url;
