@@ -258,7 +258,7 @@ if (typeof localStorage !== 'undefined') {
             variant="ghost"
             size="sm"
             onClick={() => router.push('/')}
-            className="text-zinc-400 hover:text-white"
+            className="text-zinc-400 hover:text-white hover:bg-zinc-800"
           >
             <ArrowLeft className="h-4 w-4 mr-2" />
             Back
@@ -274,41 +274,51 @@ if (typeof localStorage !== 'undefined') {
               <Button
                 variant="ghost"
                 size="sm"
-                onClick={handleLike}
-                className={hasLiked ? "text-pink-400 hover:text-pink-300" : "text-zinc-400 hover:text-white"}
+                onClick={hasLiked ? undefined : handleLike}
+                className={hasLiked ? "text-pink-400 hover:text-pink-300 hover:bg-zinc-800" : "text-zinc-400 hover:text-white hover:bg-zinc-800"}
               >
                 <ThumbsUp className="h-4 w-4 mr-2" />
                 {hasLiked ? '已点赞' : '点个赞'}
               </Button>
             </PopoverTrigger>
             <PopoverContent align="end" className="w-72">
-              <div className="space-y-3">
-                <p className="text-sm font-medium">谢谢你的喜欢！</p>
-                <p className="text-xs text-zinc-500">想说点什么吗？（可选）</p>
-                <Textarea
-                  placeholder="分享你喜欢这个游戏的原因..."
-                  value={likeReason}
-                  onChange={(e) => setLikeReason(e.target.value)}
-                  className="min-h-[80px] text-sm"
-                />
-                <div className="flex gap-2">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="flex-1"
-                    onClick={() => setLikePopoverOpen(false)}
-                  >
-                    跳过
-                  </Button>
-                  <Button
-                    size="sm"
-                    className="flex-1"
-                    onClick={handleSubmitLikeReason}
-                  >
-                    提交
-                  </Button>
+              {hasLiked ? (
+                <div className="space-y-3">
+                  <p className="text-sm font-medium">谢谢你的喜欢！</p>
+                  <p className="text-xs text-zinc-500">想说点什么吗？（可选）</p>
+                  <Textarea
+                    placeholder="分享你喜欢这个游戏的原因..."
+                    value={likeReason}
+                    onChange={(e) => setLikeReason(e.target.value)}
+                    className="min-h-[80px] text-sm"
+                  />
+                  <div className="flex gap-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="flex-1"
+                      onClick={() => {
+                        setHasLiked(false);
+                        setLikePopoverOpen(false);
+                        setLikeReason('');
+                      }}
+                    >
+                      取消点赞
+                    </Button>
+                    <Button
+                      size="sm"
+                      className="flex-1"
+                      onClick={handleSubmitLikeReason}
+                    >
+                      {likeReason.trim() ? '提交' : '关闭'}
+                    </Button>
+                  </div>
                 </div>
-              </div>
+              ) : (
+                <div className="text-sm text-zinc-500 text-center py-4">
+                  点击点赞按钮开始
+                </div>
+              )}
             </PopoverContent>
           </Popover>
 
@@ -318,7 +328,7 @@ if (typeof localStorage !== 'undefined') {
               <Button
                 variant="ghost"
                 size="sm"
-                className="text-zinc-400 hover:text-white"
+                className="text-zinc-400 hover:text-white hover:bg-zinc-800"
               >
                 <MessageSquare className="h-4 w-4 mr-2" />
                 提意见

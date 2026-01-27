@@ -29,6 +29,7 @@ interface Project {
   publishedAt?: string;
   viewCount?: number;
   playCount?: number;
+  coverUrl?: string | null;
 }
 
 interface ToolCall {
@@ -78,6 +79,7 @@ export default function ProjectEditorPage({
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [sidebarProjects, setSidebarProjects] = useState<SidebarProject[]>([]);
   const [initialPrompt, setInitialPrompt] = useState<string | null>(null);
+  const [isMakingCover, setIsMakingCover] = useState(false);
 
   // 检查是否有文件
   const hasFiles = !!(gameFiles.html || gameFiles.css || gameFiles.js);
@@ -257,7 +259,7 @@ if (typeof localStorage !== 'undefined') {
   // 处理发布状态变化
   function handlePublishChange(
     isPublished: boolean,
-    stats?: { viewCount: number; playCount: number; publishedAt?: string }
+    stats?: { viewCount: number; playCount: number; publishedAt?: string; coverUrl?: string }
   ) {
     if (project) {
       setProject({
@@ -266,7 +268,27 @@ if (typeof localStorage !== 'undefined') {
         publishedAt: stats?.publishedAt || (isPublished ? new Date().toISOString() : undefined),
         viewCount: stats?.viewCount ?? project.viewCount,
         playCount: stats?.playCount ?? project.playCount,
+        coverUrl: stats?.coverUrl ?? project.coverUrl,
       });
+    }
+  }
+
+  // 生成封面
+  async function handleMakeCover() {
+    if (!project) return;
+    setIsMakingCover(true);
+    try {
+      const res = await fetch(`/api/projects/${project.id}/cover`, {
+        method: 'POST',
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setProject({ ...project, coverUrl: data.coverUrl });
+      }
+    } catch (err) {
+      console.error('Failed to make cover:', err);
+    } finally {
+      setIsMakingCover(false);
     }
   }
 
@@ -417,6 +439,8 @@ if (typeof localStorage !== 'undefined') {
             <PublishPopover
               project={project}
               onPublishChange={handlePublishChange}
+              onMakeCover={handleMakeCover}
+              isMakingCover={isMakingCover}
             />
           )}
           {hasFiles && (

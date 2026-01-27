@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import Image from 'next/image';
 import { Button } from '@/components/ui/button';
 import {
   Popover,
@@ -9,7 +10,7 @@ import {
 } from '@/components/ui/popover';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Loader } from '@/components/ai-elements/loader';
-import { Globe, GlobeLock, Eye, Gamepad2, Copy, Check, ExternalLink, ThumbsUp, MessageSquare } from 'lucide-react';
+import { Globe, GlobeLock, Eye, Gamepad2, Copy, Check, ExternalLink, ThumbsUp, MessageSquare, ImagePlus } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 interface FeedbackData {
@@ -27,13 +28,18 @@ interface PublishPopoverProps {
     publishedAt?: string;
     viewCount?: number;
     playCount?: number;
+    coverUrl?: string | null;
   };
-  onPublishChange: (isPublished: boolean, stats?: { viewCount: number; playCount: number; publishedAt?: string }) => void;
+  onPublishChange: (isPublished: boolean, stats?: { viewCount: number; playCount: number; publishedAt?: string; coverUrl?: string }) => void;
+  onMakeCover?: () => void;
+  isMakingCover?: boolean;
 }
 
 export function PublishPopover({
   project,
   onPublishChange,
+  onMakeCover,
+  isMakingCover,
 }: PublishPopoverProps) {
   const [open, setOpen] = useState(false);
   const [isPublishing, setIsPublishing] = useState(false);
@@ -141,6 +147,21 @@ export function PublishPopover({
         {/* Tabs - only when published */}
         {project.isPublished && (
           <>
+            {/* Cover Image */}
+            {project.coverUrl && (
+              <div className="px-4 pb-4">
+                <div className="aspect-video rounded-lg overflow-hidden bg-zinc-100">
+                  <Image
+                    src={project.coverUrl}
+                    alt={project.title}
+                    width={320}
+                    height={180}
+                    className="w-full h-full object-cover"
+                  />
+                </div>
+              </div>
+            )}
+
             <div className="flex border-b border-zinc-200">
               <button
                 onClick={() => setActiveTab('stats')}
@@ -273,26 +294,48 @@ export function PublishPopover({
           </>
         )}
 
-        {/* Action Button */}
+        {/* Action Buttons */}
         <div className="p-4 pt-0">
-          <Button
-            className={cn(
-              "w-full",
-              project.isPublished
-                ? "bg-zinc-900 hover:bg-zinc-800"
-                : "bg-zinc-900 hover:bg-zinc-800"
-            )}
-            onClick={handlePublish}
-            disabled={isPublishing}
-          >
-            {isPublishing ? (
-              <Loader className="h-4 w-4" />
-            ) : project.isPublished ? (
-              'Unpublish'
-            ) : (
-              'Publish to Production'
-            )}
-          </Button>
+          {project.isPublished && !project.coverUrl ? (
+            <div className="flex gap-2">
+              <Button
+                className="flex-1 bg-zinc-900 hover:bg-zinc-800"
+                onClick={handlePublish}
+                disabled={isPublishing}
+              >
+                {isPublishing ? <Loader className="h-4 w-4" /> : 'Unpublish'}
+              </Button>
+              <Button
+                variant="outline"
+                className="flex-1"
+                onClick={onMakeCover}
+                disabled={isMakingCover}
+              >
+                {isMakingCover ? (
+                  <Loader className="h-4 w-4" />
+                ) : (
+                  <>
+                    <ImagePlus className="h-4 w-4 mr-1" />
+                    Make Cover
+                  </>
+                )}
+              </Button>
+            </div>
+          ) : (
+            <Button
+              className="w-full bg-zinc-900 hover:bg-zinc-800"
+              onClick={handlePublish}
+              disabled={isPublishing}
+            >
+              {isPublishing ? (
+                <Loader className="h-4 w-4" />
+              ) : project.isPublished ? (
+                'Unpublish'
+              ) : (
+                'Publish to Production'
+              )}
+            </Button>
+          )}
         </div>
       </PopoverContent>
     </Popover>
