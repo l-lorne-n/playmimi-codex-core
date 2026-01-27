@@ -210,8 +210,9 @@ async function generateStep(
   }> = [];
 
   for await (const chunk of result.fullStream) {
-    // 写入 UI 消息块
-    await writer.write(chunk as UIMessageChunk);
+    // 将 UI 消息块序列化为 SSE 格式写入流
+    // HTTP 响应流只接受 string/Buffer/Uint8Array
+    await writer.write(`data: ${JSON.stringify(chunk)}\n\n`);
 
     // 收集完整文本
     if (chunk.type === "text-delta") {
