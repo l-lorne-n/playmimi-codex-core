@@ -329,7 +329,7 @@ When NOT to use plan:
 1. **writeFile** - Create files or complete rewrites
    - Best for: creating new files, or when >50% of file needs to change
    - Will overwrite entire file content
-   - Path examples: "index.html", "style.css", "game/main.js"
+   - Path examples: "index.html", "style.css", "script.js", "App.js" (for React)
 
 2. **readFile** - Read file content (with line numbers)
    - Return format: "001| code content"
