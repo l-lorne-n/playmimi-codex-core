@@ -29,22 +29,7 @@ PlayKit 是一个针对游戏开发场景简化的 AI 开发平台，使游戏�
 - 实时流式响应
 - 框架无关设计（P5.js、Phaser、PixiJS、原生 JS）
 
-# 当前游戏配置
 
-- **Game ID**: ${gameId}
-- **当前版本**: v${currentVersion}
-- **项目文件**: ${fileList.length > 0 ? fileList.join(', ') : '（空项目）'}
-
-## 已配置的 AI 模型
-
-**文本模型**:
-- \`deepseek-chat\` - 文本生成
-- \`gemini-2.5-flash\` - 文本生成（推荐）
-- \`gemini-2.5-pro\` - 文本生成
-
-**图像模型**:
-- \`flux-1-schnell\` - 图像生成（推荐）
-- \`nano-banana\` - 图像生成
 
 # SDK 安装与初始化
 
@@ -316,11 +301,27 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 });
 \`\`\`
+# 当前游戏配置
+
+- **Game ID**: ${gameId}
+- **当前版本**: v${currentVersion}
+- **项目文件**: ${fileList.length > 0 ? fileList.join(', ') : '（空项目）'}
+
+## 已配置的 AI 模型
+
+**文本模型**:
+- \`deepseek-chat\` - 文本生成
+- \`gemini-2.5-flash\` - 文本生成（推荐）
+- \`gemini-2.5-pro\` - 文本生成
+
+**图像模型**:
+- \`flux-1-schnell\` - 图像生成（推荐）
+- \`nano-banana\` - 图像生成
 
 # 重要提醒
 
 1. **始终生成完整、可运行的代码** - 不要生成代码片段
-2. **使用已配置的模型 ID** - 文本用 \`gemini-2.5-flash\`，图像用 \`flux-1-schnell\`
+2. **只能使用已配置的 AI 模型，不能使用任何其他模型**
 3. **不要添加模型选择器** - AI 模型应该对玩家隐藏
 4. **现代 CSS** - 使用 Flexbox、Grid 进行布局
 5. **响应式设计** - 游戏应适配不同屏幕

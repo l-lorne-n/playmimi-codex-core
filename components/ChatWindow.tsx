@@ -342,8 +342,9 @@ export function ChatWindow({
   // 使用 ref 追踪已发送的初始 prompt，避免 React 严格模式下重复发送
   const hasAutoSentRef = useRef(false);
 
-  // 追踪是否已经生成过标题（如果已有初始消息，说明是旧项目，不需要生成）
-  const hasTitleGeneratedRef = useRef(initialMessages.length > 0);
+  // 追踪是否已经生成过标题（检查项目标题是否为默认值，如果不是默认值说明已有标题）
+  const DEFAULT_TITLE = '未命名游戏';
+  const hasTitleGeneratedRef = useRef(projectTitle !== DEFAULT_TITLE && projectTitle !== undefined);
 
   // 存储初始消息的元数据（toolCalls, versionCreated等）
   const messageMetaRef = useRef<
@@ -396,6 +397,37 @@ export function ChatWindow({
       setMessages(uiMessages);
     }
   }, [initialMessages, hasLoadedInitial, setMessages]);
+
+  // 在初始消息加载后，同步新的元数据到 ref（处理 onFinish 后 loadProject 带来的更新）
+  // 同时检查是否需要恢复丢失的消息
+  useEffect(() => {
+    if (hasLoadedInitial && initialMessages.length > 0) {
+      // 更新元数据 ref，合并新的数据
+      initialMessages.forEach((m) => {
+        const existing = messageMetaRef.current.get(m.id);
+        // 如果是新消息或者有新的元数据，则更新
+        if (!existing || (m.toolCalls && m.toolCalls.length > 0) || m.versionCreated !== undefined) {
+          messageMetaRef.current.set(m.id, {
+            toolCalls: m.toolCalls || existing?.toolCalls,
+            versionCreated: m.versionCreated ?? existing?.versionCreated,
+            versionBefore: m.versionBefore ?? existing?.versionBefore,
+          });
+        }
+      });
+
+      // 如果 useChat 的消息为空但 initialMessages 有数据，说明消息丢失了，需要恢复
+      if (messages.length === 0 && initialMessages.length > 0) {
+        console.log('[ChatWindow] Messages lost, restoring from initialMessages');
+        const uiMessages: UIMessage[] = initialMessages.map((m) => ({
+          id: m.id,
+          role: m.role,
+          parts: [{ type: 'text' as const, text: m.content }],
+          createdAt: new Date(),
+        }));
+        setMessages(uiMessages);
+      }
+    }
+  }, [initialMessages, hasLoadedInitial, messages.length, setMessages]);
 
   const isLoading = status === 'streaming' || status === 'submitted';
 
