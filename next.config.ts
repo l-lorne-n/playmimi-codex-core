@@ -1,6 +1,9 @@
 import { withSentryConfig } from "@sentry/nextjs";
 import { withWorkflow } from "workflow/next";
+import createNextIntlPlugin from 'next-intl/plugin';
 import type { NextConfig } from "next";
+
+const withNextIntl = createNextIntlPlugin('./i18n/request.ts');
 
 const nextConfig: NextConfig = {
   images: {
@@ -13,7 +16,7 @@ const nextConfig: NextConfig = {
   },
 };
 
-export default withSentryConfig(withWorkflow(nextConfig), {
+export default withSentryConfig(withWorkflow(withNextIntl(nextConfig)), {
   // For all available options, see:
   // https://www.npmjs.com/package/@sentry/webpack-plugin#options
 

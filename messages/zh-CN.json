@@ -1,0 +1,152 @@
+{
+  "metadata": {
+    "title": "Mimo - 创造更自由、个性化的游戏",
+    "description": "创造更自由、个性化的游戏。"
+  },
+  "common": {
+    "newChat": "新对话",
+    "recents": "最近",
+    "delete": "删除",
+    "showMore": "显示更多",
+    "signIn": "登录",
+    "newGames": "新游戏",
+    "create": "创建",
+    "cancel": "取消",
+    "submit": "提交",
+    "close": "关闭",
+    "back": "返回",
+    "backToHome": "返回首页",
+    "preview": "预览",
+    "console": "控制台",
+    "updating": "更新中...",
+    "chat": "对话",
+    "remix": "Remix",
+    "fullscreen": "全屏"
+  },
+  "home": {
+    "title": "你想做什么AI游戏？",
+    "inputPlaceholder": "描述你的游戏创意...",
+    "presets": [
+      "明太宗批奏折模拟器",
+      "异星的未知连线",
+      "开一家魔药店",
+      "森林迷宫探险",
+      "时间旅行咖啡馆",
+      "量子猫咪养成"
+    ],
+    "adjectives": [
+      "神秘", "复古", "赛博朋克", "奇幻", "末日", "蒸汽朋克",
+      "像素风", "治愈系", "硬核", "休闲", "烧脑", "沙盒",
+      "roguelike", "极简", "暗黑", "可爱", "科幻", "古风"
+    ],
+    "gameElements": [
+      "叙事", "分支选择", "解谜", "局内构筑", "回合制",
+      "单位空间管理", "TCG", "数值成长", "指令式战斗",
+      "资源分配", "社交养成", "时间门", "放置", "电子宠物",
+      "塔防", "roguelike", "弹幕", "节奏", "物理模拟"
+    ],
+    "rpThemes": [
+      "昏君", "恋综", "实习生", "远古部落", "末日幸存者",
+      "宫廷", "江湖侠客", "星际舰长", "咖啡店老板", "侦探",
+      "魔法学徒", "时间旅行者", "地下城主", "偶像经纪人",
+      "外星大使", "中世纪领主", "赛博黑客", "炼金术士"
+    ],
+    "rpSuffixes": ["模拟器", "文游", "RP"]
+  },
+  "project": {
+    "notFound": "项目不存在",
+    "noAccess": "无权访问此项目",
+    "loadFailed": "加载项目失败",
+    "noPreview": "暂无预览"
+  },
+  "play": {
+    "notFoundOrUnpublished": "游戏不存在或未发布",
+    "loadFailed": "加载游戏失败",
+    "liked": "已点赞",
+    "like": "点个赞",
+    "thankYou": "谢谢你的喜欢！",
+    "shareReason": "想说点什么吗？（可选）",
+    "shareReasonPlaceholder": "分享你喜欢这个游戏的原因...",
+    "cancelLike": "取消点赞",
+    "clickToStart": "点击点赞按钮开始",
+    "feedback": "提意见",
+    "feedbackTitle": "有什么建议吗？",
+    "feedbackPlaceholder": "告诉作者你的想法或建议，要友善交流哦...",
+    "submitFeedback": "提交意见",
+    "thankYouFeedback": "感谢你的反馈！"
+  },
+  "chat": {
+    "startConversation": "开始对话来创建你的游戏...",
+    "inputPlaceholder": "描述你想要构建的内容...",
+    "thinking": "思考中...",
+    "saveAndRegenerate": "保存并重新生成",
+    "tools": {
+      "writeFile": "制作逻辑",
+      "readFile": "读取文件",
+      "deleteFile": "移除逻辑",
+      "listFiles": "理解游戏",
+      "generateImage": "制作视觉"
+    },
+    "toolStatus": {
+      "running": "执行中...",
+      "completed": "已完成",
+      "failed": "失败"
+    },
+    "generated": "生成了",
+    "files": "个文件"
+  },
+  "publish": {
+    "publish": "发布",
+    "published": "已发布",
+    "unpublish": "取消发布",
+    "publishGame": "发布游戏",
+    "publishToMimo": "发布到 Mimo",
+    "publishedToMimo": "已发布到 Mimo",
+    "publishDescription": "发布后所有人都可以游玩。",
+    "runningVersion": "正在运行",
+    "newVersionAvailable": "有新版本可更新！",
+    "newVersion": "新版本可用",
+    "updateVersion": "更新版本",
+    "allowRemix": "允许 Remix",
+    "allowRemixDescription": "他人可以复制代码创建新项目",
+    "status": "状态",
+    "draft": "草稿",
+    "version": "版本",
+    "publishedAt": "发布时间",
+    "gameUrl": "游戏链接",
+    "publishNow": "立即发布",
+    "publishedDescription": "你的游戏已上线，可在「新游戏」板块看到。任何人都可以通过链接游玩。",
+    "unpublishedDescription": "发布后，你的游戏将在首页「新游戏」板块展示，所有人都可以看到。",
+    "tabs": {
+      "stats": "数据",
+      "feedback": "反馈"
+    },
+    "stats": {
+      "views": "浏览",
+      "plays": "游玩",
+      "likes": "点赞"
+    },
+    "feedback": {
+      "likeReasons": "推荐理由",
+      "userSuggestions": "用户意见",
+      "noFeedback": "暂无反馈"
+    },
+    "generatingCover": "生成封面中...",
+    "publishing": "发布中...",
+    "processing": "处理中...",
+    "makeCover": "生成封面",
+    "publishToProduction": "发布到生产环境"
+  },
+  "gamePreview": {
+    "preview": "预览",
+    "console": "控制台",
+    "updating": "更新中...",
+    "waitingForGame": "等待生成游戏...",
+    "describeGame": "在左侧描述你想要的游戏"
+  },
+  "credits": {
+    "creditBalance": "积分余额",
+    "redeemCode": "兑换码",
+    "buyCredits": "购买积分"
+  }
+}

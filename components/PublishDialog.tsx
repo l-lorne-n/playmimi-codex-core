@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -33,6 +34,7 @@ export function PublishDialog({
   project,
   onPublishChange,
 }: PublishDialogProps) {
+  const t = useTranslations();
   const [isPublishing, setIsPublishing] = useState(false);
   const [copied, setCopied] = useState(false);
 
@@ -80,7 +82,7 @@ export function PublishDialog({
             ) : (
               <GlobeLock className="h-5 w-5 text-zinc-500" />
             )}
-            Publish Game
+            {t('publish.publishGame')}
           </DialogTitle>
         </DialogHeader>
 
@@ -88,23 +90,23 @@ export function PublishDialog({
           {/* 状态信息 */}
           <div className="rounded-lg border border-zinc-200 p-4 space-y-3">
             <div className="flex items-center justify-between">
-              <span className="text-sm text-zinc-600">Status</span>
+              <span className="text-sm text-zinc-600">{t('publish.status')}</span>
               <span className={cn(
                 "text-sm font-medium px-2 py-0.5 rounded-full",
                 project.isPublished
                   ? "bg-green-100 text-green-700"
                   : "bg-zinc-100 text-zinc-600"
               )}>
-                {project.isPublished ? 'Published' : 'Draft'}
+                {project.isPublished ? t('publish.published') : t('publish.draft')}
               </span>
             </div>
             <div className="flex items-center justify-between">
-              <span className="text-sm text-zinc-600">Version</span>
+              <span className="text-sm text-zinc-600">{t('publish.version')}</span>
               <span className="text-sm font-medium">v{project.currentVersion}</span>
             </div>
             {project.publishedAt && (
               <div className="flex items-center justify-between">
-                <span className="text-sm text-zinc-600">Published</span>
+                <span className="text-sm text-zinc-600">{t('publish.publishedAt')}</span>
                 <span className="text-sm text-zinc-500">
                   {new Date(project.publishedAt).toLocaleDateString()}
                 </span>
@@ -118,7 +120,7 @@ export function PublishDialog({
               <div className="rounded-lg border border-zinc-200 p-4 text-center">
                 <div className="flex items-center justify-center gap-2 text-zinc-500 mb-1">
                   <Eye className="h-4 w-4" />
-                  <span className="text-xs">Views</span>
+                  <span className="text-xs">{t('publish.stats.views')}</span>
                 </div>
                 <span className="text-2xl font-semibold text-zinc-900">
                   {project.viewCount?.toLocaleString() || 0}
@@ -127,7 +129,7 @@ export function PublishDialog({
               <div className="rounded-lg border border-zinc-200 p-4 text-center">
                 <div className="flex items-center justify-center gap-2 text-zinc-500 mb-1">
                   <Gamepad2 className="h-4 w-4" />
-                  <span className="text-xs">Plays</span>
+                  <span className="text-xs">{t('publish.stats.plays')}</span>
                 </div>
                 <span className="text-2xl font-semibold text-zinc-900">
                   {project.playCount?.toLocaleString() || 0}
@@ -139,7 +141,7 @@ export function PublishDialog({
           {/* 游戏链接 - 仅发布后显示 */}
           {project.isPublished && (
             <div className="space-y-2">
-              <label className="text-sm font-medium text-zinc-700">Game URL</label>
+              <label className="text-sm font-medium text-zinc-700">{t('publish.gameUrl')}</label>
               <div className="flex gap-2">
                 <div className="flex-1 flex items-center px-3 py-2 bg-zinc-50 border border-zinc-200 rounded-lg text-sm text-zinc-600 truncate">
                   {playUrl}
@@ -170,17 +172,9 @@ export function PublishDialog({
 
           {/* 说明文字 */}
           <p className="text-sm text-zinc-500">
-            {project.isPublished ? (
-              <>
-                Your game is live and visible in the <strong>New Games</strong> section.
-                Anyone with the link can play it.
-              </>
-            ) : (
-              <>
-                Publishing will make your game visible to everyone in the{' '}
-                <strong>New Games</strong> section on the homepage.
-              </>
-            )}
+            {project.isPublished
+              ? t('publish.publishedDescription')
+              : t('publish.unpublishedDescription')}
           </p>
         </div>
 
@@ -191,7 +185,7 @@ export function PublishDialog({
             className="flex-1"
             onClick={() => onOpenChange(false)}
           >
-            Close
+            {t('common.close')}
           </Button>
           <Button
             className={cn(
@@ -206,9 +200,9 @@ export function PublishDialog({
             {isPublishing ? (
               <Loader className="h-4 w-4" />
             ) : project.isPublished ? (
-              'Unpublish'
+              t('publish.unpublish')
             ) : (
-              'Publish Now'
+              t('publish.publishNow')
             )}
           </Button>
         </div>

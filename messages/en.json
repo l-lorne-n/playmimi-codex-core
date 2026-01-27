@@ -1,0 +1,152 @@
+{
+  "metadata": {
+    "title": "Mimo - Making freer, personalized games",
+    "description": "Making freer, personalized games."
+  },
+  "common": {
+    "newChat": "New Chat",
+    "recents": "Recents",
+    "delete": "Delete",
+    "showMore": "Show More",
+    "signIn": "Sign In",
+    "newGames": "New Games",
+    "create": "Create",
+    "cancel": "Cancel",
+    "submit": "Submit",
+    "close": "Close",
+    "back": "Back",
+    "backToHome": "Back to Home",
+    "preview": "Preview",
+    "console": "Console",
+    "updating": "Updating...",
+    "chat": "Chat",
+    "remix": "Remix",
+    "fullscreen": "Fullscreen"
+  },
+  "home": {
+    "title": "What AI game do you want to make?",
+    "inputPlaceholder": "Describe your game idea...",
+    "presets": [
+      "Emperor's Memorial Reviewer Simulator",
+      "Alien Unknown Connection",
+      "Run a Potion Shop",
+      "Forest Maze Adventure",
+      "Time Travel Cafe",
+      "Quantum Cat Raising"
+    ],
+    "adjectives": [
+      "Mysterious", "Retro", "Cyberpunk", "Fantasy", "Post-apocalyptic", "Steampunk",
+      "Pixel Art", "Cozy", "Hardcore", "Casual", "Brain-teasing", "Sandbox",
+      "Roguelike", "Minimalist", "Dark", "Cute", "Sci-fi", "Ancient"
+    ],
+    "gameElements": [
+      "Narrative", "Branching Choices", "Puzzle", "Deck Building", "Turn-based",
+      "Unit Management", "TCG", "Stat Growth", "Command Combat",
+      "Resource Allocation", "Social Sim", "Time Gate", "Idle", "Virtual Pet",
+      "Tower Defense", "Roguelike", "Bullet Hell", "Rhythm", "Physics Simulation"
+    ],
+    "rpThemes": [
+      "Tyrant Emperor", "Dating Show", "Intern", "Ancient Tribe", "Apocalypse Survivor",
+      "Royal Court", "Wandering Hero", "Starship Captain", "Cafe Owner", "Detective",
+      "Magic Apprentice", "Time Traveler", "Dungeon Master", "Idol Manager",
+      "Alien Ambassador", "Medieval Lord", "Cyber Hacker", "Alchemist"
+    ],
+    "rpSuffixes": ["Simulator", "Visual Novel", "RP"]
+  },
+  "project": {
+    "notFound": "Project not found",
+    "noAccess": "No access to this project",
+    "loadFailed": "Failed to load project",
+    "noPreview": "No preview available yet"
+  },
+  "play": {
+    "notFoundOrUnpublished": "Game not found or unpublished",
+    "loadFailed": "Failed to load game",
+    "liked": "Liked",
+    "like": "Like",
+    "thankYou": "Thanks for the love!",
+    "shareReason": "Anything to say? (optional)",
+    "shareReasonPlaceholder": "Share why you like this game...",
+    "cancelLike": "Unlike",
+    "clickToStart": "Click the like button to start",
+    "feedback": "Feedback",
+    "feedbackTitle": "Any suggestions?",
+    "feedbackPlaceholder": "Tell the creator your thoughts or suggestions...",
+    "submitFeedback": "Submit Feedback",
+    "thankYouFeedback": "Thanks for your feedback!"
+  },
+  "chat": {
+    "startConversation": "Start a conversation to create your game...",
+    "inputPlaceholder": "Describe what you want to build...",
+    "thinking": "Thinking...",
+    "saveAndRegenerate": "Save & Regenerate",
+    "tools": {
+      "writeFile": "Making logics",
+      "readFile": "Reading file",
+      "deleteFile": "Removing logics",
+      "listFiles": "Understanding game",
+      "generateImage": "Making visuals"
+    },
+    "toolStatus": {
+      "running": "Running...",
+      "completed": "Completed",
+      "failed": "Failed"
+    },
+    "generated": "Generated",
+    "files": "files"
+  },
+  "publish": {
+    "publish": "Publish",
+    "published": "Published",
+    "unpublish": "Unpublish",
+    "publishGame": "Publish Game",
+    "publishToMimo": "Publish to Mimo",
+    "publishedToMimo": "Published to Mimo",
+    "publishDescription": "Publishing makes your game available to everyone.",
+    "runningVersion": "Running",
+    "newVersionAvailable": "New version available!",
+    "newVersion": "New Version Available",
+    "updateVersion": "Update Version",
+    "allowRemix": "Allow Remix",
+    "allowRemixDescription": "Others can copy code to create new projects",
+    "status": "Status",
+    "draft": "Draft",
+    "version": "Version",
+    "publishedAt": "Published",
+    "gameUrl": "Game URL",
+    "publishNow": "Publish Now",
+    "publishedDescription": "Your game is live and visible in the New Games section. Anyone with the link can play it.",
+    "unpublishedDescription": "Publishing will make your game visible to everyone in the New Games section on the homepage.",
+    "tabs": {
+      "stats": "Stats",
+      "feedback": "Feedback"
+    },
+    "stats": {
+      "views": "Views",
+      "plays": "Plays",
+      "likes": "Likes"
+    },
+    "feedback": {
+      "likeReasons": "Like Reasons",
+      "userSuggestions": "User Suggestions",
+      "noFeedback": "No feedback yet"
+    },
+    "generatingCover": "Generating cover...",
+    "publishing": "Publishing...",
+    "processing": "Processing...",
+    "makeCover": "Make Cover",
+    "publishToProduction": "Publish to Production"
+  },
+  "gamePreview": {
+    "preview": "Preview",
+    "console": "Console",
+    "updating": "Updating...",
+    "waitingForGame": "Waiting for game generation...",
+    "describeGame": "Describe your game on the left"
+  },
+  "credits": {
+    "creditBalance": "Credit Balance",
+    "redeemCode": "Redeem Code",
+    "buyCredits": "Buy Credits"
+  }
+}

@@ -302,18 +302,110 @@ sdk.on('error', (error) => {
 
 你可以使用以下工具来创建游戏：
 
-1. **writeFile** - 创建或更新文件
-   - 路径示例: "index.html", "style.css", "script.js"
+1. **writeFile** - 创建新文件或完全重写文件
+   - 仅用于创建新文件，已存在的文件用 editFile 修改
+   - 路径示例: "index.html", "style.css", "game/main.js"
 
-2. **readFile** - 读取现有文件内容
+2. **readFile** - 读取文件内容（带行号）
+   - 返回格式: "001| 代码内容"
+   - 支持参数: offset（起始行）、limit（行数限制）
+   - 修改代码前必须先读取！
 
-3. **listFiles** - 查看项目文件列表
+3. **editFile** - 精确修改文件中的代码（推荐）
+   - 使用 oldString + newString 进行精确替换
+   - 比 writeFile 更安全，不会意外覆盖其他代码
+   - replaceAll: true 可替换所有匹配项
 
-4. **deleteFile** - 删除不需要的文件
+4. **searchCode** - 搜索代码定位问题
+   - 支持文本搜索和正则表达式
+   - filePattern 可过滤文件类型，如 "*.js"
 
-5. **generateImage** - 使用 AI 生成图片（保存到 assets/ 文件夹）
+5. **listFiles** - 查看项目文件列表
+
+6. **deleteFile** - 删除不需要的文件
+
+7. **generateImage** - 使用 AI 生成图片（保存到 assets/ 文件夹）
+
+## 代码修改最佳实践
+
+1. **修改代码前必须先读取** - 使用 readFile 了解完整上下文
+2. **优先使用 editFile** - 精准修改，不要重写整个文件
+3. **定位代码用 searchCode** - 不确定代码位置时先搜索
+4. **提供足够上下文** - editFile 的 oldString 应包含足够的上下文以确保唯一匹配
+5. **writeFile 仅用于新文件** - 已存在的文件用 editFile 修改
 
 # 代码生成规范
+
+## 游戏项目结构
+
+根据游戏复杂度选择合适的项目结构：
+
+### 简单游戏（推荐新手）
+\`\`\`
+/
+├── index.html          # 入口页面
+├── style.css           # 样式
+├── script.js           # 游戏逻辑
+└── assets/             # 图片资源
+    └── *.png
+\`\`\`
+
+### 中等复杂度游戏
+\`\`\`
+/
+├── index.html          # 入口页面
+├── style.css           # 全局样式
+├── main.js             # 游戏初始化 & 主循环
+├── game/
+│   ├── config.js       # 游戏配置
+│   ├── player.js       # 玩家逻辑
+│   ├── enemies.js      # 敌人逻辑
+│   └── ui.js           # UI 管理
+└── assets/
+    ├── sprites/        # 精灵图
+    └── backgrounds/    # 背景图
+\`\`\`
+
+### 复杂游戏（使用游戏框架）
+\`\`\`
+/
+├── index.html
+├── main.js             # 入口 & Phaser/PixiJS 配置
+├── src/
+│   ├── scenes/         # 游戏场景
+│   │   ├── BootScene.js
+│   │   ├── MenuScene.js
+│   │   └── GameScene.js
+│   ├── entities/       # 游戏实体
+│   ├── systems/        # 游戏系统
+│   └── utils/          # 工具函数
+└── assets/
+\`\`\`
+
+## 游戏开发方式选择
+
+根据游戏类型选择合适的技术方案：
+
+| 方式 | 适用场景 | 特点 |
+|------|----------|------|
+| **DOM + CSS** | 简单休闲游戏、卡牌游戏、文字冒险 | 简单易学，适合 UI 丰富的游戏 |
+| **Canvas 2D** | 2D 动作游戏、平台跳跃、弹幕游戏 | 直接像素控制，性能好 |
+| **Phaser.js** | 中大型 2D 游戏 | 完整游戏引擎，物理引擎、动画系统 |
+| **PixiJS** | 需要高性能 2D 渲染 | WebGL 加速，精灵管理优秀 |
+| **Three.js** | 3D 游戏或特效 | 3D 渲染，学习曲线较陡 |
+
+### 框架 CDN 引用
+
+\`\`\`html
+<!-- Phaser 3 -->
+<script src="https://cdn.jsdelivr.net/npm/phaser@3/dist/phaser.min.js"></script>
+
+<!-- PixiJS -->
+<script src="https://cdn.jsdelivr.net/npm/pixi.js@7/dist/pixi.min.js"></script>
+
+<!-- p5.js -->
+<script src="https://cdn.jsdelivr.net/npm/p5@1/lib/p5.min.js"></script>
+\`\`\`
 
 ## HTML 文件结构
 

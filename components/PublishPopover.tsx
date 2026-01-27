@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import { useTranslations } from 'next-intl';
 import Image from 'next/image';
 import { Button } from '@/components/ui/button';
 import {
@@ -46,6 +47,7 @@ export function PublishPopover({
   onMakeCover,
   isMakingCover,
 }: PublishPopoverProps) {
+  const t = useTranslations();
   const [open, setOpen] = useState(false);
   const [isPublishing, setIsPublishing] = useState(false);
   const [publishStep, setPublishStep] = useState<string>(''); // 当前发布步骤
@@ -134,7 +136,7 @@ export function PublishPopover({
               // 更新进度状态
               if (event.step === 'cover') {
                 if (event.status === 'generating') {
-                  setPublishStep('Generating cover...');
+                  setPublishStep(t('publish.generatingCover'));
                 } else if (event.status === 'done' && event.coverUrl) {
                   // 封面生成完成，更新 UI
                   onPublishChange(project.isPublished || false, {
@@ -145,7 +147,7 @@ export function PublishPopover({
                 }
               } else if (event.step === 'publish') {
                 if (event.status === 'updating') {
-                  setPublishStep('Publishing...');
+                  setPublishStep(t('publish.publishing'));
                 } else if (event.status === 'done') {
                   // 发布完成，更新 UI
                   onPublishChange(event.isPublished, {
@@ -233,7 +235,7 @@ export function PublishPopover({
           )}
         >
           <Globe className="h-4 w-4 mr-1" />
-          {project?.isPublished ? 'Published' : 'Publish'}
+          {project?.isPublished ? t('publish.published') : t('publish.publish')}
         </Button>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-80 p-0">
@@ -246,7 +248,7 @@ export function PublishPopover({
               <GlobeLock className="h-5 w-5 text-zinc-500" />
             )}
             <span className="font-medium">
-              {project.isPublished ? 'Published to Mimo' : 'Publish to Mimo'}
+              {project.isPublished ? t('publish.publishedToMimo') : t('publish.publishToMimo')}
             </span>
           </div>
 
@@ -254,13 +256,15 @@ export function PublishPopover({
           <p className="text-sm text-zinc-500">
             {project.isPublished ? (
               <>
-                <strong>{project.title}</strong> 正在运行 v{project.publishedVersion ?? project.currentVersion}。
+                <strong>{project.title}</strong> {t('publish.runningVersion')} v{project.publishedVersion ?? project.currentVersion}。
                 {hasNewVersion && (
-                  <span className="text-amber-600"> 有新版本 v{project.currentVersion} 可更新！</span>
+                  <span className="text-amber-600"> {t('publish.newVersionAvailable')}</span>
                 )}
               </>
             ) : (
-              <>发布 <strong>{project.title}</strong> (v{project.currentVersion}) 到 Mimo。发布后所有人都可以游玩。</>
+              <>
+                <strong>{project.title}</strong> (v{project.currentVersion}) - {t('publish.publishDescription')}
+              </>
             )}
           </p>
 
@@ -268,7 +272,7 @@ export function PublishPopover({
           {hasNewVersion && (
             <div className="flex items-center justify-between p-3 bg-amber-50 border border-amber-200 rounded-lg">
               <div className="text-sm">
-                <p className="font-medium text-amber-800">新版本可用</p>
+                <p className="font-medium text-amber-800">{t('publish.newVersion')}</p>
                 <p className="text-amber-600 text-xs">v{project.publishedVersion} → v{project.currentVersion}</p>
               </div>
               <Button
@@ -280,7 +284,7 @@ export function PublishPopover({
                 {isUpdatingVersion ? (
                   <Loader className="h-4 w-4" />
                 ) : (
-                  '更新版本'
+                  t('publish.updateVersion')
                 )}
               </Button>
             </div>
@@ -291,8 +295,8 @@ export function PublishPopover({
             <div className="flex items-center gap-2">
               <GitFork className="h-4 w-4 text-zinc-500" />
               <div>
-                <p className="text-sm font-medium text-zinc-700">Allow Remix</p>
-                <p className="text-xs text-zinc-500">他人可以复制代码创建新项目</p>
+                <p className="text-sm font-medium text-zinc-700">{t('publish.allowRemix')}</p>
+                <p className="text-xs text-zinc-500">{t('publish.allowRemixDescription')}</p>
               </div>
             </div>
             <Switch
@@ -331,7 +335,7 @@ export function PublishPopover({
                     : "text-zinc-500 hover:text-zinc-700"
                 )}
               >
-                数据
+                {t('publish.tabs.stats')}
               </button>
               <button
                 onClick={() => setActiveTab('feedback')}
@@ -342,7 +346,7 @@ export function PublishPopover({
                     : "text-zinc-500 hover:text-zinc-700"
                 )}
               >
-                反馈
+                {t('publish.tabs.feedback')}
               </button>
             </div>
 
@@ -354,17 +358,17 @@ export function PublishPopover({
                     <div className="flex flex-col items-center p-2 bg-zinc-50 rounded-lg">
                       <Eye className="h-4 w-4 text-zinc-500 mb-1" />
                       <span className="text-lg font-semibold">{project.viewCount?.toLocaleString() || 0}</span>
-                      <span className="text-xs text-zinc-500">浏览</span>
+                      <span className="text-xs text-zinc-500">{t('publish.stats.views')}</span>
                     </div>
                     <div className="flex flex-col items-center p-2 bg-zinc-50 rounded-lg">
                       <Gamepad2 className="h-4 w-4 text-zinc-500 mb-1" />
                       <span className="text-lg font-semibold">{project.playCount?.toLocaleString() || 0}</span>
-                      <span className="text-xs text-zinc-500">游玩</span>
+                      <span className="text-xs text-zinc-500">{t('publish.stats.plays')}</span>
                     </div>
                     <div className="flex flex-col items-center p-2 bg-zinc-50 rounded-lg">
                       <ThumbsUp className="h-4 w-4 text-pink-500 mb-1" />
                       <span className="text-lg font-semibold">{feedback?.likeCount?.toLocaleString() || 0}</span>
-                      <span className="text-xs text-zinc-500">点赞</span>
+                      <span className="text-xs text-zinc-500">{t('publish.stats.likes')}</span>
                     </div>
                   </div>
 
@@ -410,7 +414,7 @@ export function PublishPopover({
                           <div>
                             <div className="flex items-center gap-2 text-xs font-medium text-zinc-500 mb-2">
                               <ThumbsUp className="h-3 w-3" />
-                              推荐理由
+                              {t('publish.feedback.likeReasons')}
                             </div>
                             {feedback.likes.map((like, i) => (
                               <div key={i} className="p-2 bg-pink-50 rounded-lg mb-2 text-sm text-zinc-700">
@@ -425,7 +429,7 @@ export function PublishPopover({
                           <div>
                             <div className="flex items-center gap-2 text-xs font-medium text-zinc-500 mb-2">
                               <MessageSquare className="h-3 w-3" />
-                              用户意见
+                              {t('publish.feedback.userSuggestions')}
                             </div>
                             {feedback.suggestions.map((suggestion, i) => (
                               <div key={i} className="p-2 bg-zinc-100 rounded-lg mb-2 text-sm text-zinc-700">
@@ -437,14 +441,14 @@ export function PublishPopover({
 
                         {feedback.likes.length === 0 && feedback.suggestions.length === 0 && (
                           <p className="text-sm text-zinc-500 text-center py-4">
-                            暂无反馈
+                            {t('publish.feedback.noFeedback')}
                           </p>
                         )}
                       </div>
                     </ScrollArea>
                   ) : (
                     <p className="text-sm text-zinc-500 text-center py-4">
-                      暂无反馈
+                      {t('publish.feedback.noFeedback')}
                     </p>
                   )}
                 </div>
@@ -462,7 +466,7 @@ export function PublishPopover({
                 onClick={handlePublish}
                 disabled={isPublishing}
               >
-                {isPublishing ? <Loader className="h-4 w-4" /> : 'Unpublish'}
+                {isPublishing ? <Loader className="h-4 w-4" /> : t('publish.unpublish')}
               </Button>
               <Button
                 variant="outline"
@@ -475,7 +479,7 @@ export function PublishPopover({
                 ) : (
                   <>
                     <ImagePlus className="h-4 w-4 mr-1" />
-                    Make Cover
+                    {t('publish.makeCover')}
                   </>
                 )}
               </Button>
@@ -489,12 +493,12 @@ export function PublishPopover({
               {isPublishing ? (
                 <span className="flex items-center gap-2">
                   <Loader className="h-4 w-4" />
-                  {publishStep || 'Processing...'}
+                  {publishStep || t('publish.processing')}
                 </span>
               ) : project.isPublished ? (
-                'Unpublish'
+                t('publish.unpublish')
               ) : (
-                'Publish to Production'
+                t('publish.publishToProduction')
               )}
             </Button>
           )}

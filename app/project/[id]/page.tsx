@@ -3,6 +3,7 @@
 import { useEffect, useState, useCallback, use, useRef } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useUser, useAuth, UserButton, OrganizationSwitcher } from '@clerk/nextjs';
+import { useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
 import { ChatWindow } from '@/components/ChatWindow';
 import { GamePreview } from '@/components/GamePreview';
@@ -80,6 +81,7 @@ export default function ProjectEditorPage({
   const { id } = use(params);
   const router = useRouter();
   const searchParams = useSearchParams();
+  const t = useTranslations();
   const { isSignedIn, isLoaded } = useUser();
   const { getToken } = useAuth();
 
@@ -138,11 +140,11 @@ export default function ProjectEditorPage({
       const res = await fetch(`/api/projects/${id}`);
       if (!res.ok) {
         if (res.status === 404) {
-          setError('项目不存在');
+          setError(t('project.notFound'));
         } else if (res.status === 401 || res.status === 403) {
-          setError('无权访问此项目');
+          setError(t('project.noAccess'));
         } else {
-          setError('加载项目失败');
+          setError(t('project.loadFailed'));
         }
         return;
       }
@@ -156,13 +158,18 @@ export default function ProjectEditorPage({
         setSelectedModel(data.project.selectedModel as ModelId);
       }
 
+      // 同步标题生成状态
+      if (data.project.isTitleGenerated) {
+        hasTitleGeneratedRef.current = true;
+      }
+
       // 加载游戏文件
       if (data.project.currentVersion > 0) {
         await loadGameFiles(data.project.id, data.project.currentVersion);
       }
     } catch (err) {
       console.error('Failed to load project:', err);
-      setError('加载项目失败');
+      setError(t('project.loadFailed'));
     } finally {
       setIsLoadingProject(false);
     }
@@ -300,15 +307,45 @@ if (typeof localStorage !== 'undefined') {
     }
   }
 
-  // 处理标题生成
+  // 标题生成 ref，避免重复生成
+  const hasTitleGeneratedRef = useRef(false);
+
+  // 生成标题
+  async function generateTitle(userMessage: string) {
+    if (hasTitleGeneratedRef.current) return;
+    hasTitleGeneratedRef.current = true;
+
+    try {
+      console.log('[ProjectPage] Generating title for:', userMessage.slice(0, 50));
+      const res = await fetch(`/api/projects/${id}/title`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userMessage }),
+      });
+      const data = await res.json();
+      console.log('[ProjectPage] Title API response:', data);
+
+      if (data.title) {
+        // 使用函数式更新，避免闭包问题
+        setProject(prev => {
+          console.log('[ProjectPage] Updating title:', prev?.title, '->', data.title);
+          return prev ? { ...prev, title: data.title, isTitleGenerated: true } : prev;
+        });
+        // 更新侧边栏
+        setSidebarProjects(prev =>
+          prev.map(p => p.id === id ? { ...p, title: data.title } : p)
+        );
+      }
+    } catch (err) {
+      console.error('[ProjectPage] Failed to generate title:', err);
+      hasTitleGeneratedRef.current = false; // 允许重试
+    }
+  }
+
+  // 处理标题生成（保留旧接口以防万一）
   function handleTitleGenerated(title: string) {
     console.log('[ProjectPage] handleTitleGenerated called with:', title);
-    // 使用函数式更新，避免闭包捕获过时的 project 状态
-    setProject(prev => {
-      console.log('[ProjectPage] setProject prev:', prev?.title, '-> new:', title);
-      return prev ? { ...prev, title } : prev;
-    });
-    // 更新侧边栏项目标题
+    setProject(prev => prev ? { ...prev, title, isTitleGenerated: true } : prev);
     setSidebarProjects(prev =>
       prev.map(p => p.id === id ? { ...p, title } : p)
     );
@@ -433,7 +470,7 @@ if (typeof localStorage !== 'undefined') {
         <div className="text-center">
           <p className="text-lg mb-6 text-zinc-600">{error}</p>
           <Button onClick={() => router.push('/')}>
-            返回首页
+            {t('common.backToHome')}
           </Button>
         </div>
       </div>
@@ -445,8 +482,10 @@ if (typeof localStorage !== 'undefined') {
     <>
       {/* Logo */}
       <div className="h-12 border-b border-zinc-200 flex items-center px-3">
-        <button
-          onClick={() => {
+        <a
+          href="/"
+          onClick={(e) => {
+            e.preventDefault();
             router.push('/');
             setMobileMenuOpen(false);
           }}
@@ -459,7 +498,7 @@ if (typeof localStorage !== 'undefined') {
             height={40}
             className="h-6 w-auto"
           />
-        </button>
+        </a>
       </div>
 
       {/* New Chat 按钮 */}
@@ -473,14 +512,14 @@ if (typeof localStorage !== 'undefined') {
           }}
         >
           <Plus className="h-4 w-4 mr-2" />
-          New Chat
+          {t('common.newChat')}
         </Button>
       </div>
 
       {/* 项目列表 */}
       <div className="flex-1 flex flex-col min-h-0">
         <div className="px-3 py-2">
-          <span className="text-xs font-medium text-zinc-500">Recents</span>
+          <span className="text-xs font-medium text-zinc-500">{t('common.recents')}</span>
         </div>
         <ScrollArea className="flex-1 px-1">
           <div className="space-y-0.5">
@@ -521,7 +560,7 @@ if (typeof localStorage !== 'undefined') {
                       className="text-red-600 focus:text-red-600"
                     >
                       <Trash2 className="h-4 w-4 mr-2" />
-                      Delete
+                      {t('common.delete')}
                     </DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>
@@ -616,11 +655,11 @@ if (typeof localStorage !== 'undefined') {
               <TabsList className="w-full rounded-none h-10 bg-zinc-50">
                 <TabsTrigger value="chat" className="flex-1 h-9 rounded-md">
                   <MessageSquare className="h-4 w-4 mr-2" />
-                  Chat
+                  {t('common.chat')}
                 </TabsTrigger>
                 <TabsTrigger value="preview" className="flex-1 h-9 rounded-md">
                   <PanelRight className="h-4 w-4 mr-2" />
-                  Preview
+                  {t('common.preview')}
                 </TabsTrigger>
               </TabsList>
             </Tabs>
@@ -643,16 +682,16 @@ if (typeof localStorage !== 'undefined') {
               initialPrompt={initialPrompt}
               onToolCall={handleToolCall}
               onMessageEdit={() => loadProject()}
-              onFinish={() => {
-                console.log('[ProjectPage] Chat finished, waiting for DB save...');
+              onFinish={(firstUserMessage) => {
+                console.log('[ProjectPage] Chat finished');
+                if (firstUserMessage && !hasTitleGeneratedRef.current) {
+                  generateTitle(firstUserMessage);
+                }
                 setTimeout(async () => {
-                  console.log('[ProjectPage] Reloading project...');
                   await loadProject();
-                  console.log('[ProjectPage] Project reloaded, version:', project?.currentVersion);
                 }, 800);
               }}
               onStreamingChange={setIsStreaming}
-              onTitleGenerated={handleTitleGenerated}
               className="flex-1"
               inputSlot={
                 <ModelSelectorButton
@@ -688,7 +727,7 @@ if (typeof localStorage !== 'undefined') {
               </>
             ) : (
               <div className="flex-1 flex items-center justify-center text-zinc-400">
-                No preview available yet
+                {t('project.noPreview')}
               </div>
             )}
           </div>
@@ -707,16 +746,16 @@ if (typeof localStorage !== 'undefined') {
               initialPrompt={initialPrompt}
               onToolCall={handleToolCall}
               onMessageEdit={() => loadProject()}
-              onFinish={() => {
-                console.log('[ProjectPage] Chat finished, waiting for DB save...');
+              onFinish={(firstUserMessage) => {
+                console.log('[ProjectPage] Chat finished');
+                if (firstUserMessage && !hasTitleGeneratedRef.current) {
+                  generateTitle(firstUserMessage);
+                }
                 setTimeout(async () => {
-                  console.log('[ProjectPage] Reloading project...');
                   await loadProject();
-                  console.log('[ProjectPage] Project reloaded, version:', project?.currentVersion);
                 }, 800);
               }}
               onStreamingChange={setIsStreaming}
-              onTitleGenerated={handleTitleGenerated}
               className="flex-1"
               inputSlot={
                 <ModelSelectorButton
@@ -733,7 +772,7 @@ if (typeof localStorage !== 'undefined') {
             <div className="hidden md:flex w-1/2 flex-col min-h-0 border-l border-zinc-200">
               {/* 预览头部 */}
               <div className="h-10 border-b border-zinc-200 flex items-center justify-between px-3 bg-zinc-50">
-                <span className="text-xs text-zinc-500 font-medium">Preview</span>
+                <span className="text-xs text-zinc-500 font-medium">{t('common.preview')}</span>
                 <div className="flex items-center gap-1">
                   <Button
                     variant="ghost"
@@ -778,7 +817,7 @@ if (typeof localStorage !== 'undefined') {
                 className="rounded-l-lg rounded-r-none border-r-0 bg-white shadow-lg h-auto py-3 px-2 flex flex-col gap-1 hover:bg-zinc-50"
               >
                 <PanelRight className="h-4 w-4" />
-                <span className="text-[10px] writing-mode-vertical">Preview</span>
+                <span className="text-[10px] writing-mode-vertical">{t('common.preview')}</span>
               </Button>
             </motion.div>
           )}

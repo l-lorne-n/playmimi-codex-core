@@ -45,7 +45,7 @@ async function readFileStep(
   "use step";
   const content = await blob.readFile(projectId, version, path);
   if (content === null) {
-    return { success: false, error: `文件不存在: ${path}` };
+    return { success: false, error: `File not found: ${path}` };
   }
   return { success: true, path, content };
 }
@@ -73,7 +73,7 @@ async function deleteFileStep(
 ) {
   "use step";
   await blob.deleteFile(projectId, version, path);
-  return { success: true, path, message: `已删除: ${path}` };
+  return { success: true, path, message: `Deleted: ${path}` };
 }
 
 /**
@@ -176,7 +176,7 @@ async function generateImageStep(
     console.error(`[generateImageStep] Error:`, error);
     return {
       success: false,
-      error: error instanceof Error ? error.message : "图片生成失败",
+      error: error instanceof Error ? error.message : "Image generation failed",
     };
   }
 }
@@ -209,7 +209,8 @@ async function chargeBillingStep(
     billingMode: 'token',
     promptTokens,
     completionTokens,
-    modelName: modelConfig.id,
+    description:"Mimo AI:"+modelConfig.displayName,
+    modelName: modelConfig.displayName,
     provider: modelConfig.provider,
     inputCostUsdPerMtok: modelConfig.inputCostUsdPerMtok,
     outputCostUsdPerMtok: modelConfig.outputCostUsdPerMtok,
@@ -299,13 +300,13 @@ async function generateStep(
     return newVersion;
   }
 
-  // 定义工具
+  // Define tools
   const tools = {
     writeFile: {
-      description: "写入或更新项目中的文件",
+      description: "Create a new file or completely rewrite an existing file. For existing files, prefer using editFile for incremental modifications.",
       inputSchema: z.object({
-        path: z.string().describe("文件路径"),
-        content: z.string().describe("文件内容"),
+        path: z.string().describe("File path"),
+        content: z.string().describe("File content"),
       }),
       execute: async ({ path, content }: { path: string; content: string }) => {
         await ensureNewVersion();
@@ -313,13 +314,247 @@ async function generateStep(
       },
     },
     readFile: {
-      description: "读取项目中的文件",
+      description: "Read a file from the project, returns content with line numbers. Supports reading large files in chunks.",
+      inputSchema: z.object({
+        path: z.string().describe("File path"),
+        offset: z.number().optional().describe("Starting line number (1-based), defaults to beginning"),
+        limit: z.number().optional().describe("Number of lines to read, defaults to 500"),
+      }),
+      execute: async ({ path, offset, limit }: { path: string; offset?: number; limit?: number }) => {
+        const result = await readFileStep(projectId, workingVersion, path);
+        if (!result.success || !result.content) {
+          return result;
+        }
+
+        const lines = result.content.split('\n');
+        const totalLines = lines.length;
+        const startLine = Math.max(1, offset || 1);
+        const maxLines = limit || 500;
+        const maxLineLength = 2000;
+
+        // 截取指定范围的行
+        const endLine = Math.min(startLine + maxLines - 1, totalLines);
+        const selectedLines = lines.slice(startLine - 1, endLine);
+
+        // 添加行号并截断过长的行
+        const numberedContent = selectedLines.map((line, index) => {
+          const lineNum = String(startLine + index).padStart(3, '0');
+          const truncatedLine = line.length > maxLineLength
+            ? line.slice(0, maxLineLength) + '... [truncated]'
+            : line;
+          return `${lineNum}| ${truncatedLine}`;
+        }).join('\n');
+
+        return {
+          success: true,
+          path,
+          content: numberedContent,
+          totalLines,
+          startLine,
+          endLine,
+          hasMore: endLine < totalLines,
+        };
+      },
+    },
+    editFile: {
+      description: "精确修改文件中的代码。使用 oldString 指定要替换的原文本，newString 指定新文本。修改前必须先用 readFile 读取文件。",
       inputSchema: z.object({
         path: z.string().describe("文件路径"),
+        oldString: z.string().describe("要替换的原文本（需在文件中唯一匹配）"),
+        newString: z.string().describe("替换后的新文本"),
+        replaceAll: z.boolean().optional().describe("是否替换所有匹配项，默认 false"),
       }),
-      execute: async ({ path }: { path: string }) => {
-        // 读取使用工作版本（如果已创建新版本则读新版本，否则读原版本）
-        return readFileStep(projectId, workingVersion, path);
+      execute: async ({
+        path,
+        oldString,
+        newString,
+        replaceAll
+      }: {
+        path: string;
+        oldString: string;
+        newString: string;
+        replaceAll?: boolean;
+      }) => {
+        // 1. 读取当前文件内容
+        const readResult = await readFileStep(projectId, workingVersion, path);
+        if (!readResult.success || readResult.content === undefined) {
+          return { success: false, error: `文件不存在: ${path}` };
+        }
+
+        const content = readResult.content;
+
+        // 2. 精确匹配查找
+        const exactMatches: number[] = [];
+        let searchIndex = 0;
+        while (true) {
+          const foundIndex = content.indexOf(oldString, searchIndex);
+          if (foundIndex === -1) break;
+          exactMatches.push(foundIndex);
+          searchIndex = foundIndex + 1;
+        }
+
+        // 3. 如果精确匹配失败，尝试模糊匹配（忽略缩进差异）
+        let fuzzyMatch = false;
+        let normalizedOldString = oldString;
+        if (exactMatches.length === 0) {
+          // 规范化空白字符进行模糊匹配
+          const normalizeWhitespace = (s: string) =>
+            s.split('\n').map(line => line.trim()).join('\n');
+
+          const normalizedContent = normalizeWhitespace(content);
+          normalizedOldString = normalizeWhitespace(oldString);
+
+          if (normalizedContent.includes(normalizedOldString)) {
+            // 找到模糊匹配，尝试在原文中定位
+            const lines = content.split('\n');
+            const oldLines = oldString.split('\n').map(l => l.trim());
+
+            for (let i = 0; i <= lines.length - oldLines.length; i++) {
+              let match = true;
+              for (let j = 0; j < oldLines.length; j++) {
+                if (lines[i + j].trim() !== oldLines[j]) {
+                  match = false;
+                  break;
+                }
+              }
+              if (match) {
+                // 找到匹配位置，计算实际的 oldString（保留原始缩进）
+                const actualOldLines = lines.slice(i, i + oldLines.length);
+                oldString = actualOldLines.join('\n');
+                exactMatches.push(content.indexOf(oldString));
+                fuzzyMatch = true;
+                break;
+              }
+            }
+          }
+        }
+
+        // 4. 验证匹配结果
+        if (exactMatches.length === 0) {
+          // 提供更有帮助的错误信息
+          const preview = oldString.slice(0, 100).replace(/\n/g, '\\n');
+          return {
+            success: false,
+            error: `未找到匹配内容: "${preview}${oldString.length > 100 ? '...' : ''}"。请确保 oldString 与文件内容完全一致（包括空格和换行）。建议先使用 readFile 查看文件内容。`
+          };
+        }
+
+        if (exactMatches.length > 1 && !replaceAll) {
+          // 找到多个匹配，需要更多上下文
+          const lines = content.split('\n');
+          const matchLocations = exactMatches.map(pos => {
+            const linesBefore = content.slice(0, pos).split('\n');
+            return linesBefore.length;
+          });
+          return {
+            success: false,
+            error: `找到 ${exactMatches.length} 个匹配（行 ${matchLocations.join(', ')}）。请提供更多上下文使 oldString 唯一匹配，或设置 replaceAll: true 替换所有匹配。`
+          };
+        }
+
+        // 5. 执行替换
+        await ensureNewVersion();
+        let newContent: string;
+        let replacementCount: number;
+
+        if (replaceAll) {
+          newContent = content.split(oldString).join(newString);
+          replacementCount = exactMatches.length;
+        } else {
+          newContent = content.slice(0, exactMatches[0]) + newString + content.slice(exactMatches[0] + oldString.length);
+          replacementCount = 1;
+        }
+
+        // 6. 写入文件
+        await writeFileStep(projectId, workingVersion, path, newContent);
+
+        // 7. 返回结果摘要
+        const oldLines = oldString.split('\n').length;
+        const newLines = newString.split('\n').length;
+        const lineDiff = newLines - oldLines;
+
+        return {
+          success: true,
+          path,
+          replacementCount,
+          fuzzyMatch,
+          summary: `已${replaceAll ? '全部' : ''}替换 ${replacementCount} 处匹配。行数变化: ${lineDiff >= 0 ? '+' : ''}${lineDiff}`,
+        };
+      },
+    },
+    searchCode: {
+      description: "在项目代码中搜索文本或正则表达式，帮助定位代码位置。",
+      inputSchema: z.object({
+        pattern: z.string().describe("搜索文本或正则表达式"),
+        filePattern: z.string().optional().describe("文件过滤模式，如 '*.js' 或 '*.html'"),
+      }),
+      execute: async ({ pattern, filePattern }: { pattern: string; filePattern?: string }) => {
+        // 1. 获取文件列表
+        const filesResult = await listFilesStep(projectId, workingVersion);
+        if (!filesResult.success) {
+          return { success: false, error: "无法获取文件列表" };
+        }
+
+        const files = filesResult.files || [];
+
+        // 2. 过滤文件
+        let targetFiles = files.map(f => f.path);
+        if (filePattern) {
+          const regex = new RegExp(
+            '^' + filePattern.replace(/\./g, '\\.').replace(/\*/g, '.*') + '$'
+          );
+          targetFiles = targetFiles.filter(f => regex.test(f));
+        }
+
+        // 3. 搜索每个文件
+        const results: Array<{ file: string; matches: Array<{ line: number; content: string }> }> = [];
+        let searchRegex: RegExp;
+        try {
+          searchRegex = new RegExp(pattern, 'gi');
+        } catch {
+          // 如果不是有效正则，当作普通文本搜索
+          searchRegex = new RegExp(pattern.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi');
+        }
+
+        for (const filePath of targetFiles) {
+          const readResult = await readFileStep(projectId, workingVersion, filePath);
+          if (!readResult.success || !readResult.content) continue;
+
+          const lines = readResult.content.split('\n');
+          const fileMatches: Array<{ line: number; content: string }> = [];
+
+          lines.forEach((line, index) => {
+            if (searchRegex.test(line)) {
+              fileMatches.push({
+                line: index + 1,
+                content: line.trim().slice(0, 100) + (line.trim().length > 100 ? '...' : ''),
+              });
+              searchRegex.lastIndex = 0; // 重置正则状态
+            }
+          });
+
+          if (fileMatches.length > 0) {
+            results.push({ file: filePath, matches: fileMatches });
+          }
+        }
+
+        // 4. 格式化输出
+        if (results.length === 0) {
+          return { success: true, message: `未找到匹配 "${pattern}" 的内容`, matches: [] };
+        }
+
+        const totalMatches = results.reduce((sum, r) => sum + r.matches.length, 0);
+        let output = `Found ${totalMatches} matches in ${results.length} files:\n\n`;
+
+        for (const result of results) {
+          output += `${result.file}:\n`;
+          for (const match of result.matches) {
+            output += `  Line ${match.line}: ${match.content}\n`;
+          }
+          output += '\n';
+        }
+
+        return { success: true, output, results, totalMatches };
       },
     },
     listFiles: {

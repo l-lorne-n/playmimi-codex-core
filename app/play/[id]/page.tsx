@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useRef, use } from 'react';
 import { useRouter } from 'next/navigation';
+import { useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { GamePreview } from '@/components/GamePreview';
@@ -35,6 +36,7 @@ export default function PlayPage({
 }) {
   const { id } = use(params);
   const router = useRouter();
+  const t = useTranslations();
   const [game, setGame] = useState<Game | null>(null);
   const [gameFiles, setGameFiles] = useState<GameFiles>({});
   const [isLoading, setIsLoading] = useState(true);
@@ -73,9 +75,9 @@ export default function PlayPage({
       const res = await fetch(`/api/play/${id}`);
       if (!res.ok) {
         if (res.status === 404) {
-          setError('游戏不存在或未发布');
+          setError(t('play.notFoundOrUnpublished'));
         } else {
-          setError('加载游戏失败');
+          setError(t('play.loadFailed'));
         }
         return;
       }
@@ -99,7 +101,7 @@ export default function PlayPage({
       }
     } catch (err) {
       console.error('Failed to load game:', err);
-      setError('加载游戏失败');
+      setError(t('play.loadFailed'));
     } finally {
       setIsLoading(false);
     }
@@ -271,7 +273,7 @@ if (typeof localStorage !== 'undefined') {
       <div className="flex h-screen flex-col items-center justify-center bg-zinc-900 text-white px-4">
         <p className="text-lg mb-4 text-center">{error}</p>
         <Button onClick={() => router.push('/')} variant="outline" className="h-11 px-6">
-          返回首页
+          {t('common.backToHome')}
         </Button>
       </div>
     );
@@ -289,7 +291,7 @@ if (typeof localStorage !== 'undefined') {
             className="h-11 w-11 md:h-auto md:w-auto md:px-3 text-zinc-400 hover:text-white hover:bg-zinc-800 flex-shrink-0"
           >
             <ArrowLeft className="h-5 w-5 md:h-4 md:w-4" />
-            <span className="hidden md:inline ml-2">Back</span>
+            <span className="hidden md:inline ml-2">{t('common.back')}</span>
           </Button>
           <h1 className="text-sm font-medium text-white truncate font-title">
             {game?.title}
@@ -304,14 +306,14 @@ if (typeof localStorage !== 'undefined') {
               onClick={handleRemix}
               disabled={isRemixing}
               className="h-11 w-11 md:h-auto md:w-auto md:px-3 text-zinc-400 hover:text-white hover:bg-zinc-800"
-              title="Remix"
+              title={t('common.remix')}
             >
               {isRemixing ? (
                 <Loader className="h-5 w-5 md:h-4 md:w-4" />
               ) : (
                 <GitFork className="h-5 w-5 md:h-4 md:w-4" />
               )}
-              <span className="hidden md:inline ml-2">Remix</span>
+              <span className="hidden md:inline ml-2">{t('common.remix')}</span>
             </Button>
           )}
 
@@ -323,19 +325,19 @@ if (typeof localStorage !== 'undefined') {
                 size="icon"
                 onClick={hasLiked ? undefined : handleLike}
                 className={`h-11 w-11 md:h-auto md:w-auto md:px-3 ${hasLiked ? "text-pink-400 hover:text-pink-300 hover:bg-zinc-800" : "text-zinc-400 hover:text-white hover:bg-zinc-800"}`}
-                title={hasLiked ? '已点赞' : '点个赞'}
+                title={hasLiked ? t('play.liked') : t('play.like')}
               >
                 <ThumbsUp className="h-5 w-5 md:h-4 md:w-4" />
-                <span className="hidden md:inline ml-2">{hasLiked ? '已点赞' : '点个赞'}</span>
+                <span className="hidden md:inline ml-2">{hasLiked ? t('play.liked') : t('play.like')}</span>
               </Button>
             </PopoverTrigger>
             <PopoverContent align="end" className="w-72">
               {hasLiked ? (
                 <div className="space-y-3">
-                  <p className="text-sm font-medium">谢谢你的喜欢！</p>
-                  <p className="text-xs text-zinc-500">想说点什么吗？（可选）</p>
+                  <p className="text-sm font-medium">{t('play.thankYou')}</p>
+                  <p className="text-xs text-zinc-500">{t('play.shareReason')}</p>
                   <Textarea
-                    placeholder="分享你喜欢这个游戏的原因..."
+                    placeholder={t('play.shareReasonPlaceholder')}
                     value={likeReason}
                     onChange={(e) => setLikeReason(e.target.value)}
                     className="min-h-[80px] text-base"
@@ -351,20 +353,20 @@ if (typeof localStorage !== 'undefined') {
                         setLikeReason('');
                       }}
                     >
-                      取消点赞
+                      {t('play.cancelLike')}
                     </Button>
                     <Button
                       size="sm"
                       className="flex-1 h-10"
                       onClick={handleSubmitLikeReason}
                     >
-                      {likeReason.trim() ? '提交' : '关闭'}
+                      {likeReason.trim() ? t('common.submit') : t('common.close')}
                     </Button>
                   </div>
                 </div>
               ) : (
                 <div className="text-sm text-zinc-500 text-center py-4">
-                  点击点赞按钮开始
+                  {t('play.clickToStart')}
                 </div>
               )}
             </PopoverContent>
@@ -377,23 +379,23 @@ if (typeof localStorage !== 'undefined') {
                 variant="ghost"
                 size="icon"
                 className="h-11 w-11 md:h-auto md:w-auto md:px-3 text-zinc-400 hover:text-white hover:bg-zinc-800"
-                title="提意见"
+                title={t('play.feedback')}
               >
                 <MessageSquare className="h-5 w-5 md:h-4 md:w-4" />
-                <span className="hidden md:inline ml-2">提意见</span>
+                <span className="hidden md:inline ml-2">{t('play.feedback')}</span>
               </Button>
             </PopoverTrigger>
             <PopoverContent align="end" className="w-72">
               {feedbackSubmitted ? (
                 <div className="flex flex-col items-center py-4">
                   <Check className="h-8 w-8 text-green-500 mb-2" />
-                  <p className="text-sm font-medium">感谢你的反馈！</p>
+                  <p className="text-sm font-medium">{t('play.thankYouFeedback')}</p>
                 </div>
               ) : (
                 <div className="space-y-3">
-                  <p className="text-sm font-medium">有什么建议吗？</p>
+                  <p className="text-sm font-medium">{t('play.feedbackTitle')}</p>
                   <Textarea
-                    placeholder="告诉作者你的想法或建议，要友善交流哦..."
+                    placeholder={t('play.feedbackPlaceholder')}
                     value={feedbackText}
                     onChange={(e) => setFeedbackText(e.target.value)}
                     className="min-h-[100px] text-base"
@@ -404,7 +406,7 @@ if (typeof localStorage !== 'undefined') {
                     onClick={handleSubmitFeedback}
                     disabled={!feedbackText.trim()}
                   >
-                    提交意见
+                    {t('play.submitFeedback')}
                   </Button>
                 </div>
               )}
@@ -417,10 +419,10 @@ if (typeof localStorage !== 'undefined') {
             size="icon"
             onClick={() => setIsFullscreen(true)}
             className="h-11 w-11 md:h-auto md:w-auto md:px-3 text-zinc-400 hover:text-white hover:bg-zinc-800"
-            title="Fullscreen"
+            title={t('common.fullscreen')}
           >
             <Maximize2 className="h-5 w-5 md:h-4 md:w-4" />
-            <span className="hidden md:inline ml-2">Fullscreen</span>
+            <span className="hidden md:inline ml-2">{t('common.fullscreen')}</span>
           </Button>
         </div>
       </header>

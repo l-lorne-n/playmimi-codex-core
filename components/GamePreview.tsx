@@ -1,6 +1,7 @@
 'use client';
 
 import { useMemo, useState, useEffect } from 'react';
+import { useTranslations } from 'next-intl';
 import {
   SandpackProvider,
   SandpackPreview,
@@ -38,6 +39,7 @@ function SandpackContent({
   isUpdating?: boolean;
   showConsole: boolean;
 }) {
+  const t = useTranslations();
   const { logs } = useSandpackConsole({ resetOnPreviewRestart: true });
 
   // 统计错误数量
@@ -92,7 +94,7 @@ function SandpackContent({
           whileHover={{ scale: 1.02 }}
           whileTap={{ scale: 0.98 }}
         >
-          预览
+          {t('gamePreview.preview')}
           {activeTab === 'preview' && (
             <motion.div
               layoutId="activeTab"
@@ -111,7 +113,7 @@ function SandpackContent({
           whileHover={{ scale: 1.02 }}
           whileTap={{ scale: 0.98 }}
         >
-          控制台
+          {t('gamePreview.console')}
           {/* 错误数量徽章 */}
           {errorCount > 0 && (
             <span className="flex items-center gap-1 text-xs bg-red-500 text-white px-1.5 py-0.5 rounded-full">
@@ -142,7 +144,7 @@ function SandpackContent({
                 animate={{ opacity: [1, 0.3, 1] }}
                 transition={{ duration: 1, repeat: Infinity }}
               />
-              更新中...
+              {t('gamePreview.updating')}
             </motion.div>
           )}
         </AnimatePresence>
@@ -192,6 +194,7 @@ function SandpackContent({
 }
 
 export function GamePreview({ files, className, isUpdating, showConsole = true }: GamePreviewProps) {
+  const t = useTranslations();
   const [isLoaded, setIsLoaded] = useState(false);
   const [activeTab, setActiveTab] = useState<'preview' | 'console'>('preview');
 
@@ -212,19 +215,19 @@ export function GamePreview({ files, className, isUpdating, showConsole = true }
       // 默认 HTML 模板
       result['/index.html'] = {
         code: `<!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>游戏预览</title>
+  <title>Game Preview</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <div id="game">
     <div style="display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 80vh; text-align: center;">
       <div style="font-size: 48px; margin-bottom: 16px;">🎮</div>
-      <p style="font-size: 18px; opacity: 0.7;">等待生成游戏...</p>
-      <p style="font-size: 14px; opacity: 0.5; margin-top: 8px;">在左侧描述你想要的游戏</p>
+      <p style="font-size: 18px; opacity: 0.7;">${t('gamePreview.waitingForGame')}</p>
+      <p style="font-size: 14px; opacity: 0.5; margin-top: 8px;">${t('gamePreview.describeGame')}</p>
     </div>
   </div>
   <script src="https://unpkg.com/playkit-sdk@latest/dist/playkit-sdk.umd.js"></script>
@@ -263,13 +266,13 @@ body {
       result['/script.js'] = { code: files.js };
     } else {
       result['/script.js'] = {
-        code: `// 游戏脚本将在这里生成
-console.log('🎮 PlayMimi - 等待生成游戏...');`,
+        code: `// Game script will be generated here
+console.log('🎮 Mimo - Waiting for game generation...');`,
       };
     }
 
     return result;
-  }, [files]);
+  }, [files, t]);
 
   return (
     <motion.div

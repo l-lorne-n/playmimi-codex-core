@@ -3,6 +3,7 @@
 import { useChat } from '@ai-sdk/react';
 import { WorkflowChatTransport } from '@workflow/ai';
 import { useEffect, useRef, useState, useMemo } from 'react';
+import { useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { ScrollArea } from '@/components/ui/scroll-area';
@@ -56,21 +57,20 @@ interface ChatWindowProps {
   initialPrompt?: string | null;
   onToolCall?: (toolName: string, args: unknown) => void;
   onMessageEdit?: () => void;
-  onFinish?: () => void;  // 对话完成后的回调
+  onFinish?: (firstUserMessage?: string) => void;  // 对话完成后的回调，传递第一条用户消息用于标题生成
   onStreamingChange?: (isStreaming: boolean) => void;  // 流式状态变化回调
-  onTitleGenerated?: (title: string) => void;  // 标题生成后的回调
   className?: string;
   /** Optional slot to render additional controls in the input area (e.g. model selector) */
   inputSlot?: React.ReactNode;
 }
 
-// 工具名称到友好显示的映射
-const toolDisplayInfo: Record<string, { title: string }> = {
-  writeFile: { title: 'Making logics' },
-  readFile: { title: 'Reading file' },
-  deleteFile: { title: 'Removing logics' },
-  listFiles: { title: 'Understanding game' },
-  generateImage: { title: 'Making visuals' },
+// 工具名称到翻译 key 的映射
+const toolTranslationKeys: Record<string, string> = {
+  writeFile: 'chat.tools.writeFile',
+  readFile: 'chat.tools.readFile',
+  deleteFile: 'chat.tools.deleteFile',
+  listFiles: 'chat.tools.listFiles',
+  generateImage: 'chat.tools.generateImage',
 };
 
 // 获取消息文本内容
@@ -92,6 +92,7 @@ function UserMessage({
   onEdit: (content: string) => void;
   isLoading: boolean;
 }) {
+  const t = useTranslations();
   const [isEditing, setIsEditing] = useState(false);
   const [editContent, setEditContent] = useState('');
   const textContent = getMessageText(message);
@@ -112,7 +113,7 @@ function UserMessage({
               size="sm"
               onClick={() => setIsEditing(false)}
             >
-              <X className="h-4 w-4 mr-1" /> Cancel
+              <X className="h-4 w-4 mr-1" /> {t('common.cancel')}
             </Button>
             <Button
               size="sm"
@@ -122,7 +123,7 @@ function UserMessage({
               }}
               disabled={!editContent.trim()}
             >
-              <Check className="h-4 w-4 mr-1" /> Save & Regenerate
+              <Check className="h-4 w-4 mr-1" /> {t('chat.saveAndRegenerate')}
             </Button>
           </div>
         </div>
@@ -163,6 +164,7 @@ function VersionCard({
   projectTitle?: string;
   filesChanged: Array<{ path: string; status: 'added' | 'modified' | 'deleted' }>;
 }) {
+  const t = useTranslations();
   if (filesChanged.length === 0) return null;
 
   const displayVersion = version > 0 ? `v${version}` : 'New';
@@ -172,13 +174,13 @@ function VersionCard({
       <CommitHeader>
         <CommitInfo>
           <CommitMessage>
-            Generated {projectTitle || 'Game'}
+            {t('chat.generated')} {projectTitle || 'Game'}
           </CommitMessage>
           <CommitMetadata>
             <span className="text-xs bg-green-100 text-green-700 px-2 py-0.5 rounded">
               {displayVersion}
             </span>
-            <span>{filesChanged.length} files</span>
+            <span>{filesChanged.length} {t('chat.files')}</span>
           </CommitMetadata>
         </CommitInfo>
       </CommitHeader>
@@ -236,6 +238,8 @@ function AssistantMessage({
   toolCalls?: ToolCall[];
   isStreaming?: boolean;
 }) {
+  const t = useTranslations();
+
   // 从数据库 toolCalls 或实时 parts 中提取文件变更
   const filesChanged = useMemo(() => {
     // 优先使用数据库中的 toolCalls（已完成的消息）
@@ -294,8 +298,8 @@ function AssistantMessage({
         flushTextBuffer();
 
         const toolName = getToolOrDynamicToolName(part);
-        const toolInfo = toolDisplayInfo[toolName];
-        const title = toolInfo?.title || toolName;
+        const translationKey = toolTranslationKeys[toolName];
+        const title = translationKey ? t(translationKey) : toolName;
         const isComplete = part.state === 'output-available';
         const isError = part.state === 'output-error' || part.state === 'output-denied';
         const isRunning = part.state === 'input-available' || part.state === 'input-streaming';
@@ -305,9 +309,9 @@ function AssistantMessage({
             <TaskTrigger title={title} />
             <TaskContent>
               <TaskItem>
-                {isRunning && <span className="text-yellow-600">Running...</span>}
-                {isComplete && <span className="text-green-600">Completed</span>}
-                {isError && <span className="text-red-600">Failed</span>}
+                {isRunning && <span className="text-yellow-600">{t('chat.toolStatus.running')}</span>}
+                {isComplete && <span className="text-green-600">{t('chat.toolStatus.completed')}</span>}
+                {isError && <span className="text-red-600">{t('chat.toolStatus.failed')}</span>}
               </TaskItem>
             </TaskContent>
           </Task>
@@ -320,7 +324,7 @@ function AssistantMessage({
     flushTextBuffer();
 
     return result;
-  }, [message.parts]);
+  }, [message.parts, t]);
 
   return (
     <div className="flex flex-col gap-3">
@@ -354,24 +358,16 @@ export function ChatWindow({
   onMessageEdit,
   onFinish,
   onStreamingChange,
-  onTitleGenerated,
   className,
   inputSlot,
 }: ChatWindowProps) {
+  const t = useTranslations();
   const scrollRef = useRef<HTMLDivElement>(null);
   const [input, setInput] = useState('');
 
   // 使用 ref 追踪已发送的初始 prompt，避免 React 严格模式下重复发送
   const hasAutoSentRef = useRef(false);
 
-  // 追踪是否已经生成过标题（使用数据库字段）
-  const hasTitleGeneratedRef = useRef(isTitleGenerated);
-
-  // 使用 ref 存储最新的 onTitleGenerated 回调，避免闭包捕获过时的回调
-  const onTitleGeneratedRef = useRef(onTitleGenerated);
-  useEffect(() => {
-    onTitleGeneratedRef.current = onTitleGenerated;
-  }, [onTitleGenerated]);
 
   // 存储初始消息的元数据（toolCalls, versionCreated等）
   const messageMetaRef = useRef<
@@ -474,50 +470,15 @@ export function ChatWindow({
   useEffect(() => {
     // 当状态从 streaming 变为 ready 时，触发 onFinish
     if (prevStatusRef.current === 'streaming' && status === 'ready') {
-      console.log('[ChatWindow] Stream finished, calling onFinish');
-      onFinish?.();
-
-      // 如果是第一次对话完成且还没生成标题，则生成标题
-      // 检查是否有用户消息（说明是首次对话）
-      console.log('[ChatWindow] Checking title generation:', {
-        hasTitleGenerated: hasTitleGeneratedRef.current,
-        hasCallback: !!onTitleGeneratedRef.current,
-      });
-      if (!hasTitleGeneratedRef.current && onTitleGeneratedRef.current) {
-        const firstUserMessage = messages.find(m => m.role === 'user');
-        console.log('[ChatWindow] First user message:', firstUserMessage ? 'found' : 'not found');
-        if (firstUserMessage) {
-          hasTitleGeneratedRef.current = true;
-          const userText = getMessageText(firstUserMessage);
-          console.log('[ChatWindow] User text for title:', userText?.slice(0, 50));
-          if (userText) {
-            // 异步生成标题
-            console.log('[ChatWindow] Calling title API...');
-            fetch(`/api/projects/${projectId}/title`, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ userMessage: userText }),
-            })
-              .then(res => res.json())
-              .then(data => {
-                console.log('[ChatWindow] Title API response:', data);
-                if (data.title && onTitleGeneratedRef.current) {
-                  console.log('[ChatWindow] Calling onTitleGenerated with:', data.title);
-                  onTitleGeneratedRef.current(data.title);
-                } else {
-                  console.log('[ChatWindow] Skipping onTitleGenerated:', {
-                    hasTitle: !!data.title,
-                    hasCallback: !!onTitleGeneratedRef.current,
-                  });
-                }
-              })
-              .catch(err => console.error('[ChatWindow] Failed to generate title:', err));
-          }
-        }
-      }
+      console.log('[ChatWindow] Stream finished');
+      // 获取第一条用户消息，传递给父组件用于标题生成
+      const firstUserMessage = messages.find(m => m.role === 'user');
+      const userText = firstUserMessage ? getMessageText(firstUserMessage) : undefined;
+      console.log('[ChatWindow] Calling onFinish with firstUserMessage:', userText?.slice(0, 50));
+      onFinish?.(userText);
     }
     prevStatusRef.current = status;
-  }, [status, onFinish, messages, projectId]);
+  }, [status, onFinish, messages]);
 
   // 监听工具调用（使用 ref 追踪已处理的 tool calls，避免重复触发）
   useEffect(() => {
@@ -617,7 +578,7 @@ export function ChatWindow({
         <div className="max-w-3xl mx-auto space-y-4 p-4 pt-6">
           {messages.length === 0 && !initialPrompt && (
             <div className="text-center text-zinc-400 py-12">
-              Start a conversation to create your game...
+              {t('chat.startConversation')}
             </div>
           )}
 
@@ -657,7 +618,7 @@ export function ChatWindow({
               <div className="bg-zinc-100 rounded-2xl px-4 py-3">
                 <div className="flex items-center gap-2">
                   <Loader className="h-4 w-4" />
-                  <span className="text-sm text-zinc-500">Thinking...</span>
+                  <span className="text-sm text-zinc-500">{t('chat.thinking')}</span>
                 </div>
               </div>
             </div>
@@ -686,7 +647,7 @@ export function ChatWindow({
                   handleSend();
                 }
               }}
-              placeholder="Describe what you want to build..."
+              placeholder={t('chat.inputPlaceholder')}
               className="min-h-[80px] resize-none border-0 focus-visible:ring-0 rounded-xl pr-4 pb-14"
               disabled={isLoading}
             />

@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
+import { useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
 import {
   Popover,
@@ -19,6 +20,7 @@ interface CreditsDisplayProps {
 }
 
 export function CreditsDisplay({ balance: propBalance, onBalanceUpdate }: CreditsDisplayProps) {
+  const t = useTranslations();
   const [balance, setBalance] = useState<number | null>(propBalance ?? null);
   const [open, setOpen] = useState(false);
 
@@ -112,7 +114,7 @@ export function CreditsDisplay({ balance: propBalance, onBalanceUpdate }: Credit
         </PopoverTrigger>
         <PopoverContent align="end" className="w-56 p-0">
           <div className="p-4 space-y-2">
-            <h3 className="font-medium text-sm text-zinc-500">Credit Balance</h3>
+            <h3 className="font-medium text-sm text-zinc-500">{t('credits.creditBalance')}</h3>
             <p className="text-2xl font-semibold">{displayBalance.toFixed(2)}</p>
           </div>
 
@@ -123,14 +125,14 @@ export function CreditsDisplay({ balance: propBalance, onBalanceUpdate }: Credit
               className="w-full"
               onClick={() => window.open(RECHARGE_URL, '_blank')}
             >
-              Redeem Code
+              {t('credits.redeemCode')}
             </Button>
             <Button
               size="sm"
               className="w-full bg-zinc-900 hover:bg-zinc-800"
               onClick={() => window.open(RECHARGE_URL, '_blank')}
             >
-              Buy Credits
+              {t('credits.buyCredits')}
             </Button>
           </div>
         </PopoverContent>

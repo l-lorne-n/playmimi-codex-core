@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { ClerkProvider } from "@clerk/nextjs";
 import { PlayKitAuthProvider } from "@/components/PlayKitAuthProvider";
+import { NextIntlClientProvider } from 'next-intl';
+import { getLocale, getMessages } from 'next-intl/server';
 import Script from "next/script";
 import "./globals.css";
 
@@ -45,20 +47,25 @@ export const metadata: Metadata = {
   },
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const locale = await getLocale();
+  const messages = await getMessages();
+
   return (
     <ClerkProvider>
-      <html lang="zh-CN">
+      <html lang={locale}>
         <body
           className={`${geistSans.variable} ${geistMono.variable} antialiased`}
         >
-          <PlayKitAuthProvider>
-            {children}
-          </PlayKitAuthProvider>
+          <NextIntlClientProvider messages={messages}>
+            <PlayKitAuthProvider>
+              {children}
+            </PlayKitAuthProvider>
+          </NextIntlClientProvider>
           <Script
             defer
             src="https://cloud.umami.is/script.js"
