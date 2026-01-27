@@ -268,9 +268,9 @@ if (typeof localStorage !== 'undefined') {
 
   if (error) {
     return (
-      <div className="flex h-screen flex-col items-center justify-center bg-zinc-900 text-white">
-        <p className="text-lg mb-4">{error}</p>
-        <Button onClick={() => router.push('/')} variant="outline">
+      <div className="flex h-screen flex-col items-center justify-center bg-zinc-900 text-white px-4">
+        <p className="text-lg mb-4 text-center">{error}</p>
+        <Button onClick={() => router.push('/')} variant="outline" className="h-11 px-6">
           返回首页
         </Button>
       </div>
@@ -280,37 +280,38 @@ if (typeof localStorage !== 'undefined') {
   return (
     <div className="flex flex-col h-screen bg-zinc-900">
       {/* 顶部导航 */}
-      <header className="h-12 border-b border-zinc-800 flex items-center justify-between px-4">
-        <div className="flex items-center gap-4">
+      <header className="h-12 border-b border-zinc-800 flex items-center justify-between px-2 md:px-4">
+        <div className="flex items-center gap-2 md:gap-4 min-w-0">
           <Button
             variant="ghost"
-            size="sm"
+            size="icon"
             onClick={() => router.push('/')}
-            className="text-zinc-400 hover:text-white hover:bg-zinc-800"
+            className="h-11 w-11 md:h-auto md:w-auto md:px-3 text-zinc-400 hover:text-white hover:bg-zinc-800 flex-shrink-0"
           >
-            <ArrowLeft className="h-4 w-4 mr-2" />
-            Back
+            <ArrowLeft className="h-5 w-5 md:h-4 md:w-4" />
+            <span className="hidden md:inline ml-2">Back</span>
           </Button>
           <h1 className="text-sm font-medium text-white truncate font-title">
             {game?.title}
           </h1>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1 md:gap-2">
           {/* Remix 按钮 */}
           {game?.allowRemix !== false && (
             <Button
               variant="ghost"
-              size="sm"
+              size="icon"
               onClick={handleRemix}
               disabled={isRemixing}
-              className="text-zinc-400 hover:text-white hover:bg-zinc-800"
+              className="h-11 w-11 md:h-auto md:w-auto md:px-3 text-zinc-400 hover:text-white hover:bg-zinc-800"
+              title="Remix"
             >
               {isRemixing ? (
-                <Loader className="h-4 w-4 mr-2" />
+                <Loader className="h-5 w-5 md:h-4 md:w-4" />
               ) : (
-                <GitFork className="h-4 w-4 mr-2" />
+                <GitFork className="h-5 w-5 md:h-4 md:w-4" />
               )}
-              Remix
+              <span className="hidden md:inline ml-2">Remix</span>
             </Button>
           )}
 
@@ -319,12 +320,13 @@ if (typeof localStorage !== 'undefined') {
             <PopoverTrigger asChild>
               <Button
                 variant="ghost"
-                size="sm"
+                size="icon"
                 onClick={hasLiked ? undefined : handleLike}
-                className={hasLiked ? "text-pink-400 hover:text-pink-300 hover:bg-zinc-800" : "text-zinc-400 hover:text-white hover:bg-zinc-800"}
+                className={`h-11 w-11 md:h-auto md:w-auto md:px-3 ${hasLiked ? "text-pink-400 hover:text-pink-300 hover:bg-zinc-800" : "text-zinc-400 hover:text-white hover:bg-zinc-800"}`}
+                title={hasLiked ? '已点赞' : '点个赞'}
               >
-                <ThumbsUp className="h-4 w-4 mr-2" />
-                {hasLiked ? '已点赞' : '点个赞'}
+                <ThumbsUp className="h-5 w-5 md:h-4 md:w-4" />
+                <span className="hidden md:inline ml-2">{hasLiked ? '已点赞' : '点个赞'}</span>
               </Button>
             </PopoverTrigger>
             <PopoverContent align="end" className="w-72">
@@ -336,13 +338,13 @@ if (typeof localStorage !== 'undefined') {
                     placeholder="分享你喜欢这个游戏的原因..."
                     value={likeReason}
                     onChange={(e) => setLikeReason(e.target.value)}
-                    className="min-h-[80px] text-sm"
+                    className="min-h-[80px] text-base"
                   />
                   <div className="flex gap-2">
                     <Button
                       variant="outline"
                       size="sm"
-                      className="flex-1"
+                      className="flex-1 h-10"
                       onClick={() => {
                         setHasLiked(false);
                         setLikePopoverOpen(false);
@@ -353,7 +355,7 @@ if (typeof localStorage !== 'undefined') {
                     </Button>
                     <Button
                       size="sm"
-                      className="flex-1"
+                      className="flex-1 h-10"
                       onClick={handleSubmitLikeReason}
                     >
                       {likeReason.trim() ? '提交' : '关闭'}
@@ -373,11 +375,12 @@ if (typeof localStorage !== 'undefined') {
             <PopoverTrigger asChild>
               <Button
                 variant="ghost"
-                size="sm"
-                className="text-zinc-400 hover:text-white hover:bg-zinc-800"
+                size="icon"
+                className="h-11 w-11 md:h-auto md:w-auto md:px-3 text-zinc-400 hover:text-white hover:bg-zinc-800"
+                title="提意见"
               >
-                <MessageSquare className="h-4 w-4 mr-2" />
-                提意见
+                <MessageSquare className="h-5 w-5 md:h-4 md:w-4" />
+                <span className="hidden md:inline ml-2">提意见</span>
               </Button>
             </PopoverTrigger>
             <PopoverContent align="end" className="w-72">
@@ -393,11 +396,11 @@ if (typeof localStorage !== 'undefined') {
                     placeholder="告诉作者你的想法或建议，要友善交流哦..."
                     value={feedbackText}
                     onChange={(e) => setFeedbackText(e.target.value)}
-                    className="min-h-[100px] text-sm"
+                    className="min-h-[100px] text-base"
                   />
                   <Button
                     size="sm"
-                    className="w-full"
+                    className="w-full h-10"
                     onClick={handleSubmitFeedback}
                     disabled={!feedbackText.trim()}
                   >
@@ -411,12 +414,13 @@ if (typeof localStorage !== 'undefined') {
           {/* 全屏按钮 */}
           <Button
             variant="ghost"
-            size="sm"
+            size="icon"
             onClick={() => setIsFullscreen(true)}
-            className="text-zinc-400 hover:text-white hover:bg-zinc-800"
+            className="h-11 w-11 md:h-auto md:w-auto md:px-3 text-zinc-400 hover:text-white hover:bg-zinc-800"
+            title="Fullscreen"
           >
-            <Maximize2 className="h-4 w-4 mr-2" />
-            Fullscreen
+            <Maximize2 className="h-5 w-5 md:h-4 md:w-4" />
+            <span className="hidden md:inline ml-2">Fullscreen</span>
           </Button>
         </div>
       </header>
@@ -433,13 +437,13 @@ if (typeof localStorage !== 'undefined') {
       {/* 全屏模式 */}
       {isFullscreen && (
         <div className="fixed inset-0 z-50 bg-black">
-          <div className="absolute top-0 left-0 right-0 h-12 bg-zinc-900 border-b border-zinc-800 flex items-center justify-between px-4 z-10">
-            <span className="text-sm text-white font-medium font-title">{game?.title}</span>
+          <div className="absolute top-0 left-0 right-0 h-12 bg-zinc-900 border-b border-zinc-800 flex items-center justify-between px-3 md:px-4 z-10">
+            <span className="text-sm text-white font-medium font-title truncate">{game?.title}</span>
             <Button
               variant="ghost"
               size="sm"
               onClick={() => setIsFullscreen(false)}
-              className="h-8 w-8 p-0 text-zinc-400 hover:text-white hover:bg-zinc-800"
+              className="h-11 w-11 md:h-8 md:w-8 p-0 text-zinc-400 hover:text-white hover:bg-zinc-800 flex-shrink-0"
             >
               <X className="h-5 w-5" />
             </Button>

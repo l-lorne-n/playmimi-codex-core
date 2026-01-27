@@ -82,47 +82,6 @@ function getMessageText(message: UIMessage): string {
     .join('');
 }
 
-// 渲染消息部分
-function renderMessagePart(part: UIMessage['parts'][number], index: number) {
-  // 文本部分
-  if (part.type === 'text') {
-    return (
-      <MessageResponse key={index} className="text-sm leading-relaxed">
-        {part.text}
-      </MessageResponse>
-    );
-  }
-
-  // 工具部分 (包括静态和动态工具)
-  if (isToolUIPart(part)) {
-    const toolName = getToolOrDynamicToolName(part);
-    const toolInfo = toolDisplayInfo[toolName];
-
-    // 获取友好的显示信息
-    const title = toolInfo?.title || toolName;
-
-    // 根据状态显示不同的指示器
-    const isComplete = part.state === 'output-available';
-    const isError = part.state === 'output-error' || part.state === 'output-denied';
-    const isRunning = part.state === 'input-available' || part.state === 'input-streaming';
-
-    return (
-      <Task key={index} defaultOpen={false}>
-        <TaskTrigger title={title} />
-        <TaskContent>
-          <TaskItem>
-            {isRunning && <span className="text-yellow-600">Running...</span>}
-            {isComplete && <span className="text-green-600">Completed</span>}
-            {isError && <span className="text-red-600">Failed</span>}
-          </TaskItem>
-        </TaskContent>
-      </Task>
-    );
-  }
-
-  return null;
-}
-
 // 用户消息组件
 function UserMessage({
   message,
@@ -308,12 +267,67 @@ function AssistantMessage({
   // 只在流结束后且有文件变更时显示版本卡片
   const showVersionCard = !isStreaming && allToolsComplete && filesChanged.length > 0;
 
+  // 将连续的 text parts 合并，保持工具调用分开显示
+  const renderedParts = useMemo(() => {
+    const result: React.ReactNode[] = [];
+    let textBuffer = '';
+    let keyIndex = 0;
+
+    const flushTextBuffer = () => {
+      if (textBuffer) {
+        result.push(
+          <MessageResponse key={`text-${keyIndex}`} className="text-sm leading-relaxed">
+            {textBuffer}
+          </MessageResponse>
+        );
+        textBuffer = '';
+        keyIndex++;
+      }
+    };
+
+    for (const part of message.parts) {
+      if (part.type === 'text') {
+        // 累积文本内容
+        textBuffer += part.text;
+      } else if (isToolUIPart(part)) {
+        // 遇到工具调用，先输出累积的文本
+        flushTextBuffer();
+
+        const toolName = getToolOrDynamicToolName(part);
+        const toolInfo = toolDisplayInfo[toolName];
+        const title = toolInfo?.title || toolName;
+        const isComplete = part.state === 'output-available';
+        const isError = part.state === 'output-error' || part.state === 'output-denied';
+        const isRunning = part.state === 'input-available' || part.state === 'input-streaming';
+
+        result.push(
+          <Task key={`tool-${keyIndex}`} defaultOpen={false}>
+            <TaskTrigger title={title} />
+            <TaskContent>
+              <TaskItem>
+                {isRunning && <span className="text-yellow-600">Running...</span>}
+                {isComplete && <span className="text-green-600">Completed</span>}
+                {isError && <span className="text-red-600">Failed</span>}
+              </TaskItem>
+            </TaskContent>
+          </Task>
+        );
+        keyIndex++;
+      }
+    }
+
+    // 输出剩余的文本
+    flushTextBuffer();
+
+    return result;
+  }, [message.parts]);
+
   return (
     <div className="flex flex-col gap-3">
       {/* 消息内容 */}
       <div className="flex gap-3 justify-start">
         <div className="max-w-[85%] rounded-2xl px-4 py-3 bg-zinc-100 text-zinc-900 space-y-3">
-          {message.parts.map((part, i) => renderMessagePart(part, i))}
+          {renderedParts}
         </div>
       </div>
 
@@ -352,6 +366,12 @@ export function ChatWindow({
 
   // 追踪是否已经生成过标题（使用数据库字段）
   const hasTitleGeneratedRef = useRef(isTitleGenerated);
+
+  // 使用 ref 存储最新的 onTitleGenerated 回调，避免闭包捕获过时的回调
+  const onTitleGeneratedRef = useRef(onTitleGenerated);
+  useEffect(() => {
+    onTitleGeneratedRef.current = onTitleGenerated;
+  }, [onTitleGenerated]);
 
   // 存储初始消息的元数据（toolCalls, versionCreated等）
   const messageMetaRef = useRef<
@@ -459,13 +479,20 @@ export function ChatWindow({
 
       // 如果是第一次对话完成且还没生成标题，则生成标题
       // 检查是否有用户消息（说明是首次对话）
-      if (!hasTitleGeneratedRef.current && onTitleGenerated) {
+      console.log('[ChatWindow] Checking title generation:', {
+        hasTitleGenerated: hasTitleGeneratedRef.current,
+        hasCallback: !!onTitleGeneratedRef.current,
+      });
+      if (!hasTitleGeneratedRef.current && onTitleGeneratedRef.current) {
         const firstUserMessage = messages.find(m => m.role === 'user');
+        console.log('[ChatWindow] First user message:', firstUserMessage ? 'found' : 'not found');
         if (firstUserMessage) {
           hasTitleGeneratedRef.current = true;
           const userText = getMessageText(firstUserMessage);
+          console.log('[ChatWindow] User text for title:', userText?.slice(0, 50));
           if (userText) {
             // 异步生成标题
+            console.log('[ChatWindow] Calling title API...');
             fetch(`/api/projects/${projectId}/title`, {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
@@ -473,8 +500,15 @@ export function ChatWindow({
             })
               .then(res => res.json())
               .then(data => {
-                if (data.title) {
-                  onTitleGenerated(data.title);
+                console.log('[ChatWindow] Title API response:', data);
+                if (data.title && onTitleGeneratedRef.current) {
+                  console.log('[ChatWindow] Calling onTitleGenerated with:', data.title);
+                  onTitleGeneratedRef.current(data.title);
+                } else {
+                  console.log('[ChatWindow] Skipping onTitleGenerated:', {
+                    hasTitle: !!data.title,
+                    hasCallback: !!onTitleGeneratedRef.current,
+                  });
                 }
               })
               .catch(err => console.error('[ChatWindow] Failed to generate title:', err));
@@ -483,7 +517,7 @@ export function ChatWindow({
       }
     }
     prevStatusRef.current = status;
-  }, [status, onFinish, messages, projectId, onTitleGenerated]);
+  }, [status, onFinish, messages, projectId]);
 
   // 监听工具调用（使用 ref 追踪已处理的 tool calls，避免重复触发）
   useEffect(() => {

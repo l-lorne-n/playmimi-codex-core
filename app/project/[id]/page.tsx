@@ -10,7 +10,7 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { Loader } from '@/components/ai-elements/loader';
 import { CreditsDisplay } from '@/components/CreditsDisplay';
 import { cn } from '@/lib/utils';
-import { Plus, MessageSquare, PanelRightClose, MoreHorizontal, Trash2, Maximize2, X, PanelRight } from 'lucide-react';
+import { Plus, MessageSquare, PanelRightClose, MoreHorizontal, Trash2, Maximize2, X, PanelRight, Menu } from 'lucide-react';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -97,6 +97,8 @@ export default function ProjectEditorPage({
   const [balance, setBalance] = useState<number | null>(null);
   const [isStreaming, setIsStreaming] = useState(false);
   const [selectedModel, setSelectedModel] = useState<ModelId>(DEFAULT_MODEL);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [mobileTab, setMobileTab] = useState<'chat' | 'preview'>('chat');
   const hasFetchedBalanceRef = useRef(false);
 
   // 检查是否有文件
@@ -300,8 +302,12 @@ if (typeof localStorage !== 'undefined') {
 
   // 处理标题生成
   function handleTitleGenerated(title: string) {
+    console.log('[ProjectPage] handleTitleGenerated called with:', title);
     // 使用函数式更新，避免闭包捕获过时的 project 状态
-    setProject(prev => prev ? { ...prev, title } : prev);
+    setProject(prev => {
+      console.log('[ProjectPage] setProject prev:', prev?.title, '-> new:', title);
+      return prev ? { ...prev, title } : prev;
+    });
     // 更新侧边栏项目标题
     setSidebarProjects(prev =>
       prev.map(p => p.id === id ? { ...p, title } : p)
@@ -434,95 +440,126 @@ if (typeof localStorage !== 'undefined') {
     );
   }
 
-  return (
-    <div className="flex h-screen bg-white">
-      {/* 左侧边栏 */}
-      <aside className="w-56 border-r border-zinc-200 flex flex-col bg-zinc-50">
-        {/* Logo */}
-        <div className="h-12 border-b border-zinc-200 flex items-center px-3">
-          <button
-            onClick={() => router.push('/')}
-            className="block hover:opacity-80 transition-opacity cursor-pointer"
-          >
-            <Image
-              src="/image/mimo_logo_main_full.png"
-              alt="Mimo"
-              width={120}
-              height={40}
-              className="h-6 w-auto"
-            />
-          </button>
-        </div>
+  // Sidebar content - shared between desktop sidebar and mobile sheet
+  const sidebarContent = (
+    <>
+      {/* Logo */}
+      <div className="h-12 border-b border-zinc-200 flex items-center px-3">
+        <button
+          onClick={() => {
+            router.push('/');
+            setMobileMenuOpen(false);
+          }}
+          className="block hover:opacity-80 transition-opacity cursor-pointer"
+        >
+          <Image
+            src="/image/mimo_logo_main_full.png"
+            alt="Mimo"
+            width={120}
+            height={40}
+            className="h-6 w-auto"
+          />
+        </button>
+      </div>
 
-        {/* New Chat 按钮 */}
-        <div className="p-3">
-          <Button
-            variant="outline"
-            className="w-full justify-start text-sm font-normal"
-            onClick={() => router.push('/')}
-          >
-            <Plus className="h-4 w-4 mr-2" />
-            New Chat
-          </Button>
-        </div>
+      {/* New Chat 按钮 */}
+      <div className="p-3">
+        <Button
+          variant="outline"
+          className="w-full justify-start text-sm font-normal"
+          onClick={() => {
+            router.push('/');
+            setMobileMenuOpen(false);
+          }}
+        >
+          <Plus className="h-4 w-4 mr-2" />
+          New Chat
+        </Button>
+      </div>
 
-        {/* 项目列表 */}
-        <div className="flex-1 flex flex-col min-h-0">
-          <div className="px-3 py-2">
-            <span className="text-xs font-medium text-zinc-500">Recents</span>
-          </div>
-          <ScrollArea className="flex-1 px-1">
-            <div className="space-y-0.5">
-              {sidebarProjects.map((proj) => (
-                <div
-                  key={proj.id}
+      {/* 项目列表 */}
+      <div className="flex-1 flex flex-col min-h-0">
+        <div className="px-3 py-2">
+          <span className="text-xs font-medium text-zinc-500">Recents</span>
+        </div>
+        <ScrollArea className="flex-1 px-1">
+          <div className="space-y-0.5">
+            {sidebarProjects.map((proj) => (
+              <div
+                key={proj.id}
+                className={cn(
+                  "group flex items-center gap-1 px-2 py-1 rounded-md",
+                  proj.id === id
+                    ? "bg-zinc-200"
+                    : "hover:bg-zinc-100"
+                )}
+              >
+                <button
+                  onClick={() => {
+                    router.push(`/project/${proj.id}`);
+                    setMobileMenuOpen(false);
+                  }}
                   className={cn(
-                    "group flex items-center gap-1 px-2 py-1 rounded-md",
+                    "flex-1 flex items-center gap-2 py-2 md:py-1 text-sm text-left min-w-0 overflow-hidden",
                     proj.id === id
-                      ? "bg-zinc-200"
-                      : "hover:bg-zinc-100"
+                      ? "text-zinc-900"
+                      : "text-zinc-700"
                   )}
                 >
-                  <button
-                    onClick={() => router.push(`/project/${proj.id}`)}
-                    className={cn(
-                      "flex-1 flex items-center gap-2 py-1 text-sm text-left min-w-0 overflow-hidden",
-                      proj.id === id
-                        ? "text-zinc-900"
-                        : "text-zinc-700"
-                    )}
-                  >
-                    <MessageSquare className="h-4 w-4 flex-shrink-0 opacity-50" />
-                    <span className="truncate">{proj.title}</span>
-                  </button>
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <button className="flex-shrink-0 p-1 rounded opacity-0 group-hover:opacity-100 hover:bg-zinc-200 transition-opacity">
-                        <MoreHorizontal className="h-4 w-4 text-zinc-500" />
-                      </button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end" className="w-40">
-                      <DropdownMenuItem
-                        onClick={() => handleDeleteProject(proj.id)}
-                        className="text-red-600 focus:text-red-600"
-                      >
-                        <Trash2 className="h-4 w-4 mr-2" />
-                        Delete
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                </div>
-              ))}
-            </div>
-          </ScrollArea>
-        </div>
+                  <MessageSquare className="h-4 w-4 flex-shrink-0 opacity-50" />
+                  <span className="truncate">{proj.title}</span>
+                </button>
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <button className="flex-shrink-0 p-2 md:p-1 rounded opacity-100 md:opacity-0 group-hover:opacity-100 hover:bg-zinc-200 transition-opacity">
+                      <MoreHorizontal className="h-4 w-4 text-zinc-500" />
+                    </button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="w-40">
+                    <DropdownMenuItem
+                      onClick={() => handleDeleteProject(proj.id)}
+                      className="text-red-600 focus:text-red-600"
+                    >
+                      <Trash2 className="h-4 w-4 mr-2" />
+                      Delete
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </div>
+            ))}
+          </div>
+        </ScrollArea>
+      </div>
+    </>
+  );
 
+  return (
+    <div className="flex h-screen bg-white">
+      {/* 移动端侧边栏 Sheet */}
+      <Sheet open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
+        <SheetContent side="left" className="w-64 p-0 flex flex-col" showCloseButton={false}>
+          {sidebarContent}
+        </SheetContent>
+      </Sheet>
+
+      {/* 桌面端侧边栏 */}
+      <aside className="hidden md:flex w-56 border-r border-zinc-200 flex-col bg-zinc-50">
+        {sidebarContent}
       </aside>
 
       {/* 主内容区 */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* 顶部导航 */}
-        <header className="h-12 border-b border-zinc-200 flex items-center px-4 gap-4">
+        <header className="h-12 border-b border-zinc-200 flex items-center px-3 md:px-4 gap-2 md:gap-4">
+          {/* 汉堡菜单按钮 - 仅移动端显示 */}
+          <Button
+            variant="ghost"
+            size="icon"
+            className="md:hidden h-11 w-11 flex-shrink-0"
+            onClick={() => setMobileMenuOpen(true)}
+          >
+            <Menu className="h-5 w-5" />
+          </Button>
           <AnimatePresence mode="wait">
             <motion.h1
               key={project?.title}
@@ -530,17 +567,17 @@ if (typeof localStorage !== 'undefined') {
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               transition={{ duration: 0.2 }}
-              className="text-sm font-medium text-zinc-900 truncate font-title"
+              className="text-sm font-medium text-zinc-900 truncate font-title flex-1 md:flex-none"
             >
               {project?.title}
             </motion.h1>
           </AnimatePresence>
           {project && project.currentVersion > 0 && (
-            <span className="text-xs text-zinc-500 bg-zinc-100 px-2 py-0.5 rounded">
+            <span className="hidden sm:inline text-xs text-zinc-500 bg-zinc-100 px-2 py-0.5 rounded">
               v{project.currentVersion}
             </span>
           )}
-          <div className="flex-1" />
+          <div className="hidden md:block flex-1" />
           {/* Publish Popover */}
           {hasFiles && project && (
             <PublishPopover
@@ -551,7 +588,7 @@ if (typeof localStorage !== 'undefined') {
               isMakingCover={isMakingCover}
             />
           )}
-          <div className="flex items-center gap-3 ml-2">
+          <div className="hidden md:flex items-center gap-3 ml-2">
             <CreditsDisplay balance={balance} />
             <OrganizationSwitcher
               appearance={{
@@ -566,13 +603,99 @@ if (typeof localStorage !== 'undefined') {
             />
             <UserButton afterSignOutUrl="/" />
           </div>
+          {/* 移动端 - 仅显示用户头像 */}
+          <div className="md:hidden">
+            <UserButton afterSignOutUrl="/" />
+          </div>
         </header>
+
+        {/* 移动端标签栏 - 仅在有文件时显示 */}
+        {hasFiles && (
+          <div className="md:hidden border-b border-zinc-200">
+            <Tabs value={mobileTab} onValueChange={(v) => setMobileTab(v as 'chat' | 'preview')}>
+              <TabsList className="w-full rounded-none h-10 bg-zinc-50">
+                <TabsTrigger value="chat" className="flex-1 h-9 rounded-md">
+                  <MessageSquare className="h-4 w-4 mr-2" />
+                  Chat
+                </TabsTrigger>
+                <TabsTrigger value="preview" className="flex-1 h-9 rounded-md">
+                  <PanelRight className="h-4 w-4 mr-2" />
+                  Preview
+                </TabsTrigger>
+              </TabsList>
+            </Tabs>
+          </div>
+        )}
 
         {/* 内容区 */}
         <div className="flex-1 flex min-h-0">
-          {/* 对话窗口 */}
+          {/* 移动端：根据 tab 显示 */}
           <div className={cn(
-            "flex flex-col transition-all duration-300 min-h-0",
+            "md:hidden flex-1 flex flex-col min-h-0",
+            mobileTab === 'chat' ? 'flex' : 'hidden'
+          )}>
+            <ChatWindow
+              projectId={id}
+              projectTitle={project?.title}
+              isTitleGenerated={project?.isTitleGenerated}
+              selectedModel={selectedModel}
+              initialMessages={messages}
+              initialPrompt={initialPrompt}
+              onToolCall={handleToolCall}
+              onMessageEdit={() => loadProject()}
+              onFinish={() => {
+                console.log('[ProjectPage] Chat finished, waiting for DB save...');
+                setTimeout(async () => {
+                  console.log('[ProjectPage] Reloading project...');
+                  await loadProject();
+                  console.log('[ProjectPage] Project reloaded, version:', project?.currentVersion);
+                }, 800);
+              }}
+              onStreamingChange={setIsStreaming}
+              onTitleGenerated={handleTitleGenerated}
+              className="flex-1"
+              inputSlot={
+                <ModelSelectorButton
+                  selectedModel={selectedModel}
+                  onModelChange={handleModelChange}
+                  disabled={isStreaming}
+                />
+              }
+            />
+          </div>
+          <div className={cn(
+            "md:hidden flex-1 flex flex-col min-h-0",
+            mobileTab === 'preview' ? 'flex' : 'hidden'
+          )}>
+            {hasFiles ? (
+              <>
+                <div className="h-10 border-b border-zinc-200 flex items-center justify-end px-3 bg-zinc-50">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setIsFullscreen(true)}
+                    className="h-9 w-9 p-0 text-zinc-500 hover:text-zinc-900"
+                    title="Fullscreen"
+                  >
+                    <Maximize2 className="h-4 w-4" />
+                  </Button>
+                </div>
+                <GamePreview
+                  files={gameFiles}
+                  isUpdating={isUpdatingPreview}
+                  className="flex-1 min-h-0"
+                />
+              </>
+            ) : (
+              <div className="flex-1 flex items-center justify-center text-zinc-400">
+                No preview available yet
+              </div>
+            )}
+          </div>
+
+          {/* 桌面端：双栏布局 */}
+          <div className={cn(
+            "hidden md:flex flex-col transition-all duration-300 min-h-0",
             showPreview && hasFiles && !isStreaming ? "w-1/2" : "w-full"
           )}>
             <ChatWindow
@@ -586,8 +709,6 @@ if (typeof localStorage !== 'undefined') {
               onMessageEdit={() => loadProject()}
               onFinish={() => {
                 console.log('[ProjectPage] Chat finished, waiting for DB save...');
-                // 等待 workflow step 完成数据库写入
-                // workflow 中的 saveAssistantMessageStep 和版本更新都是异步的
                 setTimeout(async () => {
                   console.log('[ProjectPage] Reloading project...');
                   await loadProject();
@@ -607,9 +728,9 @@ if (typeof localStorage !== 'undefined') {
             />
           </div>
 
-          {/* 游戏预览 - 只在有文件、showPreview 且不在流式对话时显示 */}
+          {/* 桌面端游戏预览 - 只在有文件、showPreview 且不在流式对话时显示 */}
           {showPreview && hasFiles && !isStreaming && (
-            <div className="w-1/2 flex flex-col min-h-0 border-l border-zinc-200">
+            <div className="hidden md:flex w-1/2 flex-col min-h-0 border-l border-zinc-200">
               {/* 预览头部 */}
               <div className="h-10 border-b border-zinc-200 flex items-center justify-between px-3 bg-zinc-50">
                 <span className="text-xs text-zinc-500 font-medium">Preview</span>
@@ -642,13 +763,13 @@ if (typeof localStorage !== 'undefined') {
             </div>
           )}
 
-          {/* 悬浮的 Show Preview 按钮 - 从右侧浮出 */}
+          {/* 桌面端悬浮的 Show Preview 按钮 - 从右侧浮出 */}
           {!showPreview && hasFiles && !isStreaming && (
             <motion.div
               initial={{ x: 50, opacity: 0 }}
               animate={{ x: 0, opacity: 1 }}
               exit={{ x: 50, opacity: 0 }}
-              className="fixed right-0 top-1/2 -translate-y-1/2 z-40"
+              className="hidden md:block fixed right-0 top-1/2 -translate-y-1/2 z-40"
             >
               <Button
                 variant="outline"
@@ -668,13 +789,13 @@ if (typeof localStorage !== 'undefined') {
       {isFullscreen && hasFiles && (
         <div className="fixed inset-0 z-50 bg-black">
           {/* 全屏头部 */}
-          <div className="absolute top-0 left-0 right-0 h-12 bg-zinc-900 border-b border-zinc-800 flex items-center justify-between px-4 z-10">
-            <span className="text-sm text-white font-medium font-title">{project?.title}</span>
+          <div className="absolute top-0 left-0 right-0 h-12 bg-zinc-900 border-b border-zinc-800 flex items-center justify-between px-3 md:px-4 z-10">
+            <span className="text-sm text-white font-medium font-title truncate">{project?.title}</span>
             <Button
               variant="ghost"
               size="sm"
               onClick={() => setIsFullscreen(false)}
-              className="h-8 w-8 p-0 text-zinc-400 hover:text-white hover:bg-zinc-800"
+              className="h-11 w-11 md:h-8 md:w-8 p-0 text-zinc-400 hover:text-white hover:bg-zinc-800 flex-shrink-0"
             >
               <X className="h-5 w-5" />
             </Button>
