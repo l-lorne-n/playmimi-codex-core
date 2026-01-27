@@ -7,9 +7,6 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from '@/components/ui/popover';
-import {
-  ModelSelectorLogo,
-} from '@/components/ai-elements/model-selector';
 import { MODELS, type ModelId, type ModelConfig, getAvailableModels } from '@/lib/models/config';
 import { Check, ChevronDown } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -68,7 +65,6 @@ export function ModelSelectorButton({
             className
           )}
         >
-          <ModelSelectorLogo provider={currentModel.provider as 'google' | 'anthropic'} className="size-4" />
           <span className="text-xs font-medium">{currentModel.displayName}</span>
           <ModelLabel labelType={currentModel.labelType} />
           <ChevronDown className="h-3 w-3 opacity-50" />
@@ -90,7 +86,6 @@ export function ModelSelectorButton({
                   : 'hover:bg-zinc-50'
               )}
             >
-              <ModelSelectorLogo provider={model.provider as 'google' | 'anthropic'} className="size-4" />
               <span className="flex-1 text-left">{model.displayName}</span>
               <ModelLabel labelType={model.labelType} />
               {selectedModel === model.id && (
