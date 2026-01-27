@@ -405,7 +405,7 @@ export default function HomePage() {
                             <Gamepad2 className="h-8 w-8 text-zinc-400 group-hover:text-zinc-500 transition-colors" />
                           )}
                         </div>
-                        <h3 className="font-medium text-zinc-900 truncate">
+                        <h3 className="font-medium text-zinc-900 truncate font-title">
                           {game.title}
                         </h3>
                         <p className="text-xs text-zinc-500 mt-1">

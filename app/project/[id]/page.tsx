@@ -512,7 +512,7 @@ if (typeof localStorage !== 'undefined') {
         <div className="fixed inset-0 z-50 bg-black">
           {/* 全屏头部 */}
           <div className="absolute top-0 left-0 right-0 h-12 bg-zinc-900 border-b border-zinc-800 flex items-center justify-between px-4 z-10">
-            <span className="text-sm text-white font-medium">{project?.title}</span>
+            <span className="text-sm text-white font-medium font-title">{project?.title}</span>
             <Button
               variant="ghost"
               size="sm"

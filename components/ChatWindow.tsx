@@ -27,6 +27,7 @@ import {
   CommitFilePath,
   CommitFileStatus,
 } from '@/components/ai-elements/commit';
+import { MessageResponse } from '@/components/ai-elements/message';
 import { cn } from '@/lib/utils';
 import {
   isStaticToolUIPart,
