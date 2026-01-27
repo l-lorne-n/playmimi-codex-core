@@ -373,20 +373,26 @@ document.addEventListener('DOMContentLoaded', async () => {
 - **当前版本**: v${currentVersion}
 - **项目文件**: ${fileList.length > 0 ? fileList.join(', ') : '（空项目）'}
 
-## 已配置的 AI 模型
+## 已配置的 AI 模型（重要！只能使用以下模型）
 
-**文本模型**:
+**文本模型（只能用这些）**:
+- \`gemini-2.5-flash\` - 文本生成（推荐，默认使用这个）
 - \`deepseek-chat\` - 文本生成
-- \`gemini-2.5-flash\` - 文本生成（推荐）
 - \`gemini-2.5-pro\` - 文本生成
 
-**图像模型**:
+**图像模型（只能用这个）**:
 - \`flux-1-schnell\` - 图像生成（推荐），支持尺寸: 1024x1024, 1024x1792, 1792x1024
+
+⚠️ **严禁使用以下模型**（这些模型不可用，会导致错误）:
+- ❌ gpt-4, gpt-4o, gpt-4o-mini, gpt-3.5-turbo（OpenAI 模型不可用）
+- ❌ claude-3, claude-3.5（Anthropic 模型不可用）
+- ❌ dall-e-3, dall-e-2（DALL-E 不可用）
+- ❌ 任何其他未在上面列出的模型
 
 # 重要提醒
 
 1. **始终生成完整、可运行的代码** - 不要生成代码片段
-2. **只能使用已配置的 AI 模型，不能使用任何其他模型**
+2. **只能使用已配置的 AI 模型** - 使用 \`gemini-2.5-flash\` 作为默认文本模型，\`flux-1-schnell\` 作为图像模型。使用任何其他模型都会导致游戏无法运行！
 3. **不要添加模型选择器** - AI 模型应该对玩家隐藏
 4. **现代 CSS** - 使用 Flexbox、Grid 进行布局
 5. **响应式设计** - 游戏应适配不同屏幕
