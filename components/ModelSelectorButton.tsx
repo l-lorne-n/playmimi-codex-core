@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 import { Button } from '@/components/ui/button';
 import {
   Popover,
@@ -10,7 +10,7 @@ import {
 import {
   ModelSelectorLogo,
 } from '@/components/ai-elements/model-selector';
-import { MODELS, type ModelId, type ModelConfig } from '@/lib/models/config';
+import { MODELS, type ModelId, type ModelConfig, getAvailableModels } from '@/lib/models/config';
 import { Check, ChevronDown } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -38,6 +38,7 @@ interface ModelSelectorButtonProps {
   onModelChange: (modelId: ModelId) => void;
   disabled?: boolean;
   className?: string;
+  isGatewayMode?: boolean; // 是否在 GATEWAY 模式下
 }
 
 export function ModelSelectorButton({
@@ -45,9 +46,15 @@ export function ModelSelectorButton({
   onModelChange,
   disabled = false,
   className,
+  isGatewayMode = true, // 默认为 true (GATEWAY 模式)
 }: ModelSelectorButtonProps) {
   const [open, setOpen] = useState(false);
   const currentModel = MODELS[selectedModel];
+
+  // 根据 gateway 模式过滤可用模型
+  const availableModels = useMemo(() => {
+    return getAvailableModels(isGatewayMode);
+  }, [isGatewayMode]);
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -61,7 +68,7 @@ export function ModelSelectorButton({
             className
           )}
         >
-          <ModelSelectorLogo provider="google" className="size-4" />
+          <ModelSelectorLogo provider={currentModel.provider as 'google' | 'anthropic'} className="size-4" />
           <span className="text-xs font-medium">{currentModel.displayName}</span>
           <ModelLabel labelType={currentModel.labelType} />
           <ChevronDown className="h-3 w-3 opacity-50" />
@@ -69,7 +76,7 @@ export function ModelSelectorButton({
       </PopoverTrigger>
       <PopoverContent align="start" className="w-[280px] p-1">
         <div className="space-y-0.5">
-          {Object.values(MODELS).map((model) => (
+          {availableModels.map((model) => (
             <button
               key={model.id}
               onClick={() => {
@@ -83,7 +90,7 @@ export function ModelSelectorButton({
                   : 'hover:bg-zinc-50'
               )}
             >
-              <ModelSelectorLogo provider="google" className="size-4" />
+              <ModelSelectorLogo provider={model.provider as 'google' | 'anthropic'} className="size-4" />
               <span className="flex-1 text-left">{model.displayName}</span>
               <ModelLabel labelType={model.labelType} />
               {selectedModel === model.id && (

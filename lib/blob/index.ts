@@ -30,6 +30,7 @@ export async function writeFile(
   const blob = await put(blobPath, content, {
     access: 'public',
     addRandomSuffix: false,
+    allowOverwrite: true,
   });
 
   return blob.url;
@@ -62,6 +63,7 @@ export async function writeBinaryFile(
     access: 'public',
     contentType: mimeType,
     addRandomSuffix: false,
+    allowOverwrite: true,
   });
 
   console.log(`[blob] Binary file uploaded: ${filePath} -> ${blob.url}`);
@@ -177,6 +179,7 @@ export async function writeCoverImage(
     access: 'public',
     contentType: mimeType,
     addRandomSuffix: false,
+    allowOverwrite: true,
   });
 
   console.log(`[blob] Cover image uploaded: ${blobPath} -> ${blob.url}`);

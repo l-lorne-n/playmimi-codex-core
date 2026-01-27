@@ -5,6 +5,10 @@ import { db, projects } from '@/lib/db';
 import { eq } from 'drizzle-orm';
 import { publishWorkflow } from '@/lib/workflows/publish-workflow';
 
+// Publish workflow includes cover image generation
+// Set a reasonable timeout of 2 minutes
+export const maxDuration = 120;
+
 /**
  * POST /api/projects/[id]/publish
  * 发布或取消发布项目（使用 Workflow 实现）

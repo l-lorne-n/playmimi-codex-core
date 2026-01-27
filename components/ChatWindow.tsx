@@ -529,17 +529,19 @@ export function ChatWindow({
   }
 
   // 处理消息编辑
-  async function handleEditMessage(messageId: string, newContent: string) {
+  async function handleEditMessage(messageId: string, originalContent: string, newContent: string) {
     try {
       // 标记正在编辑，防止消息恢复逻辑干扰
       isEditingRef.current = true;
       console.log('[ChatWindow] Starting message edit, messageId:', messageId);
 
       // 调用编辑 API（删除被编辑消息及之后的所有消息，回滚版本）
+      // Pass both messageId and originalContent - the API will use messageId if it's a valid UUID,
+      // otherwise fall back to finding by originalContent (for newly created messages)
       const res = await fetch('/api/chat/edit', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ projectId, messageId, newContent }),
+        body: JSON.stringify({ projectId, messageId, originalContent, newContent }),
       });
 
       if (!res.ok) {
@@ -589,11 +591,12 @@ export function ChatWindow({
             const meta = messageMetaRef.current.get(message.id);
 
             if (message.role === 'user') {
+              const originalContent = getMessageText(message);
               return (
                 <UserMessage
                   key={message.id}
                   message={message}
-                  onEdit={(content) => handleEditMessage(message.id, content)}
+                  onEdit={(newContent) => handleEditMessage(message.id, originalContent, newContent)}
                   isLoading={isLoading}
                 />
               );

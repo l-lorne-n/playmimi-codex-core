@@ -10,10 +10,10 @@ export async function POST(request: Request) {
     return new Response("Unauthorized", { status: 401 });
   }
 
-  const { projectId, messageId } = await request.json();
+  const { projectId, messageId, originalContent } = await request.json();
 
-  if (!projectId || !messageId) {
-    return new Response("Missing projectId or messageId", { status: 400 });
+  if (!projectId || (!messageId && !originalContent)) {
+    return new Response("Missing projectId or message identifier", { status: 400 });
   }
 
   // 获取项目信息以验证权限
@@ -30,9 +30,28 @@ export async function POST(request: Request) {
   }
 
   // 获取被编辑的消息
-  const editedMessage = await db.query.messages.findFirst({
-    where: eq(messages.id, messageId),
-  });
+  // Try to find by ID first (for messages loaded from DB), then by content (for newly created messages)
+  let editedMessage = null;
+  
+  // Check if messageId looks like a valid UUID
+  const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  if (messageId && uuidRegex.test(messageId)) {
+    editedMessage = await db.query.messages.findFirst({
+      where: eq(messages.id, messageId),
+    });
+  }
+  
+  // If not found by ID, try to find by content + projectId + role
+  if (!editedMessage && originalContent) {
+    editedMessage = await db.query.messages.findFirst({
+      where: and(
+        eq(messages.projectId, projectId),
+        eq(messages.role, 'user'),
+        eq(messages.content, originalContent)
+      ),
+      orderBy: (messages, { desc }) => [desc(messages.createdAt)],
+    });
+  }
 
   if (!editedMessage) {
     return new Response("Message not found", { status: 404 });

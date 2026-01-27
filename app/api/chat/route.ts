@@ -8,6 +8,10 @@ import * as blob from "@/lib/blob";
 import { chatWorkflow } from "@/lib/agent/chat-workflow";
 import { isValidModelId, DEFAULT_MODEL, type ModelId } from "@/lib/models/config";
 
+// Chat workflow can involve multiple tool calls including image generation
+// Set a generous timeout of 10 minutes for complex game generation
+export const maxDuration = 600;
+
 export async function POST(request: Request) {
   // 验证用户身份
   const { userId } = await auth();
@@ -99,10 +103,22 @@ export async function POST(request: Request) {
   });
 
   // 构建消息历史
-  const coreMessages: ModelMessage[] = historyMessages.map((m) => ({
-    role: m.role as "user" | "assistant",
-    content: m.content,
-  }));
+  // Note: For Gemini 3, we only include text content to avoid thought_signature errors.
+  // Tool call history is not included because Gemini 3 requires thought signatures
+  // for multi-turn tool calling, and these are ephemeral/encrypted.
+  // The current file state is already provided via fileList in the system prompt.
+  const coreMessages: ModelMessage[] = historyMessages
+    .filter((m) => {
+      // Include all user messages
+      if (m.role === "user") return true;
+      // For assistant messages, only include if there's meaningful text content
+      // Skip messages that only contain tool calls with no text
+      return m.content && m.content.trim().length > 0;
+    })
+    .map((m) => ({
+      role: m.role as "user" | "assistant",
+      content: m.content,
+    }));
 
   // 添加当前用户消息
   coreMessages.push({ role: "user", content: message });
