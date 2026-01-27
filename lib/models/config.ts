@@ -21,8 +21,8 @@ export const MODELS = {
     gatewayId: 'google/gemini-3-pro-preview',
     googleSdkId: 'gemini-3-pro-preview',
     isPaid: true,
-    inputCostUsdPerMtok: 1.25,
-    outputCostUsdPerMtok: 5.00,
+    inputCostUsdPerMtok: 2.00,
+    outputCostUsdPerMtok: 12.00,
   },
 } as const;
 
