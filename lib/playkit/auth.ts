@@ -1,4 +1,4 @@
-const PLAYKIT_API = 'https://lab-staging.playkit.ai/';
+const PLAYKIT_API = 'https://lab-staging.playkit.ai';
 
 /**
  * 使用 Clerk token 获取 PlayKit player token
