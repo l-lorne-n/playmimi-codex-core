@@ -21,7 +21,9 @@
       "Bash(pnpm list:*)",
       "Bash(curl:*)",
       "Bash(pnpm add:*)",
-      "Bash(ls:*)"
+      "Bash(ls:*)",
+      "WebFetch(domain:unpkg.com)",
+      "WebFetch(domain:app.unpkg.com)"
     ]
   }
 }

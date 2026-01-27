@@ -328,8 +328,13 @@ console.log('🎮 Mimo - Waiting for game generation...');`,
       <SandpackProvider
         template={isReactProject ? "react" : "static"}
         files={sandpackFiles}
+        customSetup={isReactProject ? {
+          dependencies: {
+            'playkit-sdk': 'latest',
+          },
+        } : undefined}
         options={{
-          externalResources: [
+          externalResources: isReactProject ? [] : [
             'https://unpkg.com/playkit-sdk@latest/dist/playkit-sdk.umd.js',
           ],
         }}

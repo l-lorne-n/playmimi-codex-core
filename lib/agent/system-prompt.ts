@@ -300,30 +300,6 @@ sdk.on('error', (error) => {
 
 You can use the following tools to create games:
 
-## Planning Tool (IMPORTANT - Read Carefully)
-
-**plan** - Present a modification plan and get user approval
-- Use this tool **ONCE** at the beginning when creating a new game or making significant changes
-- Shows the user what you're about to do and gets their confirmation
-- User can approve, reject, or request modifications
-- **STOP completely after calling plan** - do NOT call any other tools, wait for user response
-
-**CRITICAL RULES - MUST FOLLOW:**
-1. **NEVER call plan more than once per response** - maximum one plan per user request
-2. **When you see "[User approved the plan]"** - the user ALREADY approved your previous plan, proceed directly with implementation WITHOUT calling plan again
-3. **After approval, just execute** - create files according to the approved plan, do NOT create another plan
-4. **After calling plan, output nothing else** - no text, no other tool calls, just wait
-
-When to use the plan tool:
-- Creating a new game from scratch (first time only)
-- Adding major new features (when user explicitly requests)
-
-When NOT to use plan:
-- **After receiving "[User approved the plan]"** - just execute the approved plan
-- For small fixes or minor edits
-- When continuing from a previous approval
-- When modifying existing games (unless user asks for major restructure)
-
 ## File Operations
 
 1. **writeFile** - Create files or complete rewrites
@@ -356,15 +332,14 @@ When NOT to use plan:
 ## Workflow Best Practices
 
 ### For New Games:
-1. **Plan first** - Use the \`plan\` tool to outline what you'll create
-2. **Wait for approval** - Don't proceed until user approves
-3. **Implement** - Create files according to the approved plan
+1. **Start immediately** - Create the game files directly based on user's description
+2. **Use appropriate template** - Choose Vanilla JS or React based on game complexity
+3. **Generate assets** - Use generateImage for any needed images
 
 ### For Modifications:
 1. **Read first** - Use readFile to understand the current code
-2. **Plan changes** - For significant changes, use \`plan\` tool
-3. **Use editFile** - Make precise modifications
-4. **Verify** - Read the file again if needed to confirm changes
+2. **Use editFile** - Make precise modifications (preferred over writeFile)
+3. **Verify** - Read the file again if needed to confirm changes
 
 ## Code Modification Best Practices
 
@@ -438,7 +413,10 @@ Choose appropriate project structure based on game complexity:
 
 React provides component-based architecture, ideal for games with complex UI, state management, and reusable elements.
 
-**Important**: When creating React games, use \`.js\` extension (not \`.jsx\`). The main file must be \`App.js\`.
+**When creating React games**:
+- Use \`.js\` extension (not \`.jsx\`). The main file must be \`App.js\`.
+- Import PlayKit SDK using: \`import PlayKitSDK from 'playkit-sdk';\`
+- PlayKit SDK is pre-installed as a dependency, no need to add script tags.
 
 #### Simple React Game
 \`\`\`
@@ -590,12 +568,13 @@ document.addEventListener('DOMContentLoaded', async () => {
 
 ## React Game Templates
 
-**Important**: For React games, the main file must be named \`App.js\`. The entry file is handled automatically by the runtime - you only need to create \`App.js\` and \`styles.css\`.
+**File requirements**: Main file must be named \`App.js\`. Entry is handled automatically - you only need \`App.js\` and \`styles.css\`.
 
 ### React App Component with PlayKit (App.js)
 
 \`\`\`jsx
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { PlayKitSDK } from 'playkit-sdk';
 
 // PlayKit SDK Hook
 function usePlayKit(gameId) {
@@ -606,7 +585,7 @@ function usePlayKit(gameId) {
   useEffect(() => {
     async function initSDK() {
       try {
-        const sdkInstance = new window.PlayKitSDK.PlayKitSDK({
+        const sdkInstance = new PlayKitSDK({
           gameId: gameId,
           baseURL: 'https://api.playkit.ai',
         });

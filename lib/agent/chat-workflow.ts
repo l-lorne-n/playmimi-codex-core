@@ -302,19 +302,6 @@ async function generateStep(
 
   // Define tools
   const tools = {
-    plan: {
-      description: "Before making significant changes, present a modification plan to the user for approval. User can approve, reject, or request modifications. ALWAYS use this tool before creating or modifying multiple files.",
-      inputSchema: z.object({
-        title: z.string().describe("Plan title - brief description of what will be done"),
-        steps: z.array(z.object({
-          action: z.enum(["create", "modify", "delete", "generate_image", "other"]).describe("Action type"),
-          target: z.string().describe("Target (file path or description)"),
-          description: z.string().describe("Detailed description of this step"),
-        })).describe("List of planned steps"),
-        summary: z.string().optional().describe("Additional notes, considerations, or technical approach"),
-      }),
-      // No execute function - HITL pattern: forwards to client for user confirmation
-    },
     writeFile: {
       description: "Create a new file or completely rewrite an existing file. Use editFile instead when making small changes to existing files.",
       inputSchema: z.object({
