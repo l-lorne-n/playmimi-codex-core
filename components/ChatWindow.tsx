@@ -818,12 +818,13 @@ export function ChatWindow({
             );
           })}
 
-          {/* Only show "Thinking..." when loading and no text has been received yet */}
+          {/* Only show "Thinking..." when loading and no content has been received yet */}
           {isLoading && (() => {
             const lastMessage = messages[messages.length - 1];
-            const hasAssistantText = lastMessage?.role === 'assistant' &&
-              lastMessage.parts?.some(p => p.type === 'text' && p.text);
-            return !hasAssistantText;
+            // Hide thinking if we have any content (text or tool calls)
+            const hasAnyContent = lastMessage?.role === 'assistant' &&
+              lastMessage.parts?.length > 0;
+            return !hasAnyContent;
           })() && (
             <div className="flex gap-3 justify-start">
               <div className="bg-zinc-100 rounded-2xl px-4 py-3">

@@ -316,10 +316,10 @@ async function generateStep(
       // No execute function - HITL pattern: forwards to client for user confirmation
     },
     writeFile: {
-      description: "Create a new file or completely rewrite an existing file. For existing files, prefer using editFile for incremental modifications.",
+      description: "Create a new file or completely rewrite an existing file. Use editFile instead when making small changes to existing files.",
       inputSchema: z.object({
         path: z.string().describe("File path"),
-        content: z.string().describe("File content"),
+        content: z.string().describe("Complete file content"),
       }),
       execute: async ({ path, content }: { path: string; content: string }) => {
         await ensureNewVersion();

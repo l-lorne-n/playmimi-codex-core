@@ -20,7 +20,8 @@
       "WebFetch(domain:gist.github.com)",
       "Bash(pnpm list:*)",
       "Bash(curl:*)",
-      "Bash(pnpm add:*)"
+      "Bash(pnpm add:*)",
+      "Bash(ls:*)"
     ]
   }
 }
