@@ -9,7 +9,7 @@ import { GamePreview } from '@/components/GamePreview';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Loader } from '@/components/ai-elements/loader';
 import { cn } from '@/lib/utils';
-import { Plus, MessageSquare, PanelRightOpen, PanelRightClose, MoreHorizontal, Trash2, Maximize2, X } from 'lucide-react';
+import { Plus, MessageSquare, PanelRightOpen, PanelRightClose, MoreHorizontal, Trash2, Maximize2, X, Globe, GlobeLock } from 'lucide-react';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -17,12 +17,17 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { getStoredToken } from '@/lib/playkit/auth';
+import { PublishDialog } from '@/components/PublishDialog';
 
 interface Project {
   id: string;
   title: string;
   currentVersion: number;
   playkitGameId: string;
+  isPublished?: boolean;
+  publishedAt?: string;
+  viewCount?: number;
+  playCount?: number;
 }
 
 interface ToolCall {
@@ -70,6 +75,7 @@ export default function ProjectEditorPage({
   const [error, setError] = useState<string | null>(null);
   const [showPreview, setShowPreview] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [showPublishDialog, setShowPublishDialog] = useState(false);
   const [sidebarProjects, setSidebarProjects] = useState<SidebarProject[]>([]);
   const [initialPrompt, setInitialPrompt] = useState<string | null>(null);
 
@@ -248,6 +254,22 @@ if (typeof localStorage !== 'undefined') {
     }
   }
 
+  // 处理发布状态变化
+  function handlePublishChange(
+    isPublished: boolean,
+    stats?: { viewCount: number; playCount: number; publishedAt?: string }
+  ) {
+    if (project) {
+      setProject({
+        ...project,
+        isPublished,
+        publishedAt: stats?.publishedAt || (isPublished ? new Date().toISOString() : undefined),
+        viewCount: stats?.viewCount ?? project.viewCount,
+        playCount: stats?.playCount ?? project.playCount,
+      });
+    }
+  }
+
   useEffect(() => {
     if (isLoaded && isSignedIn) {
       loadProject();
@@ -395,6 +417,31 @@ if (typeof localStorage !== 'undefined') {
             </span>
           )}
           <div className="flex-1" />
+          {/* Publish 按钮 */}
+          {hasFiles && (
+            <Button
+              variant={project?.isPublished ? "default" : "outline"}
+              size="sm"
+              onClick={() => setShowPublishDialog(true)}
+              className={cn(
+                project?.isPublished
+                  ? "bg-green-600 hover:bg-green-700 text-white"
+                  : "text-zinc-600"
+              )}
+            >
+              {project?.isPublished ? (
+                <>
+                  <Globe className="h-4 w-4 mr-2" />
+                  Published
+                </>
+              ) : (
+                <>
+                  <GlobeLock className="h-4 w-4 mr-2" />
+                  Publish
+                </>
+              )}
+            </Button>
+          )}
           {hasFiles && (
             <Button
               variant="ghost"
@@ -492,6 +539,16 @@ if (typeof localStorage !== 'undefined') {
             />
           </div>
         </div>
+      )}
+
+      {/* Publish 弹窗 */}
+      {project && (
+        <PublishDialog
+          open={showPublishDialog}
+          onOpenChange={setShowPublishDialog}
+          project={project}
+          onPublishChange={handlePublishChange}
+        />
       )}
     </div>
   );

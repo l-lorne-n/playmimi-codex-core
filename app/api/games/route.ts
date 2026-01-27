@@ -1,0 +1,38 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { db, projects } from '@/lib/db';
+import { eq, desc } from 'drizzle-orm';
+
+/**
+ * GET /api/games
+ * 获取已发布的游戏列表（公开 API，无需认证）
+ */
+export async function GET(request: NextRequest) {
+  const url = new URL(request.url);
+  const limit = Math.min(parseInt(url.searchParams.get('limit') || '12'), 50);
+
+  try {
+    const publishedGames = await db.query.projects.findMany({
+      where: eq(projects.isPublished, true),
+      orderBy: [desc(projects.publishedAt)],
+      limit,
+      columns: {
+        id: true,
+        title: true,
+        playkitGameId: true,
+        currentVersion: true,
+        publishedAt: true,
+        createdAt: true,
+      },
+    });
+
+    return NextResponse.json({
+      games: publishedGames,
+    });
+  } catch (error) {
+    console.error('Failed to fetch published games:', error);
+    return NextResponse.json(
+      { error: 'Failed to fetch games' },
+      { status: 500 }
+    );
+  }
+}

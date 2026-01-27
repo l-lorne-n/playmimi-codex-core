@@ -12,7 +12,7 @@ export async function register() {
   }
 
   registerOTel({
-    serviceName: 'playmimi',
+    serviceName: 'mimo',
     traceExporter: new LangfuseExporter(),
   });
 }

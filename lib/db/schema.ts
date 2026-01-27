@@ -1,4 +1,4 @@
-import { pgTable, text, timestamp, integer, json, uuid } from 'drizzle-orm/pg-core';
+import { pgTable, text, timestamp, integer, json, uuid, boolean } from 'drizzle-orm/pg-core';
 
 // ToolCall 类型
 export interface ToolCall {
@@ -15,6 +15,10 @@ export const projects = pgTable('projects', {
   title: text('title').notNull(),
   currentVersion: integer('current_version').notNull().default(0),
   playkitGameId: text('playkit_game_id').notNull(),
+  isPublished: boolean('is_published').notNull().default(false),
+  publishedAt: timestamp('published_at'),
+  viewCount: integer('view_count').notNull().default(0),
+  playCount: integer('play_count').notNull().default(0),
   createdAt: timestamp('created_at').notNull().defaultNow(),
   updatedAt: timestamp('updated_at').notNull().defaultNow(),
 });

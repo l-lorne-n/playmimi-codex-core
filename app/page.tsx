@@ -8,7 +8,8 @@ import { Textarea } from '@/components/ui/textarea';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Loader } from '@/components/ai-elements/loader';
 import { cn } from '@/lib/utils';
-import { Plus, MessageSquare, ChevronDown, MoreHorizontal, Trash2 } from 'lucide-react';
+import { Plus, MessageSquare, ChevronDown, MoreHorizontal, Trash2, Gamepad2 } from 'lucide-react';
+import Image from 'next/image';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -16,7 +17,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 
-const PENDING_PROMPT_KEY = 'playmimi_pending_prompt';
+const PENDING_PROMPT_KEY = 'mimo_pending_prompt';
 
 interface Project {
   id: string;
@@ -24,6 +25,14 @@ interface Project {
   currentVersion: number;
   createdAt: string;
   updatedAt: string;
+}
+
+interface PublishedGame {
+  id: string;
+  title: string;
+  playkitGameId: string;
+  currentVersion: number;
+  publishedAt: string;
 }
 
 const CYCLING_IDEAS = [
@@ -41,8 +50,10 @@ export default function HomePage() {
   const { openSignIn } = useClerk();
   const [description, setDescription] = useState('');
   const [projects, setProjects] = useState<Project[]>([]);
+  const [publishedGames, setPublishedGames] = useState<PublishedGame[]>([]);
   const [isCreating, setIsCreating] = useState(false);
   const [isLoadingProjects, setIsLoadingProjects] = useState(false);
+  const [isLoadingGames, setIsLoadingGames] = useState(false);
   const [showAllProjects, setShowAllProjects] = useState(false);
   const hasCheckedPendingRef = useRef(false);
   const [currentIdeaIndex, setCurrentIdeaIndex] = useState(0);
@@ -61,6 +72,11 @@ export default function HomePage() {
       loadProjects();
     }
   }, [isSignedIn]);
+
+  // 加载已发布的游戏（公开，无需登录）
+  useEffect(() => {
+    loadPublishedGames();
+  }, []);
 
   // 登录后检查是否有待发送的 prompt
   useEffect(() => {
@@ -88,6 +104,19 @@ export default function HomePage() {
       console.error('Failed to load projects:', error);
     } finally {
       setIsLoadingProjects(false);
+    }
+  }
+
+  async function loadPublishedGames() {
+    setIsLoadingGames(true);
+    try {
+      const res = await fetch('/api/games?limit=8');
+      const data = await res.json();
+      setPublishedGames(data.games || []);
+    } catch (error) {
+      console.error('Failed to load published games:', error);
+    } finally {
+      setIsLoadingGames(false);
     }
   }
 
@@ -157,25 +186,21 @@ export default function HomePage() {
     <div className="flex h-screen bg-white">
       {/* 左侧边栏 */}
       <aside className="w-56 border-r border-zinc-200 flex flex-col bg-zinc-50">
-        {/* Organization Switcher */}
+        {/* Logo */}
         <div className="p-3 border-b border-zinc-200">
-          {isSignedIn ? (
-            <OrganizationSwitcher
-              appearance={{
-                elements: {
-                  rootBox: 'w-full',
-                  organizationSwitcherTrigger: 'w-full justify-between px-3 py-2 rounded-md border border-zinc-200 hover:bg-zinc-100',
-                },
-              }}
-              hidePersonal={false}
-              afterCreateOrganizationUrl="/"
-              afterSelectOrganizationUrl="/"
+          <button
+            onClick={() => router.push('/')}
+            className="flex items-center gap-2 px-2 py-1 hover:opacity-80 transition-opacity"
+          >
+            <Image
+              src="/image/header_logo.png"
+              alt="Mimo"
+              width={32}
+              height={32}
+              className="rounded"
             />
-          ) : (
-            <div className="flex items-center gap-2 px-3 py-2">
-              <span className="text-lg font-semibold">PlayMimi</span>
-            </div>
-          )}
+            <span className="text-lg font-semibold">Mimo</span>
+          </button>
         </div>
 
         {/* New Chat 按钮 */}
@@ -273,63 +298,119 @@ export default function HomePage() {
 
       {/* 主内容区 */}
       <main className="flex-1 flex flex-col">
-        {/* 顶部导航 - 简洁版 */}
+        {/* 顶部导航 */}
         <header className="h-12 border-b border-zinc-200 flex items-center px-4">
           <div className="flex-1" />
-          <div className="flex items-center gap-2">
-            {isSignedIn && <UserButton afterSignOutUrl="/" />}
+          <div className="flex items-center gap-3">
+            {isSignedIn && (
+              <>
+                <OrganizationSwitcher
+                  appearance={{
+                    elements: {
+                      rootBox: '',
+                      organizationSwitcherTrigger: 'px-3 py-1.5 rounded-md border border-zinc-200 hover:bg-zinc-100',
+                    },
+                  }}
+                  hidePersonal={false}
+                  afterCreateOrganizationUrl="/"
+                  afterSelectOrganizationUrl="/"
+                />
+                <UserButton afterSignOutUrl="/" />
+              </>
+            )}
           </div>
         </header>
 
-        {/* 内容区 - 居中的输入框 */}
-        <div className="flex-1 flex flex-col items-center justify-center px-4">
-          <div className="w-full max-w-2xl">
-            <div className="text-center mb-8">
-              <h1 className="text-3xl font-semibold text-zinc-900 mb-2">
-                你想创造什么？
-              </h1>
-              <div className="h-8 overflow-hidden">
-                <p
-                  key={currentIdeaIndex}
-                  className="text-lg text-zinc-500 animate-in fade-in slide-in-from-bottom-2 duration-500"
-                >
-                  {CYCLING_IDEAS[currentIdeaIndex]}
-                </p>
-              </div>
-            </div>
-
-            <form onSubmit={handleSubmit}>
-              <div className="relative border border-zinc-200 rounded-xl shadow-sm focus-within:border-zinc-400 focus-within:ring-1 focus-within:ring-zinc-400">
-                <Textarea
-                  value={description}
-                  onChange={(e) => setDescription(e.target.value)}
-                  placeholder="描述你的游戏创意..."
-                  className="min-h-[120px] resize-none border-0 focus-visible:ring-0 text-base rounded-xl pr-20"
-                  disabled={isCreating}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && !e.shiftKey) {
-                      e.preventDefault();
-                      handleSubmit(e);
-                    }
-                  }}
-                />
-                <div className="absolute bottom-3 right-3">
-                  <Button
-                    type="submit"
-                    size="sm"
-                    disabled={!description.trim() || isCreating}
-                    className="rounded-lg"
+        {/* 内容区 - 可滚动 */}
+        <div className="flex-1 overflow-y-auto">
+          {/* 居中的输入框 */}
+          <div className="flex flex-col items-center justify-center px-4 py-16 min-h-[60vh]">
+            <div className="w-full max-w-2xl">
+              <div className="text-center mb-8">
+                <h1 className="text-3xl font-semibold text-zinc-900 mb-2">
+                  你想创造什么？
+                </h1>
+                <div className="h-8 overflow-hidden">
+                  <p
+                    key={currentIdeaIndex}
+                    className="text-lg text-zinc-500 animate-in fade-in slide-in-from-bottom-2 duration-500"
                   >
-                    {isCreating ? (
-                      <Loader className="h-4 w-4" />
-                    ) : (
-                      '创建'
-                    )}
-                  </Button>
+                    {CYCLING_IDEAS[currentIdeaIndex]}
+                  </p>
                 </div>
               </div>
-            </form>
+
+              <form onSubmit={handleSubmit}>
+                <div className="relative border border-zinc-200 rounded-xl shadow-sm focus-within:border-zinc-400 focus-within:ring-1 focus-within:ring-zinc-400">
+                  <Textarea
+                    value={description}
+                    onChange={(e) => setDescription(e.target.value)}
+                    placeholder="描述你的游戏创意..."
+                    className="min-h-[120px] resize-none border-0 focus-visible:ring-0 text-base rounded-xl pr-20"
+                    disabled={isCreating}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && !e.shiftKey) {
+                        e.preventDefault();
+                        handleSubmit(e);
+                      }
+                    }}
+                  />
+                  <div className="absolute bottom-3 right-3">
+                    <Button
+                      type="submit"
+                      size="sm"
+                      disabled={!description.trim() || isCreating}
+                      className="rounded-lg"
+                    >
+                      {isCreating ? (
+                        <Loader className="h-4 w-4" />
+                      ) : (
+                        '创建'
+                      )}
+                    </Button>
+                  </div>
+                </div>
+              </form>
+            </div>
           </div>
+
+          {/* New Games Section */}
+          {publishedGames.length > 0 && (
+            <div className="border-t border-zinc-200 px-4 py-8">
+              <div className="max-w-5xl mx-auto">
+                <div className="flex items-center gap-2 mb-6">
+                  <Gamepad2 className="h-5 w-5 text-zinc-600" />
+                  <h2 className="text-lg font-semibold text-zinc-900">New Games</h2>
+                </div>
+
+                {isLoadingGames ? (
+                  <div className="flex justify-center py-8">
+                    <Loader className="h-6 w-6" />
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+                    {publishedGames.map((game) => (
+                      <button
+                        key={game.id}
+                        onClick={() => router.push(`/play/${game.id}`)}
+                        className="group text-left p-4 rounded-xl border border-zinc-200 hover:border-zinc-300 hover:shadow-md transition-all bg-white"
+                      >
+                        <div className="aspect-video bg-gradient-to-br from-zinc-100 to-zinc-200 rounded-lg mb-3 flex items-center justify-center">
+                          <Gamepad2 className="h-8 w-8 text-zinc-400 group-hover:text-zinc-500 transition-colors" />
+                        </div>
+                        <h3 className="font-medium text-zinc-900 truncate">
+                          {game.title}
+                        </h3>
+                        <p className="text-xs text-zinc-500 mt-1">
+                          {new Date(game.publishedAt).toLocaleDateString()}
+                        </p>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
         </div>
       </main>
     </div>

@@ -15,8 +15,33 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "PlayMimi - AI 原生游戏创作平台",
-  description: "通过对话，零门槛创建 AI 原生游戏",
+  title: "Mimo - Making freer, personalized game",
+  description: "Making freer, personalized game.",
+  metadataBase: new URL("https://mimo.play.ki"),
+  icons: {
+    icon: "/image/header_logo.png",
+    shortcut: "/image/header_logo.png",
+    apple: "/image/header_logo.png",
+  },
+  openGraph: {
+    title: "Mimo",
+    description: "Making freer, personalized game.",
+    url: "https://mimo.play.ki",
+    siteName: "Mimo",
+    locale: "en_US",
+    type: "website",
+    images: ["/image/mimo_logo.png"],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Mimo",
+    description: "Making freer, personalized game.",
+    images: ["/image/mimo_logo.png"],
+  },
+  robots: {
+    index: true,
+    follow: true,
+  },
 };
 
 export default function RootLayout({
