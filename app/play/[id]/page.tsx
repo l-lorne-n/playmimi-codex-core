@@ -115,10 +115,12 @@ export default function PlayPage({
     version: number,
     fileMap: Record<string, string>
   ) {
-    // 构建资源路径到 URL 的映射
+    // 构建资源路径到 URL 的映射（排除代码文件）
     const assetUrlMap: Record<string, string> = {};
+    const codeFiles = ['index.html', 'style.css', 'styles.css', 'script.js', 'App.js'];
     for (const [path, url] of Object.entries(fileMap)) {
-      if (!['index.html', 'style.css', 'script.js'].includes(path)) {
+      // 排除主要代码文件和所有 JS 文件，其他都是资源
+      if (!codeFiles.includes(path) && !path.endsWith('.js')) {
         assetUrlMap[path] = url;
       }
     }
@@ -159,6 +161,33 @@ export default function PlayPage({
           .then(r => r.ok ? r.text() : null)
           .then(content => { if (content) files.js = replaceAssetPaths(content); })
       );
+    }
+
+    // Load React files
+    if (fileMap['App.js']) {
+      fetchPromises.push(
+        fetch(fileMap['App.js'])
+          .then(r => r.ok ? r.text() : null)
+          .then(content => { if (content) files['App.js'] = replaceAssetPaths(content); })
+      );
+    }
+    // Load styles.css for React projects
+    if (fileMap['styles.css']) {
+      fetchPromises.push(
+        fetch(fileMap['styles.css'])
+          .then(r => r.ok ? r.text() : null)
+          .then(content => { if (content) files.css = replaceAssetPaths(content); })
+      );
+    }
+    // Load other JS files (game/config.js, components, etc.)
+    for (const [path, url] of Object.entries(fileMap)) {
+      if (path.endsWith('.js') && !['script.js', 'App.js'].includes(path)) {
+        fetchPromises.push(
+          fetch(url)
+            .then(r => r.ok ? r.text() : null)
+            .then(content => { if (content) files[path] = replaceAssetPaths(content); })
+        );
+      }
     }
 
     await Promise.all(fetchPromises);

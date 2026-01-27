@@ -314,6 +314,15 @@ body {
 console.log('🎮 Mimo - Waiting for game generation...');`,
         };
       }
+
+      // Include other JS files (game/config.js, game/ui.js, etc.)
+      for (const [path, content] of Object.entries(files)) {
+        if (content && path.endsWith('.js') && path !== 'script.js' && !path.includes('App.js')) {
+          // Ensure path starts with /
+          const sandpackPath = path.startsWith('/') ? path : `/${path}`;
+          result[sandpackPath] = { code: content };
+        }
+      }
     }
 
     return result;

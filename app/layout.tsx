@@ -33,13 +33,20 @@ export const metadata: Metadata = {
     siteName: "Mimo",
     locale: "en_US",
     type: "website",
-    images: ["/image/mimo_logo.png"],
+    images: [
+      {
+        url: "/OpenGraph.png",
+        width: 1200,
+        height: 630,
+        alt: "Mimo - Making AI games with ease",
+      },
+    ],
   },
   twitter: {
     card: "summary_large_image",
     title: "Mimo",
     description: "Making freer, personalized game.",
-    images: ["/image/mimo_logo.png"],
+    images: ["/OpenGraph.png"],
   },
   robots: {
     index: true,

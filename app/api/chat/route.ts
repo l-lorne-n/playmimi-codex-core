@@ -126,22 +126,28 @@ export async function POST(request: Request) {
   });
 
   // 构建消息历史
-  // Note: For Gemini 3, we only include text content to avoid thought_signature errors.
-  // Tool call history is not included because Gemini 3 requires thought signatures
-  // for multi-turn tool calling, and these are ephemeral/encrypted.
-  // The current file state is already provided via fileList in the system prompt.
-  const coreMessages: ModelMessage[] = historyMessages
-    .filter((m) => {
-      // Include all user messages
-      if (m.role === "user") return true;
-      // For assistant messages, only include if there's meaningful text content
-      // Skip messages that only contain tool calls with no text
-      return m.content && m.content.trim().length > 0;
-    })
-    .map((m) => ({
-      role: m.role as "user" | "assistant",
-      content: m.content,
-    }));
+  // Now we properly include tool calls using rawMessages saved from AI SDK's response.messages
+  // This preserves thought_signatures needed by Gemini 3 models for multi-turn tool calling
+  const coreMessages: ModelMessage[] = [];
+
+  for (const m of historyMessages) {
+    if (m.role === "user") {
+      // User messages are simple text
+      coreMessages.push({ role: "user", content: m.content });
+    } else if (m.role === "assistant") {
+      // For assistant messages, prefer rawMessages if available (includes tool calls + thought signatures)
+      if (m.rawMessages && Array.isArray(m.rawMessages) && m.rawMessages.length > 0) {
+        // Use complete AI SDK messages (preserves tool calls and thought signatures)
+        for (const rawMsg of m.rawMessages) {
+          coreMessages.push(rawMsg as ModelMessage);
+        }
+      } else if (m.content && m.content.trim().length > 0) {
+        // Fallback for old messages without rawMessages: use text content only
+        coreMessages.push({ role: "assistant", content: m.content });
+      }
+      // Note: messages with only tool calls but no rawMessages will be skipped (legacy data)
+    }
+  }
 
   // 添加当前用户消息
   coreMessages.push({ role: "user", content: message });

@@ -1,12 +1,19 @@
 import { pgTable, text, timestamp, integer, json, uuid, boolean } from 'drizzle-orm/pg-core';
 
-// ToolCall 类型
+// ToolCall 类型 (legacy, for backward compatibility)
 export interface ToolCall {
   id: string;
   toolName: string;
   input: Record<string, unknown>;
   output?: unknown;
 }
+
+// AI SDK ModelMessage 类型 (用于保存完整的消息历史)
+// 这是简化版本，完整版本来自 "ai" 包
+export type StoredModelMessage = {
+  role: "user" | "assistant" | "tool";
+  content: unknown; // string | ContentPart[]
+};
 
 // projects 表
 export const projects = pgTable('projects', {
@@ -37,7 +44,9 @@ export const messages = pgTable('messages', {
     .references(() => projects.id, { onDelete: 'cascade' }),
   role: text('role', { enum: ['user', 'assistant'] }).notNull(),
   content: text('content').notNull(),
-  toolCalls: json('tool_calls').$type<ToolCall[]>(),
+  toolCalls: json('tool_calls').$type<ToolCall[]>(), // legacy: 简化的tool call记录
+  // 完整的AI SDK消息格式，用于正确重建对话历史（包括tool calls和thought signatures）
+  rawMessages: json('raw_messages').$type<StoredModelMessage[]>(),
   versionCreated: integer('version_created'), // 此消息触发创建的版本号
   versionBefore: integer('version_before'), // 发送消息时的版本号
   createdAt: timestamp('created_at').notNull().defaultNow(),

@@ -87,11 +87,13 @@ interface ToolCallData {
 
 /**
  * Save Assistant message to database - with automatic retry
+ * Now also saves rawMessages for complete tool call history (including thought signatures)
  */
 async function saveAssistantMessageStep(
   projectId: string,
   content: string,
   toolCalls: ToolCallData[],
+  rawMessages: ModelMessage[] | undefined,
   versionCreated: number | undefined,
   versionBefore: number
 ) {
@@ -108,11 +110,14 @@ async function saveAssistantMessageStep(
       toolName: tc.toolName,
       input: tc.args,
     })),
+    // Store complete AI SDK messages for proper multi-turn reconstruction
+    // This preserves thought signatures needed by Gemini 3 models
+    rawMessages: rawMessages as unknown as import("@/lib/db/schema").StoredModelMessage[],
     versionCreated,
     versionBefore,
   });
 
-  console.log("[saveAssistantMessageStep] Assistant message saved to database");
+  console.log("[saveAssistantMessageStep] Assistant message saved to database, rawMessages:", rawMessages?.length || 0);
 
   return { success: true };
 }
@@ -259,6 +264,8 @@ async function generateStep(
   toolCalls: Array<{ toolCallId: string; toolName: string; args: Record<string, unknown> }>;
   newVersion?: number;
   usage?: { promptTokens: number; completionTokens: number };
+  // 完整的AI SDK消息格式，用于保存到数据库（包括thought signatures等）
+  responseMessages?: ModelMessage[];
 }> {
   "use step";
 
@@ -674,15 +681,21 @@ async function generateStep(
       completionTokens: finalUsage.outputTokens,
     } : undefined;
 
+    // Get the complete response messages (includes tool calls with thought signatures for Gemini)
+    // This is critical for multi-turn tool calling with Gemini 3 models
+    const responseData = await result.response;
+    const responseMessages = responseData?.messages as ModelMessage[] | undefined;
+
     console.log("[generateStep] Stream completed, collected:", {
       textLength: fullText.length,
       toolCallsCount: toolCalls.length,
       toolNames: toolCalls.map(tc => tc.toolName),
       newVersion: newVersionCreated,
       usage,
+      responseMessagesCount: responseMessages?.length,
     });
 
-    return { text: fullText, toolCalls, newVersion: newVersionCreated, usage };
+    return { text: fullText, toolCalls, newVersion: newVersionCreated, usage, responseMessages };
   } finally {
     // Ensure writer is closed
     await writer.close();
@@ -740,11 +753,13 @@ export async function chatWorkflow(
 
   // 2. Save assistant message to database (persistence guaranteed by step)
   // Version management is handled in generateStep (new version created on first write)
+  // Now also saves rawMessages for complete tool call history (including thought signatures)
   console.log("[chatWorkflow] Saving assistant message...");
   await saveAssistantMessageStep(
     projectId,
     result.text,
     result.toolCalls || [],
+    result.responseMessages,  // Complete AI SDK messages for multi-turn reconstruction
     result.newVersion,  // Use new version number returned by generateStep
     version
   );
