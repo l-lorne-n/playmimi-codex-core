@@ -123,3 +123,50 @@
     @apply bg-background text-foreground;
   }
 }
+
+/* Sandpack Preview 样式修复 */
+.sp-wrapper {
+  height: 100% !important;
+}
+
+.sp-layout {
+  height: 100% !important;
+  border: none !important;
+}
+
+.sp-preview {
+  height: 100% !important;
+}
+
+.sp-preview-container {
+  height: 100% !important;
+  background: transparent !important;
+}
+
+.sp-preview-iframe {
+  height: 100% !important;
+}
+
+/* 移除 Sandpack 底部多余空间 */
+.sp-stack {
+  height: 100% !important;
+}
+
+/* Console 样式修复 */
+.sp-console {
+  height: 100% !important;
+}
+
+/* 隐藏 "Open in CodeSandbox" 按钮 */
+.sp-preview-actions,
+[title="Open in CodeSandbox"],
+[aria-label="Open in CodeSandbox"],
+button[title*="CodeSandbox"],
+button[title*="Sandbox"] {
+  display: none !important;
+}
+
+/* 隐藏 Sandpack 底部工具栏 */
+.sp-bridge-frame {
+  display: none !important;
+}

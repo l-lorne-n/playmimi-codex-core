@@ -12,7 +12,6 @@ import {
   TaskTrigger,
   TaskContent,
   TaskItem,
-  TaskItemFile,
 } from '@/components/ai-elements/task';
 import {
   Commit,
@@ -36,7 +35,7 @@ import {
   getToolOrDynamicToolName,
   type UIMessage,
 } from 'ai';
-import { Send, Pencil, X, Check, FileIcon } from 'lucide-react';
+import { Send, Pencil, X, Check } from 'lucide-react';
 import type { ToolCall } from '@/lib/db/schema';
 
 interface ChatWindowProps {
@@ -58,27 +57,12 @@ interface ChatWindowProps {
 }
 
 // 工具名称到友好显示的映射
-const toolDisplayInfo: Record<string, { title: string; getDescription: (input: Record<string, unknown>) => string }> = {
-  writeFile: {
-    title: 'Making logics',
-    getDescription: (input) => `${input.path || 'file'}`,
-  },
-  readFile: {
-    title: 'Reading file',
-    getDescription: (input) => `${input.path || 'file'}`,
-  },
-  deleteFile: {
-    title: 'Removing logics',
-    getDescription: (input) => `${input.path || 'file'}`,
-  },
-  listFiles: {
-    title: 'Understanding game',
-    getDescription: () => '',
-  },
-  generateImage: {
-    title: 'Making visuals',
-    getDescription: (input) => `${input.filename || 'image'}`,
-  },
+const toolDisplayInfo: Record<string, { title: string }> = {
+  writeFile: { title: 'Making logics' },
+  readFile: { title: 'Reading file' },
+  deleteFile: { title: 'Removing logics' },
+  listFiles: { title: 'Understanding game' },
+  generateImage: { title: 'Making visuals' },
 };
 
 // 获取消息文本内容
@@ -105,11 +89,9 @@ function renderMessagePart(part: UIMessage['parts'][number], index: number) {
   if (isToolUIPart(part)) {
     const toolName = getToolOrDynamicToolName(part);
     const toolInfo = toolDisplayInfo[toolName];
-    const input = (part.input ?? {}) as Record<string, unknown>;
 
     // 获取友好的显示信息
     const title = toolInfo?.title || toolName;
-    const description = toolInfo?.getDescription(input) || '';
 
     // 根据状态显示不同的指示器
     const isComplete = part.state === 'output-available';
@@ -118,21 +100,13 @@ function renderMessagePart(part: UIMessage['parts'][number], index: number) {
 
     return (
       <Task key={index} defaultOpen={false}>
-        <TaskTrigger title={`${title}${description ? `: ${description}` : ''}`} />
+        <TaskTrigger title={title} />
         <TaskContent>
           <TaskItem>
             {isRunning && <span className="text-yellow-600">Running...</span>}
             {isComplete && <span className="text-green-600">Completed</span>}
             {isError && <span className="text-red-600">Failed</span>}
           </TaskItem>
-          {description && (
-            <TaskItem>
-              <TaskItemFile>
-                <FileIcon className="h-3 w-3" />
-                <span>{description}</span>
-              </TaskItemFile>
-            </TaskItem>
-          )}
         </TaskContent>
       </Task>
     );
@@ -224,16 +198,18 @@ function VersionCard({
 }) {
   if (filesChanged.length === 0) return null;
 
+  const displayVersion = version > 0 ? `v${version}` : 'New';
+
   return (
     <Commit defaultOpen={false}>
       <CommitHeader>
         <CommitInfo>
           <CommitMessage>
-            Generated {projectTitle || 'Project'} v{version}
+            Generated {projectTitle || 'Game'}
           </CommitMessage>
           <CommitMetadata>
             <span className="text-xs bg-green-100 text-green-700 px-2 py-0.5 rounded">
-              v{version}
+              {displayVersion}
             </span>
             <span>{filesChanged.length} files</span>
           </CommitMetadata>
@@ -256,45 +232,93 @@ function VersionCard({
   );
 }
 
+// 从消息 parts 中提取文件变更（用于实时显示）
+function extractFilesFromParts(parts: UIMessage['parts']): Array<{ path: string; status: 'added' | 'deleted' }> {
+  const files: Array<{ path: string; status: 'added' | 'deleted' }> = [];
+
+  for (const part of parts) {
+    if (isToolUIPart(part)) {
+      const toolName = getToolOrDynamicToolName(part);
+      if (toolName === 'writeFile' || toolName === 'deleteFile' || toolName === 'generateImage') {
+        const input = (part.input ?? {}) as Record<string, unknown>;
+        const path = (input.path || input.filename) as string;
+        if (path) {
+          files.push({
+            path: toolName === 'generateImage' ? `assets/${path}` : path,
+            status: toolName === 'deleteFile' ? 'deleted' : 'added',
+          });
+        }
+      }
+    }
+  }
+
+  return files;
+}
+
 // 助手消息组件
 function AssistantMessage({
   message,
   versionCreated,
   projectTitle,
   toolCalls,
+  isStreaming,
 }: {
   message: UIMessage;
   versionCreated?: number;
   projectTitle?: string;
   toolCalls?: ToolCall[];
+  isStreaming?: boolean;
 }) {
+  // 从数据库 toolCalls 或实时 parts 中提取文件变更
   const filesChanged = useMemo(() => {
-    if (!toolCalls) return [];
-    return toolCalls
-      .filter((tc) => tc.toolName === 'writeFile' || tc.toolName === 'deleteFile')
-      .map((tc) => ({
-        path: (tc.input as { path?: string })?.path || 'unknown',
-        status: tc.toolName === 'deleteFile' ? 'deleted' as const : 'added' as const,
-      }));
-  }, [toolCalls]);
+    // 优先使用数据库中的 toolCalls（已完成的消息）
+    if (toolCalls && toolCalls.length > 0) {
+      return toolCalls
+        .filter((tc) => tc.toolName === 'writeFile' || tc.toolName === 'deleteFile' || tc.toolName === 'generateImage')
+        .map((tc) => ({
+          path: tc.toolName === 'generateImage'
+            ? `assets/${(tc.input as { filename?: string })?.filename || 'image'}`
+            : (tc.input as { path?: string })?.path || 'unknown',
+          status: tc.toolName === 'deleteFile' ? 'deleted' as const : 'added' as const,
+        }));
+    }
+
+    // 否则从消息 parts 中实时提取（流式响应）
+    return extractFilesFromParts(message.parts);
+  }, [toolCalls, message.parts]);
+
+  // 检查是否所有工具都已完成
+  const allToolsComplete = useMemo(() => {
+    for (const part of message.parts) {
+      if (isToolUIPart(part)) {
+        if (part.state !== 'output-available') {
+          return false;
+        }
+      }
+    }
+    return true;
+  }, [message.parts]);
+
+  // 只在流结束后且有文件变更时显示版本卡片
+  const showVersionCard = !isStreaming && allToolsComplete && filesChanged.length > 0;
 
   return (
     <div className="flex flex-col gap-3">
-      {/* 版本卡片 - 如果有文件变更 */}
-      {versionCreated && filesChanged.length > 0 && (
-        <VersionCard
-          version={versionCreated}
-          projectTitle={projectTitle}
-          filesChanged={filesChanged}
-        />
-      )}
-
       {/* 消息内容 */}
       <div className="flex gap-3 justify-start">
         <div className="max-w-[85%] rounded-2xl px-4 py-3 bg-zinc-100 text-zinc-900 space-y-3">
           {message.parts.map((part, i) => renderMessagePart(part, i))}
         </div>
       </div>
+
+      {/* 版本卡片 - 放在消息下方，流结束后显示 */}
+      {showVersionCard && (
+        <VersionCard
+          version={versionCreated || 0}
+          projectTitle={projectTitle}
+          filesChanged={filesChanged}
+        />
+      )}
     </div>
   );
 }
@@ -467,7 +491,7 @@ export function ChatWindow({
             </div>
           )}
 
-          {messages.map((message) => {
+          {messages.map((message, index) => {
             const meta = messageMetaRef.current.get(message.id);
 
             if (message.role === 'user') {
@@ -481,6 +505,10 @@ export function ChatWindow({
               );
             }
 
+            // 判断是否是当前正在流式响应的消息
+            const isLastMessage = index === messages.length - 1;
+            const isCurrentlyStreaming = isLastMessage && isLoading;
+
             return (
               <AssistantMessage
                 key={message.id}
@@ -488,6 +516,7 @@ export function ChatWindow({
                 versionCreated={meta?.versionCreated}
                 projectTitle={projectTitle}
                 toolCalls={meta?.toolCalls}
+                isStreaming={isCurrentlyStreaming}
               />
             );
           })}

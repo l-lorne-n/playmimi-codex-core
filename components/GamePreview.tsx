@@ -206,6 +206,7 @@ console.log('🎮 PlayMimi - 等待生成游戏...');`,
                 <SandpackPreview
                   showNavigator={false}
                   showRefreshButton={true}
+                  showOpenInCodeSandbox={false}
                   style={{ height: '100%' }}
                 />
               </motion.div>
