@@ -172,3 +172,8 @@
 .sp-console {
   height: 100% !important;
 }
+
+/* 动画填充模式 */
+.fill-mode-forwards {
+  animation-fill-mode: forwards;
+}
