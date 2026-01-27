@@ -1,4 +1,4 @@
-import { type ModelMessage } from "ai";
+import { type ModelMessage, isStaticToolUIPart, getStaticToolName, type UIMessage } from "ai";
 import { start } from "workflow/api";
 import { auth } from "@clerk/nextjs/server";
 import { db, projects, messages } from "@/lib/db";
@@ -7,6 +7,12 @@ import { buildSystemPrompt } from "@/lib/agent/system-prompt";
 import * as blob from "@/lib/blob";
 import { chatWorkflow } from "@/lib/agent/chat-workflow";
 import { isValidModelId, DEFAULT_MODEL, type ModelId } from "@/lib/models/config";
+
+// Plan approval constants (shared with frontend)
+const PLAN_APPROVAL = {
+  APPROVED: 'APPROVED: User approved the plan. Proceed with implementation.',
+  REJECTED: 'REJECTED: User rejected the plan.',
+} as const;
 
 // Chat workflow can involve multiple tool calls including image generation
 // Set a generous timeout of 10 minutes for complex game generation
@@ -32,20 +38,8 @@ export async function POST(request: Request) {
 
   const body = await request.json();
 
-  // AI SDK 6 sends messages with parts-based structure
-  interface MessagePart {
-    type: string;
-    text?: string;
-  }
-  interface IncomingMessage {
-    id: string;
-    role: string;
-    content?: string;
-    parts?: MessagePart[];
-  }
-
   const { messages: incomingMessages } = body as {
-    messages: IncomingMessage[];
+    messages: UIMessage[];
   };
 
   if (!projectId || !incomingMessages?.length) {
@@ -53,22 +47,51 @@ export async function POST(request: Request) {
     return new Response("Missing projectId or messages", { status: 400 });
   }
 
-  // Get the latest user message
-  const lastMessage = incomingMessages[incomingMessages.length - 1];
-  if (lastMessage.role !== 'user') {
-    return new Response("Last message must be from user", { status: 400 });
+  // Check if this is a HITL continuation (plan tool with result)
+  // When user approves/rejects via addToolOutput, the assistant message will have the tool result
+  let isHITLContinuation = false;
+  let planApproved = false;
+
+  for (const msg of incomingMessages) {
+    if (msg.role === 'assistant' && msg.parts) {
+      for (const part of msg.parts) {
+        if (isStaticToolUIPart(part) && getStaticToolName(part) === 'plan') {
+          if (part.state === 'output-available' && part.output) {
+            isHITLContinuation = true;
+            const output = String(part.output);
+            planApproved = output.startsWith('APPROVED');
+            console.log("[chat] HITL continuation detected, plan approved:", planApproved);
+          }
+        }
+      }
+    }
   }
 
-  // Extract text from parts or fallback to content
+  // Get the latest user message (for normal flow)
+  const lastMessage = incomingMessages[incomingMessages.length - 1];
+
+  // Extract text from user message or handle HITL
   let message: string;
-  if (lastMessage.parts) {
-    message = lastMessage.parts
-      .filter((p) => p.type === 'text' && p.text)
-      .map((p) => p.text)
-      .join('');
-  } else if (lastMessage.content) {
-    message = lastMessage.content;
+  if (isHITLContinuation) {
+    // For HITL, create a synthetic message based on approval status
+    message = planApproved
+      ? "[User approved the plan] Please proceed with the implementation."
+      : "[User rejected the plan] Please ask what changes they would like.";
+  } else if (lastMessage.role === 'user') {
+    // Normal user message
+    if (lastMessage.parts) {
+      message = lastMessage.parts
+        .filter((p): p is { type: 'text'; text: string } => p.type === 'text' && 'text' in p)
+        .map((p) => p.text)
+        .join('');
+    } else {
+      return new Response("User message has no content", { status: 400 });
+    }
   } else {
+    return new Response("Last message must be from user or HITL continuation", { status: 400 });
+  }
+
+  if (!message) {
     return new Response("Message has no content", { status: 400 });
   }
 

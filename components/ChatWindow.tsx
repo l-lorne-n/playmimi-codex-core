@@ -428,19 +428,28 @@ function AssistantMessage({
         // Special handling for plan tool (Human-in-the-Loop)
         if (toolName === 'plan') {
           const planInput = part.input as PlanInput | undefined;
-          const isComplete = part.state === 'output-available';
-          const isStreaming = part.state === 'input-streaming' || part.state === 'input-available';
+          const isStreaming = part.state === 'input-streaming';
+          const isWaitingForApproval = part.state === 'input-available'; // No execute = waits for client
+          const hasResult = part.state === 'output-available';
 
-          // Check if plan output indicates waiting for approval
-          const planOutput = part.output as { status?: string; plan?: PlanInput } | undefined;
-          const isWaitingApproval = isComplete && planOutput?.status === 'waiting_for_approval';
-          const planData = planOutput?.plan || planInput;
+          // Check approval status from output
+          const outputStr = typeof part.output === 'string' ? part.output : '';
+          const isApproved = hasResult && outputStr.startsWith('APPROVED');
+          const isRejected = hasResult && outputStr.startsWith('REJECTED');
 
           // Debug logging
-          console.log('[ChatWindow] Plan tool detected:', { state: part.state, input: planInput, output: planOutput, toolCallId });
+          console.log('[ChatWindow] Plan tool detected:', {
+            state: part.state,
+            input: planInput,
+            output: part.output,
+            toolCallId,
+            isWaitingForApproval,
+            isApproved,
+            isRejected
+          });
 
           // If still streaming or no plan data, show loading state
-          if (isStreaming || !planData?.title) {
+          if (isStreaming || !planInput?.title) {
             result.push(
               <div key={`plan-loading-${keyIndex}`} className="my-2 p-4 border border-zinc-200 rounded-xl bg-zinc-50">
                 <div className="flex items-center gap-2 text-zinc-500">
@@ -453,15 +462,16 @@ function AssistantMessage({
             continue;
           }
 
+          // Show plan approval card
           result.push(
             <div key={`plan-${keyIndex}`} className="my-2">
               <PlanApprovalCard
-                plan={planData}
+                plan={planInput}
                 toolCallId={toolCallId}
                 onApprove={() => onPlanApprove?.(toolCallId)}
                 onReject={() => onPlanReject?.(toolCallId)}
-                isApproved={false}
-                isRejected={false}
+                isApproved={isApproved}
+                isRejected={isRejected}
               />
             </div>
           );
@@ -576,21 +586,30 @@ export function ChatWindow({
     [projectId, selectedModel]
   );
 
-  const { messages, sendMessage, setMessages, status, error, stop } = useChat({
+  const { messages, sendMessage, setMessages, status, error, stop, addToolOutput } = useChat({
     transport,
   });
 
   // Handle plan approval (Human-in-the-Loop)
-  // Since WorkflowChatTransport may not support addToolOutput, we send a special message instead
   const handlePlanApprove = async (toolCallId: string) => {
     console.log('[ChatWindow] Approving plan:', toolCallId);
-    sendMessage({ text: `[PLAN_APPROVED:${toolCallId}] 继续执行计划` });
+    await addToolOutput({
+      toolCallId,
+      tool: 'plan',
+      output: PLAN_APPROVAL.APPROVED,
+    });
+    sendMessage();
   };
 
   // Handle plan rejection (Human-in-the-Loop)
   const handlePlanReject = async (toolCallId: string) => {
     console.log('[ChatWindow] Rejecting plan:', toolCallId);
-    sendMessage({ text: `[PLAN_REJECTED:${toolCallId}] 请根据我的需求调整计划` });
+    await addToolOutput({
+      toolCallId,
+      tool: 'plan',
+      output: PLAN_APPROVAL.REJECTED,
+    });
+    sendMessage();
   };
 
   // 加载初始消息
@@ -799,7 +818,13 @@ export function ChatWindow({
             );
           })}
 
-          {isLoading && (
+          {/* Only show "Thinking..." when loading and no text has been received yet */}
+          {isLoading && (() => {
+            const lastMessage = messages[messages.length - 1];
+            const hasAssistantText = lastMessage?.role === 'assistant' &&
+              lastMessage.parts?.some(p => p.type === 'text' && p.text);
+            return !hasAssistantText;
+          })() && (
             <div className="flex gap-3 justify-start">
               <div className="bg-zinc-100 rounded-2xl px-4 py-3">
                 <div className="flex items-center gap-2">
