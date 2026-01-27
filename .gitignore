@@ -136,3 +136,6 @@ dist
 .pnp.*
 .vercel
 .env*.local
+
+# Sentry Config File
+.env.sentry-build-plugin

@@ -196,6 +196,9 @@ async function generateStep(
     messages,
     tools,
     stopWhen: stepCountIs(10),
+    experimental_telemetry:{
+      isEnabled:true
+    }
   });
 
   // 将流数据写入 workflow 流

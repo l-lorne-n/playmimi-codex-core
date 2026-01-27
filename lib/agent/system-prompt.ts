@@ -4,13 +4,14 @@
  */
 
 // PlayKit SDK 文档摘要（硬编码，后续可从 API 获取）
+// TODO: RETRIEVE GAME ID LATER
 const PLAYKIT_SDK_DOCUMENTATION = `
 # PlayKit SDK 使用指南
 
 ## 初始化
 \`\`\`javascript
 const sdk = new PlayKitSDK.PlayKitSDK({
-  gameId: 'your-game-id',
+  gameId: 'ac28ec12-9f26-4306-8ce2-a766ad048148',
 });
 await sdk.initialize();
 // SDK 会自动使用 localStorage['shared_token'] 进行认证

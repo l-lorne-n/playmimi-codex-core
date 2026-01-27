@@ -32,7 +32,7 @@ export async function POST(request: NextRequest) {
   };
 
   // 获取 PlayKit Game ID（MVP: 使用硬编码的统一 Game ID）
-  const playkitGameId = process.env.NEXT_PUBLIC_PLAYKIT_GAME_ID || 'mvp-game-id';
+  const playkitGameId = process.env.NEXT_PUBLIC_PLAYKIT_GAME_ID || 'ac28ec12-9f26-4306-8ce2-a766ad048148';
 
   // 创建项目
   const [project] = await db

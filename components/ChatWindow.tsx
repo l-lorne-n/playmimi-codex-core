@@ -295,12 +295,17 @@ export function ChatWindow({
 }: ChatWindowProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const [input, setInput] = useState('');
-  const [hasAutoSent, setHasAutoSent] = useState(false);
+
+  // 使用 ref 追踪已发送的初始 prompt，避免 React 严格模式下重复发送
+  const hasAutoSentRef = useRef(false);
 
   // 存储初始消息的元数据（toolCalls, versionCreated等）
   const messageMetaRef = useRef<
     Map<string, { toolCalls?: ToolCall[]; versionCreated?: number; versionBefore?: number }>
   >(new Map());
+
+  // 追踪已处理的 tool call IDs，避免重复触发 onToolCall
+  const processedToolCallsRef = useRef<Set<string>>(new Set());
 
   // 初始化消息元数据
   useEffect(() => {
@@ -348,13 +353,18 @@ export function ChatWindow({
 
   const isLoading = status === 'streaming' || status === 'submitted';
 
-  // 监听工具调用
+  // 监听工具调用（使用 ref 追踪已处理的 tool calls，避免重复触发）
   useEffect(() => {
     const lastMessage = messages[messages.length - 1];
     if (lastMessage?.role === 'assistant' && lastMessage.parts) {
       for (const part of lastMessage.parts) {
         if (isStaticToolUIPart(part) && part.state === 'input-available') {
-          onToolCall?.(getStaticToolName(part), part.input);
+          // 使用 toolCallId 作为唯一标识，避免重复处理
+          const toolCallId = 'toolCallId' in part ? (part as { toolCallId: string }).toolCallId : null;
+          if (toolCallId && !processedToolCallsRef.current.has(toolCallId)) {
+            processedToolCallsRef.current.add(toolCallId);
+            onToolCall?.(getStaticToolName(part), part.input);
+          }
         }
       }
     }
@@ -370,13 +380,13 @@ export function ChatWindow({
     }
   }, [messages]);
 
-  // 自动发送初始 prompt
+  // 自动发送初始 prompt（使用 ref 避免 React 严格模式下重复发送）
   useEffect(() => {
-    if (initialPrompt && !hasAutoSent && messages.length === 0) {
-      setHasAutoSent(true);
+    if (initialPrompt && !hasAutoSentRef.current && messages.length === 0) {
+      hasAutoSentRef.current = true;
       sendMessage({ text: initialPrompt });
     }
-  }, [initialPrompt, hasAutoSent, messages.length, sendMessage]);
+  }, [initialPrompt, messages.length, sendMessage]);
 
   // 处理发送
   function handleSend() {
@@ -400,15 +410,18 @@ export function ChatWindow({
         throw new Error('Failed to edit message');
       }
 
-      // 清空本地消息
+      // 清空本地消息和元数据
+      // 注意：不重置 hasLoadedInitial，防止父组件刷新时重新加载旧消息
       setMessages([]);
-      setHasLoadedInitial(false);
-
-      // 通知父组件刷新
-      onMessageEdit?.();
+      messageMetaRef.current.clear();
+      processedToolCallsRef.current.clear();
 
       // 发送编辑后的消息
       sendMessage({ text: newContent });
+
+      // 通知父组件刷新项目数据（版本号、文件等）
+      // 由于 hasLoadedInitial 仍为 true，不会覆盖当前聊天消息
+      onMessageEdit?.();
     } catch (err) {
       console.error('Failed to edit message:', err);
     }
@@ -417,8 +430,8 @@ export function ChatWindow({
   return (
     <div className={cn('flex flex-col h-full bg-white', className)}>
       {/* 消息列表 */}
-      <ScrollArea className="flex-1 p-4" ref={scrollRef}>
-        <div className="max-w-3xl mx-auto space-y-4">
+      <ScrollArea className="flex-1" ref={scrollRef}>
+        <div className="max-w-3xl mx-auto space-y-4 p-4 pt-6">
           {messages.length === 0 && !initialPrompt && (
             <div className="text-center text-zinc-400 py-12">
               Start a conversation to create your game...
