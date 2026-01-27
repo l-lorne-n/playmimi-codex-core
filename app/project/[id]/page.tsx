@@ -544,11 +544,13 @@ if (typeof localStorage !== 'undefined') {
               onMessageEdit={() => loadProject()}
               onFinish={() => {
                 console.log('[ProjectPage] Chat finished, waiting for DB save...');
-                // 等待一小段时间确保数据库写入完成
-                setTimeout(() => {
+                // 等待 workflow step 完成数据库写入
+                // workflow 中的 saveAssistantMessageStep 和版本更新都是异步的
+                setTimeout(async () => {
                   console.log('[ProjectPage] Reloading project...');
-                  loadProject();
-                }, 500);
+                  await loadProject();
+                  console.log('[ProjectPage] Project reloaded, version:', project?.currentVersion);
+                }, 800);
               }}
               onStreamingChange={setIsStreaming}
               onTitleGenerated={handleTitleGenerated}

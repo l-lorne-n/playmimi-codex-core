@@ -355,6 +355,9 @@ export function ChatWindow({
   // 追踪已处理的 tool call IDs，避免重复触发 onToolCall
   const processedToolCallsRef = useRef<Set<string>>(new Set());
 
+  // 追踪是否正在编辑消息（用于跳过消息恢复逻辑）
+  const isEditingRef = useRef(false);
+
   // 初始化消息元数据
   useEffect(() => {
     const metaMap = new Map<
@@ -417,7 +420,8 @@ export function ChatWindow({
       });
 
       // 如果 useChat 的消息为空但 initialMessages 有数据，说明消息丢失了，需要恢复
-      if (messages.length === 0 && initialMessages.length > 0) {
+      // 但如果正在编辑消息，则不恢复（编辑时会清空消息并发送新的）
+      if (messages.length === 0 && initialMessages.length > 0 && !isEditingRef.current) {
         console.log('[ChatWindow] Messages lost, restoring from initialMessages');
         const uiMessages: UIMessage[] = initialMessages.map((m) => ({
           id: m.id,
@@ -521,7 +525,11 @@ export function ChatWindow({
   // 处理消息编辑
   async function handleEditMessage(messageId: string, newContent: string) {
     try {
-      // 调用编辑 API
+      // 标记正在编辑，防止消息恢复逻辑干扰
+      isEditingRef.current = true;
+      console.log('[ChatWindow] Starting message edit, messageId:', messageId);
+
+      // 调用编辑 API（删除被编辑消息及之后的所有消息，回滚版本）
       const res = await fetch('/api/chat/edit', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -532,20 +540,31 @@ export function ChatWindow({
         throw new Error('Failed to edit message');
       }
 
+      const editResult = await res.json();
+      console.log('[ChatWindow] Edit API response:', editResult);
+
       // 清空本地消息和元数据
-      // 注意：不重置 hasLoadedInitial，防止父组件刷新时重新加载旧消息
       setMessages([]);
       messageMetaRef.current.clear();
       processedToolCallsRef.current.clear();
 
-      // 发送编辑后的消息
+      // 发送编辑后的消息（这会开始新的对话流程）
+      // 新版本号会在 workflow 中的 ensureNewVersion 创建
       sendMessage({ text: newContent });
 
-      // 通知父组件刷新项目数据（版本号、文件等）
-      // 由于 hasLoadedInitial 仍为 true，不会覆盖当前聊天消息
+      // 通知父组件刷新项目数据
+      // 这主要是为了更新版本号显示和文件预览
+      // 注意：新的版本号会在 onFinish 时通过 loadProject 获取
       onMessageEdit?.();
+
+      // 延迟清除编辑标记，确保新消息已开始流式传输
+      setTimeout(() => {
+        isEditingRef.current = false;
+        console.log('[ChatWindow] Edit mode cleared');
+      }, 1000);
     } catch (err) {
       console.error('Failed to edit message:', err);
+      isEditingRef.current = false;
     }
   }
 

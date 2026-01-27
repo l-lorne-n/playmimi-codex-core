@@ -315,8 +315,8 @@ document.addEventListener('DOMContentLoaded', async () => {
 - \`gemini-2.5-pro\` - 文本生成
 
 **图像模型**:
-- \`flux-1-schnell\` - 图像生成（推荐）
-- \`nano-banana\` - 图像生成
+- \`flux-1-schnell\` - 图像生成（推荐）(图片尺寸仅可以为1024x1024，1024x1792或1792x1025)
+- \`nano-banana\` - 图像生成()
 
 # 重要提醒
 
