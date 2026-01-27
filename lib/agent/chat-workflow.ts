@@ -197,18 +197,57 @@ async function generateImageStep(
 
 /**
  * LLM 生成步骤 - 带自动重试
+ * 版本管理：第一次写操作时创建新版本，后续操作在新版本下进行
  */
 async function generateStep(
   systemPrompt: string,
   messages: ModelMessage[],
   projectId: string,
   version: number
-) {
+): Promise<{
+  text: string;
+  toolCalls: Array<{ toolCallId: string; toolName: string; args: Record<string, unknown> }>;
+  newVersion?: number;
+}> {
   "use step";
 
   // 获取可写流（写入 SSE 格式字符串）
   const writable = getWritable<string>();
   const writer = writable.getWriter();
+
+  // 版本管理状态
+  let workingVersion = version;
+  let newVersionCreated: number | undefined = undefined;
+
+  /**
+   * 确保新版本已创建（首次写操作时调用）
+   * 复制当前版本到新版本，并更新 DB
+   */
+  async function ensureNewVersion(): Promise<number> {
+    if (newVersionCreated !== undefined) {
+      return newVersionCreated;
+    }
+
+    const newVersion = version + 1;
+    console.log(`[generateStep] First write detected, creating version ${newVersion}`);
+
+    // 复制当前版本到新版本
+    await blob.copyVersion(projectId, version, newVersion);
+
+    // 更新数据库版本号
+    const { db, projects } = await import("@/lib/db");
+    const { eq } = await import("drizzle-orm");
+    await db.update(projects).set({
+      currentVersion: newVersion,
+      updatedAt: new Date(),
+    }).where(eq(projects.id, projectId));
+
+    workingVersion = newVersion;
+    newVersionCreated = newVersion;
+
+    console.log(`[generateStep] Version ${newVersion} created and DB updated`);
+    return newVersion;
+  }
 
   // 定义工具
   const tools = {
@@ -219,7 +258,8 @@ async function generateStep(
         content: z.string().describe("文件内容"),
       }),
       execute: async ({ path, content }: { path: string; content: string }) => {
-        return writeFileStep(projectId, version, path, content);
+        await ensureNewVersion();
+        return writeFileStep(projectId, workingVersion, path, content);
       },
     },
     readFile: {
@@ -228,14 +268,15 @@ async function generateStep(
         path: z.string().describe("文件路径"),
       }),
       execute: async ({ path }: { path: string }) => {
-        return readFileStep(projectId, version, path);
+        // 读取使用工作版本（如果已创建新版本则读新版本，否则读原版本）
+        return readFileStep(projectId, workingVersion, path);
       },
     },
     listFiles: {
       description: "列出项目所有文件",
       inputSchema: z.object({}),
       execute: async () => {
-        return listFilesStep(projectId, version);
+        return listFilesStep(projectId, workingVersion);
       },
     },
     deleteFile: {
@@ -244,7 +285,8 @@ async function generateStep(
         path: z.string().describe("文件路径"),
       }),
       execute: async ({ path }: { path: string }) => {
-        return deleteFileStep(projectId, version, path);
+        await ensureNewVersion();
+        return deleteFileStep(projectId, workingVersion, path);
       },
     },
     generateImage: {
@@ -266,7 +308,8 @@ async function generateStep(
         path: string;
         size?: "256x256" | "512x512" | "1024x1024";
       }) => {
-        return generateImageStep(projectId, version, prompt, path, size);
+        await ensureNewVersion();
+        return generateImageStep(projectId, workingVersion, prompt, path, size);
       },
     },
   };
@@ -323,13 +366,14 @@ async function generateStep(
       textLength: fullText.length,
       toolCallsCount: toolCalls.length,
       toolNames: toolCalls.map(tc => tc.toolName),
+      newVersion: newVersionCreated,
     });
   } finally {
     // 确保关闭 writer
     await writer.close();
   }
 
-  return { text: fullText, toolCalls };
+  return { text: fullText, toolCalls, newVersion: newVersionCreated };
 }
 
 // ============================================
