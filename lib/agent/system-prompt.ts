@@ -60,7 +60,7 @@ PlayKit 是一个针对游戏开发场景简化的 AI 开发平台，使游戏�
 document.addEventListener('DOMContentLoaded', async () => {
   const sdk = new PlayKitSDK.PlayKitSDK({
     gameId: '${gameId}',
-    baseURL: 'https://lab-staging.playkit.ai',
+    baseURL: 'https://api.playkit.ai',
   });
 
   try {
@@ -293,7 +293,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   // 初始化 SDK
   const sdk = new PlayKitSDK.PlayKitSDK({
     gameId: '${gameId}',
-    baseURL: 'https://lab-staging.playkit.ai',
+    baseURL: 'https://api.playkit.ai',
   });
 
   try {
