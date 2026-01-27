@@ -1,4 +1,22 @@
-const PLAYKIT_API = 'https://lab-staging.playkit.ai';
+const PLAYKIT_PRODUCTION = 'https://api.playkit.ai';
+const PLAYKIT_STAGING = 'https://lab-staging.playkit.ai';
+
+// 根据环境变量决定使用哪个 API，默认为 PRODUCTION
+const isProduction = process.env.NEXT_PUBLIC_ENVIRONMENT !== 'STAGING';
+const PLAYKIT_API = isProduction ? PLAYKIT_PRODUCTION : PLAYKIT_STAGING;
+
+/**
+ * 根据当前环境规范化 PlayKit URL
+ * - PRODUCTION: lab-staging.playkit.ai -> api.playkit.ai
+ * - STAGING: api.playkit.ai -> lab-staging.playkit.ai
+ */
+export function normalizePlaykitUrl(content: string): string {
+  if (isProduction) {
+    return content.replace(/lab-staging\.playkit\.ai/g, 'api.playkit.ai');
+  } else {
+    return content.replace(/api\.playkit\.ai/g, 'lab-staging.playkit.ai');
+  }
+}
 
 /**
  * 使用 Clerk token 获取 PlayKit player token

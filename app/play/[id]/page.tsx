@@ -12,7 +12,7 @@ import {
   PopoverTrigger,
 } from '@/components/ui/popover';
 import { ArrowLeft, Maximize2, X, ThumbsUp, MessageSquare, Check } from 'lucide-react';
-import { getStoredToken } from '@/lib/playkit/auth';
+import { getStoredToken, normalizePlaykitUrl } from '@/lib/playkit/auth';
 
 interface GameFiles {
   html?: string;
@@ -116,7 +116,7 @@ export default function PlayPage({
       }
     }
 
-    // 替换代码中的资源路径为实际 URL
+    // 替换代码中的资源路径为实际 URL，并规范化 PlayKit URL
     function replaceAssetPaths(content: string): string {
       let result = content;
       for (const [path, url] of Object.entries(assetUrlMap)) {
@@ -125,7 +125,8 @@ export default function PlayPage({
         result = result.replace(new RegExp(`url\\(["']?${escapedPath}["']?\\)`, 'g'), `url("${url}")`);
         result = result.replace(new RegExp(`(["'])${escapedPath}\\1`, 'g'), `$1${url}$1`);
       }
-      return result;
+      // 根据环境规范化 PlayKit API URL
+      return normalizePlaykitUrl(result);
     }
 
     const files: GameFiles = {};

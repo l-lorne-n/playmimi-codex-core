@@ -17,7 +17,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { getStoredToken, getStoredBalance, fetchAndStorePlayerToken } from '@/lib/playkit/auth';
+import { getStoredToken, getStoredBalance, fetchAndStorePlayerToken, normalizePlaykitUrl } from '@/lib/playkit/auth';
 import { PublishPopover } from '@/components/PublishPopover';
 import Image from 'next/image';
 
@@ -170,7 +170,7 @@ export default function ProjectEditorPage({
         }
       }
 
-      // 替换代码中的资源路径为实际 URL
+      // 替换代码中的资源路径为实际 URL，并规范化 PlayKit URL
       function replaceAssetPaths(content: string): string {
         let result = content;
         for (const [path, url] of Object.entries(assetUrlMap)) {
@@ -183,7 +183,8 @@ export default function ProjectEditorPage({
           // 匹配 JS 中的字符串 "path" 或 'path'（用于动态加载）
           result = result.replace(new RegExp(`(["'])${escapedPath}\\1`, 'g'), `$1${url}$1`);
         }
-        return result;
+        // 根据环境规范化 PlayKit API URL
+        return normalizePlaykitUrl(result);
       }
 
       const files: GameFiles = {};

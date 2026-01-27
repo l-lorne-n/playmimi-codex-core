@@ -38,7 +38,8 @@ interface PublishedGame {
   publishedAt: string;
 }
 
-const CYCLING_IDEAS = [
+// 预设的游戏创意
+const PRESET_IDEAS = [
   '明太宗批奏折模拟器',
   '异星的未知连线',
   '开一家魔药店',
@@ -46,6 +47,51 @@ const CYCLING_IDEAS = [
   '时间旅行咖啡馆',
   '量子猫咪养成',
 ];
+
+// 形容词库
+const ADJECTIVES = [
+  '神秘', '复古', '赛博朋克', '奇幻', '末日', '蒸汽朋克',
+  '像素风', '治愈系', '硬核', '休闲', '烧脑', '沙盒',
+  'roguelike', '极简', '暗黑', '可爱', '科幻', '古风',
+];
+
+// 经典游戏机制要素
+const CLASSIC_ELEMENTS = [
+  '叙事', '分支选择', '解谜', '局内构筑', '回合制',
+  '单位空间管理', 'TCG', '数值成长', '指令式战斗',
+  '资源分配', '社交养成', '时间门', '放置', '电子宠物',
+  '塔防', 'roguelike', '弹幕', '节奏', '物理模拟',
+];
+
+// RP/文游主题
+const RP_THEMES = [
+  '昏君', '恋综', '实习生', '远古部落', '末日幸存者',
+  '宫廷', '江湖侠客', '星际舰长', '咖啡店老板', '侦探',
+  '魔法学徒', '时间旅行者', '地下城主', '偶像经纪人',
+  '外星大使', '中世纪领主', '赛博黑客', '炼金术士',
+];
+
+// RP/文游后缀
+const RP_SUFFIXES = ['模拟器', '文游', 'RP'];
+
+// 生成经典游戏创意
+function generateClassicIdea(): string {
+  const adj = ADJECTIVES[Math.floor(Math.random() * ADJECTIVES.length)];
+  const el1 = CLASSIC_ELEMENTS[Math.floor(Math.random() * CLASSIC_ELEMENTS.length)];
+  let el2 = CLASSIC_ELEMENTS[Math.floor(Math.random() * CLASSIC_ELEMENTS.length)];
+  // 确保两个要素不同
+  while (el2 === el1) {
+    el2 = CLASSIC_ELEMENTS[Math.floor(Math.random() * CLASSIC_ELEMENTS.length)];
+  }
+  return `${adj}${el1} + ${el2}`;
+}
+
+// 生成 RP/文游创意
+function generateRPIdea(): string {
+  const theme = RP_THEMES[Math.floor(Math.random() * RP_THEMES.length)];
+  const suffix = RP_SUFFIXES[Math.floor(Math.random() * RP_SUFFIXES.length)];
+  return `${theme}${suffix}`;
+}
 
 export default function HomePage() {
   const router = useRouter();
@@ -60,26 +106,51 @@ export default function HomePage() {
   const [isLoadingGames, setIsLoadingGames] = useState(false);
   const [showAllProjects, setShowAllProjects] = useState(false);
   const hasCheckedPendingRef = useRef(false);
-  const [currentIdeaIndex, setCurrentIdeaIndex] = useState(0);
-  const [prevIdeaIndex, setPrevIdeaIndex] = useState<number | null>(null);
-  const [isAnimating, setIsAnimating] = useState(false);
+  const [currentIdea, setCurrentIdea] = useState(PRESET_IDEAS[0]);
+  const [prevIdea, setPrevIdea] = useState<string | null>(null);
   const [balance, setBalance] = useState<number | null>(null);
   const hasFetchedBalanceRef = useRef(false);
+  const ideaIndexRef = useRef(0); // 追踪预设创意的索引
+  const isGeneratingModeRef = useRef(false); // 是否进入AI生成模式
+  const generateModeRef = useRef<'classic' | 'rp'>('classic'); // 当前生成模式
 
   // 循环切换游戏创意
   useEffect(() => {
     const interval = setInterval(() => {
-      setIsAnimating(true);
-      setPrevIdeaIndex(currentIdeaIndex);
-      setCurrentIdeaIndex((prev) => (prev + 1) % CYCLING_IDEAS.length);
-      // 动画结束后清除 prevIdeaIndex
+      setPrevIdea(currentIdea);
+
+      let nextIdea: string;
+      if (!isGeneratingModeRef.current) {
+        // 预设创意阶段
+        ideaIndexRef.current += 1;
+        if (ideaIndexRef.current >= PRESET_IDEAS.length) {
+          // 切换到 AI 生成模式
+          isGeneratingModeRef.current = true;
+          nextIdea = generateClassicIdea();
+          generateModeRef.current = 'rp'; // 下一次用 RP 模式
+        } else {
+          nextIdea = PRESET_IDEAS[ideaIndexRef.current];
+        }
+      } else {
+        // AI 生成模式：交替生成经典游戏和 RP/文游
+        if (generateModeRef.current === 'classic') {
+          nextIdea = generateClassicIdea();
+          generateModeRef.current = 'rp';
+        } else {
+          nextIdea = generateRPIdea();
+          generateModeRef.current = 'classic';
+        }
+      }
+
+      setCurrentIdea(nextIdea);
+
+      // 动画结束后清除 prevIdea
       setTimeout(() => {
-        setIsAnimating(false);
-        setPrevIdeaIndex(null);
+        setPrevIdea(null);
       }, 500);
     }, 2500);
     return () => clearInterval(interval);
-  }, [currentIdeaIndex]);
+  }, [currentIdea]);
 
   // 加载用户项目
   useEffect(() => {
@@ -376,22 +447,22 @@ export default function HomePage() {
                 </h1>
                 <div className="h-8 overflow-hidden relative">
                   {/* 退出的文本 */}
-                  {prevIdeaIndex !== null && (
+                  {prevIdea && (
                     <button
-                      key={`prev-${prevIdeaIndex}`}
-                      onClick={() => handleIdeaClick(CYCLING_IDEAS[prevIdeaIndex])}
+                      key={`prev-${prevIdea}`}
+                      onClick={() => handleIdeaClick(prevIdea)}
                       className="absolute inset-0 text-lg text-zinc-500 hover:text-zinc-700 transition-colors cursor-pointer animate-out fade-out slide-out-to-top-2 duration-500"
                     >
-                      {CYCLING_IDEAS[prevIdeaIndex]}
+                      {prevIdea}
                     </button>
                   )}
                   {/* 进入的文本 */}
                   <button
-                    key={`curr-${currentIdeaIndex}`}
-                    onClick={() => handleIdeaClick(CYCLING_IDEAS[currentIdeaIndex])}
+                    key={`curr-${currentIdea}`}
+                    onClick={() => handleIdeaClick(currentIdea)}
                     className="text-lg text-zinc-500 hover:text-zinc-700 transition-colors cursor-pointer animate-in fade-in slide-in-from-bottom-2 duration-500"
                   >
-                    {CYCLING_IDEAS[currentIdeaIndex]}
+                    {currentIdea}
                   </button>
                 </div>
               </div>
