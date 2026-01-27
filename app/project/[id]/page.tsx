@@ -282,10 +282,8 @@ if (typeof localStorage !== 'undefined') {
 
   // 处理标题生成
   function handleTitleGenerated(title: string) {
-    // 更新当前项目标题
-    if (project) {
-      setProject({ ...project, title });
-    }
+    // 使用函数式更新，避免闭包捕获过时的 project 状态
+    setProject(prev => prev ? { ...prev, title } : prev);
     // 更新侧边栏项目标题
     setSidebarProjects(prev =>
       prev.map(p => p.id === id ? { ...p, title } : p)
