@@ -476,7 +476,7 @@ if (typeof localStorage !== 'undefined') {
                   <button
                     onClick={() => router.push(`/project/${proj.id}`)}
                     className={cn(
-                      "flex-1 flex items-center gap-2 py-1 text-sm text-left min-w-0",
+                      "flex-1 flex items-center gap-2 py-1 text-sm text-left min-w-0 overflow-hidden",
                       proj.id === id
                         ? "text-zinc-900"
                         : "text-zinc-700"

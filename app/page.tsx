@@ -377,7 +377,7 @@ export default function HomePage() {
                           router.push(`/project/${project.id}`);
                           setMobileMenuOpen(false);
                         }}
-                        className="flex-1 flex items-center gap-2 py-2 md:py-1 text-sm text-zinc-700 text-left min-w-0"
+                        className="flex-1 flex items-center gap-2 py-2 md:py-1 text-sm text-zinc-700 text-left min-w-0 overflow-hidden"
                       >
                         <MessageSquare className="h-4 w-4 flex-shrink-0 opacity-50" />
                         <span className="truncate">{project.title}</span>
