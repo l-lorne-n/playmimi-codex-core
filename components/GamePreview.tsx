@@ -325,6 +325,10 @@ console.log('🎮 Mimo - Waiting for game generation...');`,
       }
     }
 
+    // Debug: 打印传入的文件和 Sandpack 文件
+    console.log('[GamePreview] files prop keys:', Object.keys(files));
+    console.log('[GamePreview] sandpackFiles keys:', Object.keys(result));
+
     return result;
   }, [files, t, isReactProject]);
 
