@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@clerk/nextjs/server';
 import { db, projects } from '@/lib/db';
-import { eq, and } from 'drizzle-orm';
+import { eq, and, isNull } from 'drizzle-orm';
 import { generateText } from 'ai';
 import { createGoogleGenerativeAI } from '@ai-sdk/google';
 
@@ -22,9 +22,9 @@ export async function POST(
 
   const { id } = await params;
 
-  // 验证项目所有权
+  // 验证项目所有权（排除已删除的项目）
   const project = await db.query.projects.findFirst({
-    where: and(eq(projects.id, id), eq(projects.userId, userId)),
+    where: and(eq(projects.id, id), eq(projects.userId, userId), isNull(projects.deletedAt)),
   });
 
   if (!project) {

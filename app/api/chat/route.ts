@@ -2,7 +2,7 @@ import { type ModelMessage, isStaticToolUIPart, getStaticToolName, type UIMessag
 import { start } from "workflow/api";
 import { auth } from "@clerk/nextjs/server";
 import { db, projects, messages } from "@/lib/db";
-import { eq } from "drizzle-orm";
+import { eq, and, isNull } from "drizzle-orm";
 import { buildSystemPrompt } from "@/lib/agent/system-prompt";
 import * as blob from "@/lib/blob";
 import { chatWorkflow } from "@/lib/agent/chat-workflow";
@@ -95,9 +95,9 @@ export async function POST(request: Request) {
     return new Response("Message has no content", { status: 400 });
   }
 
-  // 获取项目信息
+  // 获取项目信息（排除已删除的项目）
   const project = await db.query.projects.findFirst({
-    where: eq(projects.id, projectId),
+    where: and(eq(projects.id, projectId), isNull(projects.deletedAt)),
   });
 
   if (!project) {

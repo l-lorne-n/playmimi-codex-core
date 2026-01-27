@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@clerk/nextjs/server';
 import { db, projects } from '@/lib/db';
-import { eq, desc } from 'drizzle-orm';
+import { eq, desc, and, isNull } from 'drizzle-orm';
 import { isValidModelId, DEFAULT_MODEL } from '@/lib/models/config';
 
 // 获取用户的所有项目
@@ -12,7 +12,7 @@ export async function GET() {
   }
 
   const userProjects = await db.query.projects.findMany({
-    where: eq(projects.userId, userId),
+    where: and(eq(projects.userId, userId), isNull(projects.deletedAt)),
     orderBy: [desc(projects.updatedAt)],
   });
 

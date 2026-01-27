@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db, projects } from '@/lib/db';
-import { eq, sql, and } from 'drizzle-orm';
+import { eq, sql, and, isNull } from 'drizzle-orm';
 
 /**
  * POST /api/games/[id]/stats
@@ -23,11 +23,12 @@ export async function POST(
       );
     }
 
-    // 只统计已发布的游戏
+    // 只统计已发布且未删除的游戏
     const game = await db.query.projects.findFirst({
       where: and(
         eq(projects.id, gameId),
-        eq(projects.isPublished, true)
+        eq(projects.isPublished, true),
+        isNull(projects.deletedAt)
       ),
     });
 

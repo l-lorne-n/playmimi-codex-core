@@ -11,7 +11,7 @@ import { Loader } from '@/components/ai-elements/loader';
 import { CreditsDisplay } from '@/components/CreditsDisplay';
 import { LanguageSwitcher } from '@/components/LanguageSwitcher';
 import { cn } from '@/lib/utils';
-import { Plus, MessageSquare, ChevronDown, MoreHorizontal, Trash2, Gamepad2, Menu, GitFork } from 'lucide-react';
+import { Plus, MessageSquare, ChevronDown, MoreHorizontal, Trash2, Gamepad2, Menu, GitFork, HelpCircle, Pencil } from 'lucide-react';
 import Image from 'next/image';
 import { ModelSelectorButton } from '@/components/ModelSelectorButton';
 import { DEFAULT_MODEL, type ModelId } from '@/lib/models/config';
@@ -27,6 +27,14 @@ import {
   SheetHeader,
   SheetTitle,
 } from '@/components/ui/sheet';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '@/components/ui/dialog';
 import { fetchAndStorePlayerToken, getStoredBalance } from '@/lib/playkit/auth';
 
 const PENDING_PROMPT_KEY = 'mimo_pending_prompt';
@@ -81,6 +89,8 @@ export default function HomePage() {
   const [isLoadingProjects, setIsLoadingProjects] = useState(false);
   const [isLoadingGames, setIsLoadingGames] = useState(false);
   const [showAllProjects, setShowAllProjects] = useState(false);
+  const [renamingProject, setRenamingProject] = useState<{ id: string; title: string } | null>(null);
+  const [renameValue, setRenameValue] = useState('');
   const hasCheckedPendingRef = useRef(false);
 
   // 从翻译文件获取数组
@@ -276,6 +286,28 @@ export default function HomePage() {
     }
   }
 
+  async function handleRenameProject() {
+    if (!renamingProject || !renameValue.trim()) return;
+
+    const newTitle = renameValue.trim();
+    // Optimistic update
+    setProjects((prev) =>
+      prev.map((p) => (p.id === renamingProject.id ? { ...p, title: newTitle } : p))
+    );
+    setRenamingProject(null);
+
+    try {
+      await fetch(`/api/projects/${renamingProject.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title: newTitle }),
+      });
+    } catch (error) {
+      console.error('Failed to rename project:', error);
+      loadProjects();
+    }
+  }
+
   // 点击创意文本，追加到输入框
   function handleIdeaClick(idea: string) {
     setDescription((prev) => prev ? `${prev} ${idea}` : idea);
@@ -398,6 +430,15 @@ export default function HomePage() {
                           </button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end" className="w-40">
+                          <DropdownMenuItem
+                            onClick={() => {
+                              setRenamingProject({ id: project.id, title: project.title });
+                              setRenameValue(project.title);
+                            }}
+                          >
+                            <Pencil className="h-4 w-4 mr-2" />
+                            {t('common.rename')}
+                          </DropdownMenuItem>
                           <DropdownMenuItem
                             onClick={() => handleDeleteProject(project.id)}
                             className="text-red-600 focus:text-red-600"
@@ -568,6 +609,28 @@ export default function HomePage() {
                 <div className="flex items-center gap-2 mb-4 md:mb-6">
                   <Gamepad2 className="h-5 w-5 text-zinc-600" />
                   <h2 className="text-base md:text-lg font-semibold text-zinc-900 font-title">{t('common.newGames')}</h2>
+                  <Dialog>
+                    <DialogTrigger asChild>
+                      <button className="flex items-center gap-1 text-xs text-zinc-500 hover:text-zinc-700 transition-colors ml-2">
+                        <HelpCircle className="h-3.5 w-3.5" />
+                        <span className="hidden sm:inline">{t('home.templateHint')}</span>
+                      </button>
+                    </DialogTrigger>
+                    <DialogContent className="sm:max-w-md">
+                      <DialogHeader>
+                        <DialogTitle>{t('home.templateDialog.title')}</DialogTitle>
+                        <DialogDescription className="pt-2">
+                          {t('home.templateDialog.description')}
+                        </DialogDescription>
+                      </DialogHeader>
+                      <div className="flex items-center gap-2 p-3 bg-zinc-50 rounded-lg mt-2">
+                        <GitFork className="h-5 w-5 text-zinc-600 flex-shrink-0" />
+                        <p className="text-sm text-zinc-600">
+                          {t('home.templateDialog.hint')}
+                        </p>
+                      </div>
+                    </DialogContent>
+                  </Dialog>
                 </div>
 
                 {isLoadingGames ? (
@@ -629,6 +692,39 @@ export default function HomePage() {
           )}
         </div>
       </main>
+
+      {/* 重命名 Dialog */}
+      <Dialog open={!!renamingProject} onOpenChange={(open) => !open && setRenamingProject(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>{t('common.rename')}</DialogTitle>
+            <DialogDescription>{t('common.renameDescription')}</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 pt-2">
+            <input
+              type="text"
+              value={renameValue}
+              onChange={(e) => setRenameValue(e.target.value)}
+              className="w-full px-3 py-2 border border-zinc-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-zinc-400"
+              placeholder={t('common.projectName')}
+              autoFocus
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  handleRenameProject();
+                }
+              }}
+            />
+            <div className="flex gap-2 justify-end">
+              <Button variant="outline" size="sm" onClick={() => setRenamingProject(null)}>
+                {t('common.cancel')}
+              </Button>
+              <Button size="sm" onClick={handleRenameProject} disabled={!renameValue.trim()}>
+                {t('common.confirm')}
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

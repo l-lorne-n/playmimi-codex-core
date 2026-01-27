@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db, projects } from '@/lib/db';
-import { eq, desc } from 'drizzle-orm';
+import { eq, desc, and, isNull } from 'drizzle-orm';
 
 /**
  * GET /api/games
@@ -12,7 +12,7 @@ export async function GET(request: NextRequest) {
 
   try {
     const publishedGames = await db.query.projects.findMany({
-      where: eq(projects.isPublished, true),
+      where: and(eq(projects.isPublished, true), isNull(projects.deletedAt)),
       orderBy: [desc(projects.publishedAt)],
       limit,
       columns: {

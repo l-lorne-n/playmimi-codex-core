@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@clerk/nextjs/server';
 import { db, projects } from '@/lib/db';
-import { eq, and } from 'drizzle-orm';
+import { eq, and, isNull } from 'drizzle-orm';
 import * as blob from '@/lib/blob';
 import * as Sentry from '@sentry/nextjs';
 
@@ -27,11 +27,12 @@ export async function POST(
     },
     async (span) => {
       try {
-        // 获取源项目（必须已发布且允许 remix）
+        // 获取源项目（必须已发布、允许 remix 且未删除）
         const sourceProject = await db.query.projects.findFirst({
           where: and(
             eq(projects.id, sourceProjectId),
-            eq(projects.isPublished, true)
+            eq(projects.isPublished, true),
+            isNull(projects.deletedAt)
           ),
         });
 

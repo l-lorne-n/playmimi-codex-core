@@ -11,7 +11,7 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { Loader } from '@/components/ai-elements/loader';
 import { CreditsDisplay } from '@/components/CreditsDisplay';
 import { cn } from '@/lib/utils';
-import { Plus, MessageSquare, PanelRightClose, MoreHorizontal, Trash2, Maximize2, X, PanelRight, Menu, GitFork } from 'lucide-react';
+import { Plus, MessageSquare, PanelRightClose, MoreHorizontal, Trash2, Maximize2, X, PanelRight, Menu, GitFork, Pencil } from 'lucide-react';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -22,6 +22,18 @@ import {
   Sheet,
   SheetContent,
 } from '@/components/ui/sheet';
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from '@/components/ui/popover';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { getStoredToken, getStoredBalance, fetchAndStorePlayerToken, normalizePlaykitUrl } from '@/lib/playkit/auth';
 import { PublishPopover } from '@/components/PublishPopover';
@@ -100,11 +112,14 @@ export default function ProjectEditorPage({
   const [initialPrompt, setInitialPrompt] = useState<string | null>(null);
   const [isMakingCover, setIsMakingCover] = useState(false);
   const [isForking, setIsForking] = useState(false);
+  const [forkPopoverOpen, setForkPopoverOpen] = useState(false);
   const [balance, setBalance] = useState<number | null>(null);
   const [isStreaming, setIsStreaming] = useState(false);
   const [selectedModel, setSelectedModel] = useState<ModelId>(DEFAULT_MODEL);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [mobileTab, setMobileTab] = useState<'chat' | 'preview'>('chat');
+  const [renamingProject, setRenamingProject] = useState<{ id: string; title: string } | null>(null);
+  const [renameValue, setRenameValue] = useState('');
   const hasFetchedBalanceRef = useRef(false);
 
   // 检查是否有文件
@@ -134,6 +149,33 @@ export default function ProjectEditorPage({
       }
     } catch (err) {
       console.error('Failed to delete project:', err);
+      loadSidebarProjects();
+    }
+  }
+
+  // 重命名项目
+  async function handleRenameProject() {
+    if (!renamingProject || !renameValue.trim()) return;
+
+    const newTitle = renameValue.trim();
+    // Optimistic update
+    setSidebarProjects((prev) =>
+      prev.map((p) => (p.id === renamingProject.id ? { ...p, title: newTitle } : p))
+    );
+    // Also update current project title if it's the one being renamed
+    if (renamingProject.id === id && project) {
+      setProject({ ...project, title: newTitle });
+    }
+    setRenamingProject(null);
+
+    try {
+      await fetch(`/api/projects/${renamingProject.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title: newTitle }),
+      });
+    } catch (err) {
+      console.error('Failed to rename project:', err);
       loadSidebarProjects();
     }
   }
@@ -613,6 +655,15 @@ if (typeof localStorage !== 'undefined') {
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end" className="w-40">
                     <DropdownMenuItem
+                      onClick={() => {
+                        setRenamingProject({ id: proj.id, title: proj.title });
+                        setRenameValue(proj.title);
+                      }}
+                    >
+                      <Pencil className="h-4 w-4 mr-2" />
+                      {t('common.rename')}
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
                       onClick={() => handleDeleteProject(proj.id)}
                       className="text-red-600 focus:text-red-600"
                     >
@@ -684,19 +735,48 @@ if (typeof localStorage !== 'undefined') {
                 onMakeCover={handleMakeCover}
                 isMakingCover={isMakingCover}
               />
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={handleFork}
-                disabled={isForking}
-                title={t('common.fork')}
-              >
-                {isForking ? (
-                  <Loader className="h-4 w-4" />
-                ) : (
-                  <GitFork className="h-4 w-4" />
-                )}
-              </Button>
+              <Popover open={forkPopoverOpen} onOpenChange={setForkPopoverOpen}>
+                <PopoverTrigger asChild>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={isForking}
+                    title={t('common.fork')}
+                  >
+                    {isForking ? (
+                      <Loader className="h-4 w-4" />
+                    ) : (
+                      <GitFork className="h-4 w-4" />
+                    )}
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-64" align="end">
+                  <div className="space-y-3">
+                    <div className="space-y-1">
+                      <h4 className="font-medium text-sm">{t('common.fork')}</h4>
+                      <p className="text-sm text-zinc-500">{t('project.forkConfirm')}</p>
+                    </div>
+                    <div className="flex gap-2 justify-end">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setForkPopoverOpen(false)}
+                      >
+                        {t('common.cancel')}
+                      </Button>
+                      <Button
+                        size="sm"
+                        onClick={() => {
+                          setForkPopoverOpen(false);
+                          handleFork();
+                        }}
+                      >
+                        {t('common.confirm')}
+                      </Button>
+                    </div>
+                  </div>
+                </PopoverContent>
+              </Popover>
             </>
           )}
           <div className="hidden md:flex items-center gap-3 ml-2">
@@ -922,6 +1002,38 @@ if (typeof localStorage !== 'undefined') {
         </div>
       )}
 
+      {/* 重命名 Dialog */}
+      <Dialog open={!!renamingProject} onOpenChange={(open) => !open && setRenamingProject(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>{t('common.rename')}</DialogTitle>
+            <DialogDescription>{t('common.renameDescription')}</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 pt-2">
+            <input
+              type="text"
+              value={renameValue}
+              onChange={(e) => setRenameValue(e.target.value)}
+              className="w-full px-3 py-2 border border-zinc-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-zinc-400"
+              placeholder={t('common.projectName')}
+              autoFocus
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  handleRenameProject();
+                }
+              }}
+            />
+            <div className="flex gap-2 justify-end">
+              <Button variant="outline" size="sm" onClick={() => setRenamingProject(null)}>
+                {t('common.cancel')}
+              </Button>
+              <Button size="sm" onClick={handleRenameProject} disabled={!renameValue.trim()}>
+                {t('common.confirm')}
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

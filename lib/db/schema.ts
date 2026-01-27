@@ -34,6 +34,7 @@ export const projects = pgTable('projects', {
   sourceProjectId: uuid('source_project_id'), // Remix 来源项目 ID（如果是 remix 的话）
   createdAt: timestamp('created_at').notNull().defaultNow(),
   updatedAt: timestamp('updated_at').notNull().defaultNow(),
+  deletedAt: timestamp('deleted_at'), // 软删除时间戳，null 表示未删除
 });
 
 // messages 表

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@clerk/nextjs/server';
 import { db, projects } from '@/lib/db';
-import { eq } from 'drizzle-orm';
+import { eq, and, isNull } from 'drizzle-orm';
 
 /**
  * PATCH /api/projects/[id]/settings
@@ -19,9 +19,9 @@ export async function PATCH(
   const { id: projectId } = await params;
 
   try {
-    // 获取项目
+    // 获取项目（排除已删除的项目）
     const project = await db.query.projects.findFirst({
-      where: eq(projects.id, projectId),
+      where: and(eq(projects.id, projectId), isNull(projects.deletedAt)),
     });
 
     if (!project) {

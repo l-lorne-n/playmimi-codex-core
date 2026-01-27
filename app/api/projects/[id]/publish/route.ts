@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { start } from 'workflow/api';
 import { auth } from '@clerk/nextjs/server';
 import { db, projects } from '@/lib/db';
-import { eq } from 'drizzle-orm';
+import { eq, and, isNull } from 'drizzle-orm';
 import { publishWorkflow } from '@/lib/workflows/publish-workflow';
 
 // Publish workflow includes cover image generation
@@ -24,9 +24,9 @@ export async function POST(
 
   const { id: projectId } = await params;
 
-  // 获取项目
+  // 获取项目（排除已删除的项目）
   const project = await db.query.projects.findFirst({
-    where: eq(projects.id, projectId),
+    where: and(eq(projects.id, projectId), isNull(projects.deletedAt)),
   });
 
   if (!project) {

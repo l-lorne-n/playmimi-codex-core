@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db, feedback, projects } from '@/lib/db';
-import { eq, desc } from 'drizzle-orm';
+import { eq, desc, and, isNull } from 'drizzle-orm';
 
 /**
  * POST /api/games/[id]/feedback
@@ -20,9 +20,9 @@ export async function POST(
       return NextResponse.json({ error: 'Invalid type' }, { status: 400 });
     }
 
-    // 验证项目存在且已发布
+    // 验证项目存在、已发布且未删除
     const project = await db.query.projects.findFirst({
-      where: eq(projects.id, projectId),
+      where: and(eq(projects.id, projectId), isNull(projects.deletedAt)),
     });
 
     if (!project || !project.isPublished) {

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@clerk/nextjs/server';
 import { db, projects, messages } from '@/lib/db';
-import { eq, and } from 'drizzle-orm';
+import { eq, and, isNull } from 'drizzle-orm';
 
 // 获取单个项目详情
 export async function GET(
@@ -16,7 +16,7 @@ export async function GET(
   const { id } = await params;
 
   const project = await db.query.projects.findFirst({
-    where: and(eq(projects.id, id), eq(projects.userId, userId)),
+    where: and(eq(projects.id, id), eq(projects.userId, userId), isNull(projects.deletedAt)),
   });
 
   if (!project) {
@@ -55,7 +55,7 @@ export async function PATCH(
       title,
       updatedAt: new Date(),
     })
-    .where(and(eq(projects.id, id), eq(projects.userId, userId)))
+    .where(and(eq(projects.id, id), eq(projects.userId, userId), isNull(projects.deletedAt)))
     .returning();
 
   if (!updated) {
@@ -65,7 +65,7 @@ export async function PATCH(
   return NextResponse.json({ project: updated });
 }
 
-// 删除项目
+// 删除项目（软删除）
 export async function DELETE(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
@@ -77,12 +77,14 @@ export async function DELETE(
 
   const { id } = await params;
 
-  const deleted = await db
-    .delete(projects)
-    .where(and(eq(projects.id, id), eq(projects.userId, userId)))
+  // 软删除：设置 deletedAt 时间戳（只能删除未删除的项目）
+  const [deleted] = await db
+    .update(projects)
+    .set({ deletedAt: new Date() })
+    .where(and(eq(projects.id, id), eq(projects.userId, userId), isNull(projects.deletedAt)))
     .returning();
 
-  if (deleted.length === 0) {
+  if (!deleted) {
     return NextResponse.json({ error: 'Project not found' }, { status: 404 });
   }
 

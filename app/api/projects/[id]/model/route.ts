@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@clerk/nextjs/server';
 import { db, projects } from '@/lib/db';
-import { eq, and } from 'drizzle-orm';
+import { eq, and, isNull } from 'drizzle-orm';
 import { isValidModelId } from '@/lib/models/config';
 
 // Update project model
@@ -29,7 +29,7 @@ export async function PUT(
       selectedModel,
       updatedAt: new Date(),
     })
-    .where(and(eq(projects.id, id), eq(projects.userId, userId)))
+    .where(and(eq(projects.id, id), eq(projects.userId, userId), isNull(projects.deletedAt)))
     .returning();
 
   if (!updated) {

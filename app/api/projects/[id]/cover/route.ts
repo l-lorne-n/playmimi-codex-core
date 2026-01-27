@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@clerk/nextjs/server';
 import { db, projects } from '@/lib/db';
-import { eq } from 'drizzle-orm';
+import { eq, and, isNull } from 'drizzle-orm';
 import { generateCoverImage } from '@/lib/agent/image';
 import { writeCoverImage } from '@/lib/blob';
 
@@ -20,9 +20,9 @@ export async function POST(
 
   const { id: projectId } = await params;
 
-  // 获取项目
+  // 获取项目（排除已删除的项目）
   const project = await db.query.projects.findFirst({
-    where: eq(projects.id, projectId),
+    where: and(eq(projects.id, projectId), isNull(projects.deletedAt)),
   });
 
   if (!project) {

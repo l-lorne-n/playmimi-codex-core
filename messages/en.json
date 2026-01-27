@@ -23,7 +23,11 @@
     "remix": "Remix",
     "fullscreen": "Fullscreen",
     "fork": "Fork",
-    "forking": "Forking..."
+    "forking": "Forking...",
+    "confirm": "Confirm",
+    "rename": "Rename",
+    "renameDescription": "Enter a new project name",
+    "projectName": "Project name"
   },
   "home": {
     "title": "What AI game do you want to make?",
@@ -53,13 +57,20 @@
       "Magic Apprentice", "Time Traveler", "Dungeon Master", "Idol Manager",
       "Alien Ambassador", "Medieval Lord", "Cyber Hacker", "Alchemist"
     ],
-    "rpSuffixes": ["Simulator", "Visual Novel", "RP"]
+    "rpSuffixes": ["Simulator", "Visual Novel", "RP"],
+    "templateHint": "Build with templates",
+    "templateDialog": {
+      "title": "Build AI Games with Templates",
+      "description": "Choose a game you like from the list below and click Remix to create a new game based on it.",
+      "hint": "Hover over a game cover and click the Remix button to get started."
+    }
   },
   "project": {
     "notFound": "Project not found",
     "noAccess": "No access to this project",
     "loadFailed": "Failed to load project",
-    "noPreview": "No preview available yet"
+    "noPreview": "No preview available yet",
+    "forkConfirm": "Do you want to create a copy of this project?"
   },
   "play": {
     "notFoundOrUnpublished": "Game not found or unpublished",

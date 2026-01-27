@@ -23,7 +23,11 @@
     "remix": "Remix",
     "fullscreen": "全屏",
     "fork": "复制",
-    "forking": "复制中..."
+    "forking": "复制中...",
+    "confirm": "确定",
+    "rename": "重命名",
+    "renameDescription": "输入新的项目名称",
+    "projectName": "项目名称"
   },
   "home": {
     "title": "你想做什么AI游戏？",
@@ -53,13 +57,20 @@
       "魔法学徒", "时间旅行者", "地下城主", "偶像经纪人",
       "外星大使", "中世纪领主", "赛博黑客", "炼金术士"
     ],
-    "rpSuffixes": ["模拟器", "文游", "RP"]
+    "rpSuffixes": ["模拟器", "文游", "RP"],
+    "templateHint": "使用模板快速搭建",
+    "templateDialog": {
+      "title": "使用模板快速搭建 AI 游戏",
+      "description": "你可以从下面的游戏中选择喜欢的游戏，点击 Remix 来基于该游戏搭建新游戏。",
+      "hint": "将鼠标移到游戏封面上，点击 Remix 按钮即可开始。"
+    }
   },
   "project": {
     "notFound": "项目不存在",
     "noAccess": "无权访问此项目",
     "loadFailed": "加载项目失败",
-    "noPreview": "暂无预览"
+    "noPreview": "暂无预览",
+    "forkConfirm": "是否要复制一份新的项目？"
   },
   "play": {
     "notFoundOrUnpublished": "游戏不存在或未发布",

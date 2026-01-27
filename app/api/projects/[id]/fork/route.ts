@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@clerk/nextjs/server';
 import { db, projects } from '@/lib/db';
-import { eq } from 'drizzle-orm';
+import { eq, and, isNull } from 'drizzle-orm';
 import * as blob from '@/lib/blob';
 
 /**
@@ -20,9 +20,9 @@ export async function POST(
   const { id: sourceProjectId } = await params;
 
   try {
-    // 获取源项目（必须是自己的项目）
+    // 获取源项目（必须是自己的项目，且未删除）
     const sourceProject = await db.query.projects.findFirst({
-      where: eq(projects.id, sourceProjectId),
+      where: and(eq(projects.id, sourceProjectId), isNull(projects.deletedAt)),
     });
 
     if (!sourceProject) {

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db, projects } from '@/lib/db';
-import { eq, and } from 'drizzle-orm';
+import { eq, and, isNull } from 'drizzle-orm';
 import * as blob from '@/lib/blob';
 
 /**
@@ -14,11 +14,12 @@ export async function GET(
   const { id: gameId } = await params;
 
   try {
-    // 获取游戏（必须已发布）
+    // 获取游戏（必须已发布且未删除）
     const game = await db.query.projects.findFirst({
       where: and(
         eq(projects.id, gameId),
-        eq(projects.isPublished, true)
+        eq(projects.isPublished, true),
+        isNull(projects.deletedAt)
       ),
       columns: {
         id: true,
