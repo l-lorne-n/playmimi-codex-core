@@ -428,7 +428,7 @@ function AssistantMessage({
         // Special handling for plan tool (Human-in-the-Loop)
         if (toolName === 'plan') {
           const planInput = part.input as PlanInput | undefined;
-          const isStreaming = part.state === 'input-streaming';
+          const isInputStreaming = part.state === 'input-streaming';
           const isWaitingForApproval = part.state === 'input-available'; // No execute = waits for client
           const hasResult = part.state === 'output-available';
 
@@ -448,13 +448,27 @@ function AssistantMessage({
             isRejected
           });
 
-          // If still streaming or no plan data, show loading state
-          if (isStreaming || !planInput?.title) {
+          // If still streaming input, show generating state
+          if (isInputStreaming) {
             result.push(
               <div key={`plan-loading-${keyIndex}`} className="my-2 p-4 border border-zinc-200 rounded-xl bg-zinc-50">
                 <div className="flex items-center gap-2 text-zinc-500">
                   <div className="w-4 h-4 border-2 border-zinc-400 border-t-transparent rounded-full animate-spin" />
-                  <span>{t('chat.plan.waitingApproval')}</span>
+                  <span>{t('chat.plan.generating')}</span>
+                </div>
+              </div>
+            );
+            keyIndex++;
+            continue;
+          }
+
+          // If input is available but data is incomplete, show error
+          if (isWaitingForApproval && !planInput?.title) {
+            console.error('[ChatWindow] Plan input incomplete:', planInput);
+            result.push(
+              <div key={`plan-error-${keyIndex}`} className="my-2 p-4 border border-red-200 rounded-xl bg-red-50">
+                <div className="text-red-600 text-sm">
+                  {t('chat.plan.error')}
                 </div>
               </div>
             );

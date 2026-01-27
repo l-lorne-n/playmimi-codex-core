@@ -97,7 +97,9 @@
       "reject": "拒绝",
       "approved": "已批准",
       "rejected": "已拒绝",
-      "waitingApproval": "等待您的确认..."
+      "waitingApproval": "等待您的确认...",
+      "generating": "正在生成计划...",
+      "error": "计划生成失败，请重试。"
     },
     "toolStatus": {
       "running": "执行中...",

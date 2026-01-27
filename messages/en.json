@@ -97,7 +97,9 @@
       "reject": "Reject",
       "approved": "Approved",
       "rejected": "Rejected",
-      "waitingApproval": "Waiting for your approval..."
+      "waitingApproval": "Waiting for your approval...",
+      "generating": "Generating plan...",
+      "error": "Failed to generate plan. Please try again."
     },
     "toolStatus": {
       "running": "Running...",
