@@ -83,9 +83,32 @@ await chat.chatStream(
 
 ## 图像生成
 
+### API 签名
+
+\`\`\`javascript
+imageClient.generate(prompt: string, size?: string, transparent?: boolean)
+\`\`\`
+
+**参数说明**:
+- \`prompt\` (必填): 图片描述，**必须是字符串**
+- \`size\` (可选): 图片尺寸，默认 "1024x1024"
+- \`transparent\` (可选): 是否透明背景，默认 false
+
+### 使用示例
+
 \`\`\`javascript
 const imageClient = sdk.createImageClient('flux-1-schnell');
+
+// 基础用法
 const image = await imageClient.generate('一座未来主义城市');
+
+// 指定尺寸
+const bg = await imageClient.generate('森林背景', '1792x1024');
+
+// 透明背景（适合精灵图、角色、道具图标）
+const sprite = await imageClient.generate('一把幻想风格的剑', '1024x1024', true);
+
+// 显示图片
 const imgElement = await image.toHTMLImage();
 document.body.appendChild(imgElement);
 \`\`\`
@@ -93,21 +116,9 @@ document.body.appendChild(imgElement);
 ### 图像尺寸选项
 | 尺寸 | 用途 |
 |------|------|
-| \`256x256\` | 缩略图、图标 |
-| \`512x512\` | 小型素材 |
-| \`1024x1024\` | 标准图像（推荐） |
+| \`1024x1024\` | 标准图像（推荐，默认值） |
 | \`1792x1024\` | 横向背景 |
 | \`1024x1792\` | 纵向场景 |
-
-### 透明背景（精灵图）
-
-\`\`\`javascript
-const sprite = await imageClient.generateImage({
-  prompt: '一把幻想风格的剑，游戏道具',
-  size: '512x512',
-  transparent: true
-});
-\`\`\`
 
 ### GeneratedImage 对象方法
 
@@ -118,6 +129,18 @@ image.toDataURL();      // 用于 img src 的 Data URL
 image.toHTMLImage();    // 返回 Promise<HTMLImageElement>
 image.originalPrompt;   // 原始提示词
 image.revisedPrompt;    // AI 增强后的提示词
+\`\`\`
+
+### 正确与错误示例
+
+\`\`\`javascript
+// 正确 ✓
+await imageClient.generate('a cute cat');
+await imageClient.generate('a cute cat', '1024x1024');
+await imageClient.generate('a sword icon', '1024x1024', true);
+
+// 错误 ✗ - prompt 不能是对象！
+await imageClient.generate({ prompt: 'a cute cat', size: '1024x1024' });
 \`\`\`
 
 ## NPC 对话
@@ -315,8 +338,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 - \`gemini-2.5-pro\` - 文本生成
 
 **图像模型**:
-- \`flux-1-schnell\` - 图像生成（推荐）(图片尺寸仅可以为1024x1024，1024x1792或1792x1025)
-- \`nano-banana\` - 图像生成()
+- \`flux-1-schnell\` - 图像生成（推荐），支持尺寸: 1024x1024, 1024x1792, 1792x1024
 
 # 重要提醒
 
