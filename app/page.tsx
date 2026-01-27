@@ -281,20 +281,16 @@ export default function HomePage() {
           </div>
         )}
 
-        {/* 底部用户区 */}
-        <div className="p-3 border-t border-zinc-200">
-          {isSignedIn ? (
-            <div className="flex items-center gap-2">
-              <UserButton afterSignOutUrl="/" />
-            </div>
-          ) : (
+        {/* 底部用户区 - 仅未登录时显示 */}
+        {!isSignedIn && (
+          <div className="p-3 border-t border-zinc-200">
             <SignInButton mode="modal">
               <Button variant="outline" size="sm" className="w-full">
                 Sign In
               </Button>
             </SignInButton>
-          )}
-        </div>
+          </div>
+        )}
       </aside>
 
       {/* 主内容区 */}

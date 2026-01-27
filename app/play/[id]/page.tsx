@@ -3,9 +3,16 @@
 import { useEffect, useState, useRef, use } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
+import { Textarea } from '@/components/ui/textarea';
 import { GamePreview } from '@/components/GamePreview';
 import { Loader } from '@/components/ai-elements/loader';
-import { ArrowLeft, Maximize2, X } from 'lucide-react';
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from '@/components/ui/popover';
+import { ArrowLeft, Maximize2, X, ThumbsUp, MessageSquare, Check } from 'lucide-react';
+import { getStoredToken } from '@/lib/playkit/auth';
 
 interface GameFiles {
   html?: string;
@@ -32,6 +39,12 @@ export default function PlayPage({
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [hasLiked, setHasLiked] = useState(false);
+  const [likePopoverOpen, setLikePopoverOpen] = useState(false);
+  const [likeReason, setLikeReason] = useState('');
+  const [feedbackPopoverOpen, setFeedbackPopoverOpen] = useState(false);
+  const [feedbackText, setFeedbackText] = useState('');
+  const [feedbackSubmitted, setFeedbackSubmitted] = useState(false);
   const hasRecordedView = useRef(false);
   const hasRecordedPlay = useRef(false);
 
@@ -141,7 +154,80 @@ export default function PlayPage({
     }
 
     await Promise.all(fetchPromises);
+
+    // 注入 shared_token 到 JS 代码中（Sandpack iframe 有独立的 localStorage）
+    const sharedToken = getStoredToken();
+    if (files.js && sharedToken) {
+      const tokenInjection = `// PlayKit Auth Token Injection
+if (typeof localStorage !== 'undefined') {
+  localStorage.setItem('shared_token', ${JSON.stringify(sharedToken)});
+}
+`;
+      files.js = tokenInjection + files.js;
+    }
+
     setGameFiles(files);
+  }
+
+  // 处理点赞
+  async function handleLike() {
+    if (hasLiked) return;
+
+    setHasLiked(true);
+    setLikePopoverOpen(true);
+
+    // 立即上报点赞
+    try {
+      await fetch(`/api/games/${id}/feedback`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ type: 'like' }),
+      });
+    } catch (err) {
+      console.error('Failed to submit like:', err);
+    }
+  }
+
+  // 提交点赞理由
+  async function handleSubmitLikeReason() {
+    if (!likeReason.trim()) {
+      setLikePopoverOpen(false);
+      return;
+    }
+
+    try {
+      await fetch(`/api/games/${id}/feedback`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ type: 'like', content: likeReason }),
+      });
+    } catch (err) {
+      console.error('Failed to submit like reason:', err);
+    }
+
+    setLikePopoverOpen(false);
+    setLikeReason('');
+  }
+
+  // 提交意见
+  async function handleSubmitFeedback() {
+    if (!feedbackText.trim()) return;
+
+    try {
+      await fetch(`/api/games/${id}/feedback`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ type: 'suggestion', content: feedbackText }),
+      });
+      setFeedbackSubmitted(true);
+      setTimeout(() => {
+        setFeedbackPopoverOpen(false);
+        setFeedbackSubmitted(false);
+        setFeedbackText('');
+      }, 1500);
+    } catch (err) {
+      console.error('Failed to submit feedback:', err);
+    }
   }
 
   if (isLoading) {
@@ -181,15 +267,102 @@ export default function PlayPage({
             {game?.title}
           </h1>
         </div>
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={() => setIsFullscreen(true)}
-          className="text-zinc-400 hover:text-white"
-        >
-          <Maximize2 className="h-4 w-4 mr-2" />
-          Fullscreen
-        </Button>
+        <div className="flex items-center gap-2">
+          {/* 点赞按钮 */}
+          <Popover open={likePopoverOpen} onOpenChange={setLikePopoverOpen}>
+            <PopoverTrigger asChild>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={handleLike}
+                className={hasLiked ? "text-pink-400 hover:text-pink-300" : "text-zinc-400 hover:text-white"}
+              >
+                <ThumbsUp className="h-4 w-4 mr-2" />
+                {hasLiked ? '已点赞' : '点个赞'}
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent align="end" className="w-72">
+              <div className="space-y-3">
+                <p className="text-sm font-medium">谢谢你的喜欢！</p>
+                <p className="text-xs text-zinc-500">想说点什么吗？（可选）</p>
+                <Textarea
+                  placeholder="分享你喜欢这个游戏的原因..."
+                  value={likeReason}
+                  onChange={(e) => setLikeReason(e.target.value)}
+                  className="min-h-[80px] text-sm"
+                />
+                <div className="flex gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="flex-1"
+                    onClick={() => setLikePopoverOpen(false)}
+                  >
+                    跳过
+                  </Button>
+                  <Button
+                    size="sm"
+                    className="flex-1"
+                    onClick={handleSubmitLikeReason}
+                  >
+                    提交
+                  </Button>
+                </div>
+              </div>
+            </PopoverContent>
+          </Popover>
+
+          {/* 提意见按钮 */}
+          <Popover open={feedbackPopoverOpen} onOpenChange={setFeedbackPopoverOpen}>
+            <PopoverTrigger asChild>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="text-zinc-400 hover:text-white"
+              >
+                <MessageSquare className="h-4 w-4 mr-2" />
+                提意见
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent align="end" className="w-72">
+              {feedbackSubmitted ? (
+                <div className="flex flex-col items-center py-4">
+                  <Check className="h-8 w-8 text-green-500 mb-2" />
+                  <p className="text-sm font-medium">感谢你的反馈！</p>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  <p className="text-sm font-medium">有什么建议吗？</p>
+                  <Textarea
+                    placeholder="告诉作者你的想法或建议，要友善交流哦..."
+                    value={feedbackText}
+                    onChange={(e) => setFeedbackText(e.target.value)}
+                    className="min-h-[100px] text-sm"
+                  />
+                  <Button
+                    size="sm"
+                    className="w-full"
+                    onClick={handleSubmitFeedback}
+                    disabled={!feedbackText.trim()}
+                  >
+                    提交意见
+                  </Button>
+                </div>
+              )}
+            </PopoverContent>
+          </Popover>
+
+          {/* 全屏按钮 */}
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => setIsFullscreen(true)}
+            className="text-zinc-400 hover:text-white"
+          >
+            <Maximize2 className="h-4 w-4 mr-2" />
+            Fullscreen
+          </Button>
+        </div>
       </header>
 
       {/* 游戏区域 */}
@@ -197,6 +370,7 @@ export default function PlayPage({
         <GamePreview
           files={gameFiles}
           className="h-full"
+          showConsole={false}
         />
       </div>
 
@@ -218,6 +392,7 @@ export default function PlayPage({
             <GamePreview
               files={gameFiles}
               className="h-full"
+              showConsole={false}
             />
           </div>
         </div>

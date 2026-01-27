@@ -9,7 +9,7 @@ import { GamePreview } from '@/components/GamePreview';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Loader } from '@/components/ai-elements/loader';
 import { cn } from '@/lib/utils';
-import { Plus, MessageSquare, PanelRightOpen, PanelRightClose, MoreHorizontal, Trash2, Maximize2, X, Globe, GlobeLock } from 'lucide-react';
+import { Plus, MessageSquare, PanelRightOpen, PanelRightClose, MoreHorizontal, Trash2, Maximize2, X } from 'lucide-react';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -17,7 +17,8 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { getStoredToken } from '@/lib/playkit/auth';
-import { PublishDialog } from '@/components/PublishDialog';
+import { PublishPopover } from '@/components/PublishPopover';
+import Image from 'next/image';
 
 interface Project {
   id: string;
@@ -75,7 +76,6 @@ export default function ProjectEditorPage({
   const [error, setError] = useState<string | null>(null);
   const [showPreview, setShowPreview] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
-  const [showPublishDialog, setShowPublishDialog] = useState(false);
   const [sidebarProjects, setSidebarProjects] = useState<SidebarProject[]>([]);
   const [initialPrompt, setInitialPrompt] = useState<string | null>(null);
 
@@ -318,19 +318,21 @@ if (typeof localStorage !== 'undefined') {
     <div className="flex h-screen bg-white">
       {/* 左侧边栏 */}
       <aside className="w-56 border-r border-zinc-200 flex flex-col bg-zinc-50">
-        {/* Organization Switcher */}
+        {/* Logo */}
         <div className="p-3 border-b border-zinc-200">
-          <OrganizationSwitcher
-            appearance={{
-              elements: {
-                rootBox: 'w-full',
-                organizationSwitcherTrigger: 'w-full justify-between px-3 py-2 rounded-md border border-zinc-200 hover:bg-zinc-100',
-              },
-            }}
-            hidePersonal={false}
-            afterCreateOrganizationUrl="/"
-            afterSelectOrganizationUrl="/"
-          />
+          <button
+            onClick={() => router.push('/')}
+            className="flex items-center gap-2 px-2 py-1 hover:opacity-80 transition-opacity"
+          >
+            <Image
+              src="/image/header_logo.png"
+              alt="Mimo"
+              width={32}
+              height={32}
+              className="rounded"
+            />
+            <span className="text-lg font-semibold">Mimo</span>
+          </button>
         </div>
 
         {/* New Chat 按钮 */}
@@ -396,12 +398,6 @@ if (typeof localStorage !== 'undefined') {
           </ScrollArea>
         </div>
 
-        {/* 底部用户区 */}
-        <div className="p-3 border-t border-zinc-200">
-          <div className="flex items-center gap-2">
-            <UserButton afterSignOutUrl="/" />
-          </div>
-        </div>
       </aside>
 
       {/* 主内容区 */}
@@ -417,30 +413,12 @@ if (typeof localStorage !== 'undefined') {
             </span>
           )}
           <div className="flex-1" />
-          {/* Publish 按钮 */}
-          {hasFiles && (
-            <Button
-              variant={project?.isPublished ? "default" : "outline"}
-              size="sm"
-              onClick={() => setShowPublishDialog(true)}
-              className={cn(
-                project?.isPublished
-                  ? "bg-green-600 hover:bg-green-700 text-white"
-                  : "text-zinc-600"
-              )}
-            >
-              {project?.isPublished ? (
-                <>
-                  <Globe className="h-4 w-4 mr-2" />
-                  Published
-                </>
-              ) : (
-                <>
-                  <GlobeLock className="h-4 w-4 mr-2" />
-                  Publish
-                </>
-              )}
-            </Button>
+          {/* Publish Popover */}
+          {hasFiles && project && (
+            <PublishPopover
+              project={project}
+              onPublishChange={handlePublishChange}
+            />
           )}
           {hasFiles && (
             <Button
@@ -462,6 +440,20 @@ if (typeof localStorage !== 'undefined') {
               )}
             </Button>
           )}
+          <div className="flex items-center gap-3 ml-2">
+            <OrganizationSwitcher
+              appearance={{
+                elements: {
+                  rootBox: '',
+                  organizationSwitcherTrigger: 'px-3 py-1.5 rounded-md border border-zinc-200 hover:bg-zinc-100',
+                },
+              }}
+              hidePersonal={false}
+              afterCreateOrganizationUrl="/"
+              afterSelectOrganizationUrl="/"
+            />
+            <UserButton afterSignOutUrl="/" />
+          </div>
         </header>
 
         {/* 内容区 */}
@@ -541,15 +533,6 @@ if (typeof localStorage !== 'undefined') {
         </div>
       )}
 
-      {/* Publish 弹窗 */}
-      {project && (
-        <PublishDialog
-          open={showPublishDialog}
-          onOpenChange={setShowPublishDialog}
-          project={project}
-          onPublishChange={handlePublishChange}
-        />
-      )}
     </div>
   );
 }

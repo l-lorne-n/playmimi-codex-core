@@ -19,6 +19,7 @@ interface GamePreviewProps {
   };
   className?: string;
   isUpdating?: boolean;
+  showConsole?: boolean;
 }
 
 // 内部组件：使用 useSandpackConsole hook 监听错误
@@ -28,12 +29,14 @@ function SandpackContent({
   isLoaded,
   setIsLoaded,
   isUpdating,
+  showConsole,
 }: {
   activeTab: 'preview' | 'console';
   setActiveTab: (tab: 'preview' | 'console') => void;
   isLoaded: boolean;
   setIsLoaded: (loaded: boolean) => void;
   isUpdating?: boolean;
+  showConsole: boolean;
 }) {
   const { logs } = useSandpackConsole({ resetOnPreviewRestart: true });
 
@@ -49,6 +52,31 @@ function SandpackContent({
       // setActiveTab('console');
     }
   }, [errorCount, activeTab]);
+
+  // 不显示控制台时，直接渲染预览
+  if (!showConsole) {
+    return (
+      <div className="flex-1 min-h-0 relative overflow-hidden">
+        <AnimatePresence>
+          {!isLoaded && (
+            <motion.div
+              initial={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="absolute inset-0 z-10 bg-zinc-900 p-4"
+            >
+              <Skeleton className="w-full h-full rounded-lg" />
+            </motion.div>
+          )}
+        </AnimatePresence>
+        <SandpackPreview
+          showNavigator={false}
+          showRefreshButton={false}
+          showOpenInCodeSandbox={false}
+          style={{ height: '100%', width: '100%' }}
+        />
+      </div>
+    );
+  }
 
   return (
     <>
@@ -163,7 +191,7 @@ function SandpackContent({
   );
 }
 
-export function GamePreview({ files, className, isUpdating }: GamePreviewProps) {
+export function GamePreview({ files, className, isUpdating, showConsole = true }: GamePreviewProps) {
   const [isLoaded, setIsLoaded] = useState(false);
   const [activeTab, setActiveTab] = useState<'preview' | 'console'>('preview');
 
@@ -267,6 +295,7 @@ console.log('🎮 PlayMimi - 等待生成游戏...');`,
             isLoaded={isLoaded}
             setIsLoaded={setIsLoaded}
             isUpdating={isUpdating}
+            showConsole={showConsole}
           />
         </div>
       </SandpackProvider>

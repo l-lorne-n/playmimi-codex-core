@@ -1,0 +1,300 @@
+'use client';
+
+import { useState, useEffect } from 'react';
+import { Button } from '@/components/ui/button';
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from '@/components/ui/popover';
+import { ScrollArea } from '@/components/ui/scroll-area';
+import { Loader } from '@/components/ai-elements/loader';
+import { Globe, GlobeLock, Eye, Gamepad2, Copy, Check, ExternalLink, ThumbsUp, MessageSquare } from 'lucide-react';
+import { cn } from '@/lib/utils';
+
+interface FeedbackData {
+  likeCount: number;
+  likes: { content: string; createdAt: string }[];
+  suggestions: { content: string; createdAt: string }[];
+}
+
+interface PublishPopoverProps {
+  project: {
+    id: string;
+    title: string;
+    currentVersion: number;
+    isPublished?: boolean;
+    publishedAt?: string;
+    viewCount?: number;
+    playCount?: number;
+  };
+  onPublishChange: (isPublished: boolean, stats?: { viewCount: number; playCount: number; publishedAt?: string }) => void;
+}
+
+export function PublishPopover({
+  project,
+  onPublishChange,
+}: PublishPopoverProps) {
+  const [open, setOpen] = useState(false);
+  const [isPublishing, setIsPublishing] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [activeTab, setActiveTab] = useState<'stats' | 'feedback'>('stats');
+  const [feedback, setFeedback] = useState<FeedbackData | null>(null);
+  const [isLoadingFeedback, setIsLoadingFeedback] = useState(false);
+
+  const playUrl = typeof window !== 'undefined'
+    ? `${window.location.origin}/play/${project.id}`
+    : '';
+
+  // 加载反馈数据（打开时加载，用于显示点赞数）
+  useEffect(() => {
+    if (open && project.isPublished && !feedback) {
+      loadFeedback();
+    }
+  }, [open, project.isPublished]);
+
+  async function loadFeedback() {
+    setIsLoadingFeedback(true);
+    try {
+      const res = await fetch(`/api/games/${project.id}/feedback`);
+      if (res.ok) {
+        const data = await res.json();
+        setFeedback(data);
+      }
+    } catch (err) {
+      console.error('Failed to load feedback:', err);
+    } finally {
+      setIsLoadingFeedback(false);
+    }
+  }
+
+  async function handlePublish() {
+    setIsPublishing(true);
+    try {
+      const res = await fetch(`/api/projects/${project.id}/publish`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ publish: !project.isPublished }),
+      });
+
+      if (res.ok) {
+        const data = await res.json();
+        onPublishChange(data.isPublished, {
+          viewCount: data.viewCount,
+          playCount: data.playCount,
+          publishedAt: data.publishedAt,
+        });
+      }
+    } catch (err) {
+      console.error('Failed to publish:', err);
+    } finally {
+      setIsPublishing(false);
+    }
+  }
+
+  function handleCopyLink() {
+    navigator.clipboard.writeText(playUrl);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  }
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button
+          variant={project?.isPublished ? "default" : "outline"}
+          size="sm"
+          className={cn(
+            project?.isPublished
+              ? "bg-green-600 hover:bg-green-700 text-white"
+              : ""
+          )}
+        >
+          <Globe className="h-4 w-4 mr-1" />
+          {project?.isPublished ? 'Published' : 'Publish'}
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="end" className="w-80 p-0">
+        <div className="p-4 space-y-4">
+          {/* Header */}
+          <div className="flex items-center gap-2">
+            {project.isPublished ? (
+              <Globe className="h-5 w-5 text-green-600" />
+            ) : (
+              <GlobeLock className="h-5 w-5 text-zinc-500" />
+            )}
+            <span className="font-medium">
+              {project.isPublished ? 'Published to Web' : 'Publish to Web'}
+            </span>
+          </div>
+
+          {/* Description */}
+          <p className="text-sm text-zinc-500">
+            {project.isPublished ? (
+              <>Publish <strong>v{project.currentVersion}</strong> to the web. Your game is live in the New Games section.</>
+            ) : (
+              <>Publish <strong>v{project.currentVersion}</strong> to the web. Anyone can play it after publishing.</>
+            )}
+          </p>
+        </div>
+
+        {/* Tabs - only when published */}
+        {project.isPublished && (
+          <>
+            <div className="flex border-b border-zinc-200">
+              <button
+                onClick={() => setActiveTab('stats')}
+                className={cn(
+                  "flex-1 px-4 py-2 text-sm font-medium transition-colors",
+                  activeTab === 'stats'
+                    ? "text-zinc-900 border-b-2 border-zinc-900"
+                    : "text-zinc-500 hover:text-zinc-700"
+                )}
+              >
+                数据
+              </button>
+              <button
+                onClick={() => setActiveTab('feedback')}
+                className={cn(
+                  "flex-1 px-4 py-2 text-sm font-medium transition-colors",
+                  activeTab === 'feedback'
+                    ? "text-zinc-900 border-b-2 border-zinc-900"
+                    : "text-zinc-500 hover:text-zinc-700"
+                )}
+              >
+                反馈
+              </button>
+            </div>
+
+            <div className="p-4 space-y-4">
+              {activeTab === 'stats' ? (
+                <>
+                  {/* Stats */}
+                  <div className="grid grid-cols-3 gap-2">
+                    <div className="flex flex-col items-center p-2 bg-zinc-50 rounded-lg">
+                      <Eye className="h-4 w-4 text-zinc-500 mb-1" />
+                      <span className="text-lg font-semibold">{project.viewCount?.toLocaleString() || 0}</span>
+                      <span className="text-xs text-zinc-500">浏览</span>
+                    </div>
+                    <div className="flex flex-col items-center p-2 bg-zinc-50 rounded-lg">
+                      <Gamepad2 className="h-4 w-4 text-zinc-500 mb-1" />
+                      <span className="text-lg font-semibold">{project.playCount?.toLocaleString() || 0}</span>
+                      <span className="text-xs text-zinc-500">游玩</span>
+                    </div>
+                    <div className="flex flex-col items-center p-2 bg-zinc-50 rounded-lg">
+                      <ThumbsUp className="h-4 w-4 text-pink-500 mb-1" />
+                      <span className="text-lg font-semibold">{feedback?.likeCount?.toLocaleString() || 0}</span>
+                      <span className="text-xs text-zinc-500">点赞</span>
+                    </div>
+                  </div>
+
+                  {/* Game URL */}
+                  <div className="flex gap-2">
+                    <div className="flex-1 flex items-center px-3 py-2 bg-zinc-100 rounded-md text-xs text-zinc-600 truncate">
+                      {playUrl}
+                    </div>
+                    <Button
+                      variant="outline"
+                      size="icon"
+                      className="h-9 w-9 shrink-0"
+                      onClick={handleCopyLink}
+                    >
+                      {copied ? (
+                        <Check className="h-4 w-4 text-green-600" />
+                      ) : (
+                        <Copy className="h-4 w-4" />
+                      )}
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="icon"
+                      className="h-9 w-9 shrink-0"
+                      onClick={() => window.open(playUrl, '_blank')}
+                    >
+                      <ExternalLink className="h-4 w-4" />
+                    </Button>
+                  </div>
+                </>
+              ) : (
+                /* Feedback Tab */
+                <div className="space-y-3">
+                  {isLoadingFeedback ? (
+                    <div className="flex justify-center py-4">
+                      <Loader className="h-5 w-5" />
+                    </div>
+                  ) : feedback ? (
+                    <ScrollArea className="h-48">
+                      <div className="space-y-3 pr-2">
+                        {/* Likes with reasons */}
+                        {feedback.likes.length > 0 && (
+                          <div>
+                            <div className="flex items-center gap-2 text-xs font-medium text-zinc-500 mb-2">
+                              <ThumbsUp className="h-3 w-3" />
+                              推荐理由
+                            </div>
+                            {feedback.likes.map((like, i) => (
+                              <div key={i} className="p-2 bg-pink-50 rounded-lg mb-2 text-sm text-zinc-700">
+                                "{like.content}"
+                              </div>
+                            ))}
+                          </div>
+                        )}
+
+                        {/* Suggestions */}
+                        {feedback.suggestions.length > 0 && (
+                          <div>
+                            <div className="flex items-center gap-2 text-xs font-medium text-zinc-500 mb-2">
+                              <MessageSquare className="h-3 w-3" />
+                              用户意见
+                            </div>
+                            {feedback.suggestions.map((suggestion, i) => (
+                              <div key={i} className="p-2 bg-zinc-100 rounded-lg mb-2 text-sm text-zinc-700">
+                                {suggestion.content}
+                              </div>
+                            ))}
+                          </div>
+                        )}
+
+                        {feedback.likes.length === 0 && feedback.suggestions.length === 0 && (
+                          <p className="text-sm text-zinc-500 text-center py-4">
+                            暂无反馈
+                          </p>
+                        )}
+                      </div>
+                    </ScrollArea>
+                  ) : (
+                    <p className="text-sm text-zinc-500 text-center py-4">
+                      暂无反馈
+                    </p>
+                  )}
+                </div>
+              )}
+            </div>
+          </>
+        )}
+
+        {/* Action Button */}
+        <div className="p-4 pt-0">
+          <Button
+            className={cn(
+              "w-full",
+              project.isPublished
+                ? "bg-zinc-900 hover:bg-zinc-800"
+                : "bg-zinc-900 hover:bg-zinc-800"
+            )}
+            onClick={handlePublish}
+            disabled={isPublishing}
+          >
+            {isPublishing ? (
+              <Loader className="h-4 w-4" />
+            ) : project.isPublished ? (
+              'Unpublish'
+            ) : (
+              'Publish to Production'
+            )}
+          </Button>
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+}

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { ClerkProvider } from "@clerk/nextjs";
 import { PlayKitAuthProvider } from "@/components/PlayKitAuthProvider";
+import Script from "next/script";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -58,6 +59,11 @@ export default function RootLayout({
           <PlayKitAuthProvider>
             {children}
           </PlayKitAuthProvider>
+          <Script
+            defer
+            src="https://cloud.umami.is/script.js"
+            data-website-id="05ab6448-28bc-44cd-a846-221800d6ecf5"
+          />
         </body>
       </html>
     </ClerkProvider>
