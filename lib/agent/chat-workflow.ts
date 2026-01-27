@@ -76,6 +76,84 @@ async function deleteFileStep(
 }
 
 /**
+ * 复制版本文件 - 带自动重试
+ */
+async function copyVersionStep(
+  projectId: string,
+  fromVersion: number,
+  toVersion: number
+) {
+  "use step";
+
+  await blob.copyVersion(projectId, fromVersion, toVersion);
+
+  return { success: true, fromVersion, toVersion };
+}
+
+/**
+ * Tool call data type
+ */
+interface ToolCallData {
+  toolCallId: string;
+  toolName: string;
+  args: Record<string, unknown>;
+}
+
+/**
+ * 保存 Assistant 消息到数据库 - 带自动重试
+ */
+async function saveAssistantMessageStep(
+  projectId: string,
+  content: string,
+  toolCalls: ToolCallData[],
+  versionCreated: number | undefined,
+  versionBefore: number
+) {
+  "use step";
+
+  const { db, messages } = await import("@/lib/db");
+
+  await db.insert(messages).values({
+    projectId,
+    role: "assistant",
+    content: content || "",
+    toolCalls: toolCalls.map(tc => ({
+      id: tc.toolCallId,
+      toolName: tc.toolName,
+      input: tc.args,
+    })),
+    versionCreated,
+    versionBefore,
+  });
+
+  console.log("[saveAssistantMessageStep] Assistant message saved to database");
+
+  return { success: true };
+}
+
+/**
+ * 更新项目版本号 - 带自动重试
+ */
+async function updateProjectVersionStep(
+  projectId: string,
+  newVersion: number
+) {
+  "use step";
+
+  const { db, projects } = await import("@/lib/db");
+  const { eq } = await import("drizzle-orm");
+
+  await db.update(projects).set({
+    currentVersion: newVersion,
+    updatedAt: new Date(),
+  }).where(eq(projects.id, projectId));
+
+  console.log("[updateProjectVersionStep] Version updated to:", newVersion);
+
+  return { success: true, newVersion };
+}
+
+/**
  * 生成图片 - 带自动重试
  */
 async function generateImageStep(
@@ -283,14 +361,44 @@ export async function chatWorkflow(
 
   console.log("[chatWorkflow] Starting workflow for project:", projectId, "version:", version);
 
-  // 执行 LLM 生成步骤
+  // 1. 执行 LLM 生成步骤
   const result = await generateStep(systemPrompt, messages, projectId, version);
 
-  console.log("[chatWorkflow] Workflow completed, result:", {
+  console.log("[chatWorkflow] LLM generation completed:", {
     textLength: result.text?.length,
     toolCallsCount: result.toolCalls?.length,
     toolNames: result.toolCalls?.map(tc => tc.toolName),
   });
+
+  // 2. 检查是否有文件变更操作
+  const hasFileWrite = result.toolCalls?.some(
+    tc => tc.toolName === "writeFile" || tc.toolName === "deleteFile"
+  );
+
+  // 3. 如果有文件变更，创建新版本
+  let newVersion: number | undefined;
+  if (hasFileWrite) {
+    newVersion = version + 1;
+    console.log("[chatWorkflow] File changes detected, creating new version:", newVersion);
+
+    // 复制当前版本到新版本
+    await copyVersionStep(projectId, version, newVersion);
+
+    // 更新项目版本号
+    await updateProjectVersionStep(projectId, newVersion);
+  }
+
+  // 4. 保存 assistant 消息到数据库（由 step 保证持久化）
+  console.log("[chatWorkflow] Saving assistant message...");
+  await saveAssistantMessageStep(
+    projectId,
+    result.text,
+    result.toolCalls || [],
+    newVersion,
+    version
+  );
+
+  console.log("[chatWorkflow] Workflow completed successfully");
 
   return result;
 }

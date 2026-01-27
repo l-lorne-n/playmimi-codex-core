@@ -5,7 +5,7 @@ import { db, projects, messages } from "@/lib/db";
 import { eq } from "drizzle-orm";
 import { buildSystemPrompt } from "@/lib/agent/system-prompt";
 import * as blob from "@/lib/blob";
-import { chatWorkflow, type ChatWorkflowResult } from "@/lib/agent/chat-workflow";
+import { chatWorkflow } from "@/lib/agent/chat-workflow";
 
 export async function POST(request: Request) {
   // 验证用户身份
@@ -108,6 +108,8 @@ export async function POST(request: Request) {
   });
 
   // 启动 Workflow（可恢复的长流程）
+  // 注意：数据库写入（保存 assistant 消息、更新版本号）现在在 workflow 内部完成
+  // 使用 "use step" 指令确保这些操作具有持久性和自动重试能力
   const run = await start(chatWorkflow, [{
     messages: coreMessages,
     systemPrompt,
@@ -115,62 +117,11 @@ export async function POST(request: Request) {
     version: project.currentVersion,
   }]);
 
-  // 监听 workflow 完成事件，保存结果
-  run.returnValue
-    .then(async (result: ChatWorkflowResult) => {
-      console.log("[chat] Workflow completed, saving result...", {
-        textLength: result.text?.length,
-        toolCallsCount: result.toolCalls?.length,
-        toolCalls: result.toolCalls?.map(tc => tc.toolName),
-      });
-
-      // 检查是否有文件写入操作
-      const hasFileWrite = result.toolCalls?.some(
-        (tc: { toolName: string }) => tc.toolName === "writeFile" || tc.toolName === "deleteFile"
-      );
-
-      // 如果有文件变更，创建新版本
-      let newVersion: number | undefined;
-      if (hasFileWrite) {
-        newVersion = project.currentVersion + 1;
-
-        // 复制当前版本到新版本
-        await blob.copyVersion(projectId, project.currentVersion, newVersion);
-
-        // 更新项目版本号
-        await db
-          .update(projects)
-          .set({
-            currentVersion: newVersion,
-            updatedAt: new Date(),
-          })
-          .where(eq(projects.id, projectId));
-
-        console.log("[chat] Version updated:", newVersion);
-      }
-
-      // 保存 AI 响应到数据库
-      await db.insert(messages).values({
-        projectId,
-        role: "assistant",
-        content: result.text || "",
-        toolCalls: result.toolCalls?.map((tc: { toolCallId: string; toolName: string; args: Record<string, unknown> }) => ({
-          id: tc.toolCallId,
-          toolName: tc.toolName,
-          input: tc.args,
-        })),
-        versionCreated: newVersion,
-        versionBefore: project.currentVersion,
-      });
-
-      console.log("[chat] Assistant message saved to database");
-    })
-    .catch((error) => {
-      console.error("[chat] Failed to save workflow result:", error);
-    });
+  console.log("[chat] Workflow started, runId:", run.runId);
 
   // 返回可恢复的流式响应
   // x-workflow-run-id 允许客户端断线后恢复流
+  // 数据库写入由 workflow 内部的 step 保证完成，无需在此处等待
   return new Response(run.readable, {
     headers: {
       "Content-Type": "text/event-stream",
