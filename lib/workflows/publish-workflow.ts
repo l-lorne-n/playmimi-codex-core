@@ -138,31 +138,33 @@ export async function publishWorkflow(
 
     // 如果是发布操作且没有封面，先生成封面
     if (publish && !currentCoverUrl) {
-      await writer.write(JSON.stringify({ step: "cover", status: "generating" }));
+      await writer.write(`data: ${JSON.stringify({ step: "cover", status: "generating" })}\n\n`);
 
       const coverResult = await generateCoverStep(projectId, projectTitle);
 
       if (coverResult.success && coverResult.coverUrl) {
         coverUrl = coverResult.coverUrl;
-        await writer.write(JSON.stringify({ step: "cover", status: "done", coverUrl }));
+        await writer.write(`data: ${JSON.stringify({ step: "cover", status: "done", coverUrl })}\n\n`);
       } else {
-        await writer.write(JSON.stringify({ step: "cover", status: "failed", error: coverResult.error }));
+        await writer.write(`data: ${JSON.stringify({ step: "cover", status: "failed", error: coverResult.error })}\n\n`);
         // 封面生成失败不阻止发布，继续
       }
     }
 
     // 更新发布状态
-    await writer.write(JSON.stringify({ step: "publish", status: "updating" }));
+    await writer.write(`data: ${JSON.stringify({ step: "publish", status: "updating" })}\n\n`);
 
     const result = await updatePublishStatusStep(projectId, publish, coverUrl);
 
-    await writer.write(JSON.stringify({ step: "publish", status: "done", ...result }));
-    await writer.write(JSON.stringify({ step: "complete" }));
+    await writer.write(`data: ${JSON.stringify({ step: "publish", status: "done", ...result })}\n\n`);
+    await writer.write(`data: ${JSON.stringify({ step: "complete" })}\n\n`);
+    await writer.write(`data: [DONE]\n\n`);
 
     return result;
   } catch (error) {
     console.error("[publishWorkflow] Error:", error);
-    await writer.write(JSON.stringify({ step: "error", error: String(error) }));
+    await writer.write(`data: ${JSON.stringify({ step: "error", error: String(error) })}\n\n`);
+    await writer.write(`data: [DONE]\n\n`);
     return {
       success: false,
       isPublished: false,

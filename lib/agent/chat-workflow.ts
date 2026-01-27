@@ -9,6 +9,7 @@ import { z } from "zod";
 import * as blob from "@/lib/blob";
 import { generateImage as aiGenerateImage } from "./image";
 import type { ModelMessage } from "ai";
+import { MODELS, getModelConfig, DEFAULT_MODEL, type ModelId, type ModelConfig } from "@/lib/models/config";
 
 // 初始化 Google AI
 const google = createGoogleGenerativeAI({
@@ -181,6 +182,68 @@ async function generateImageStep(
 }
 
 /**
+ * Billing step - charge user wallet for paid models
+ */
+async function chargeBillingStep(
+  userId: string,
+  gameId: string,
+  promptTokens: number,
+  completionTokens: number,
+  modelConfig: ModelConfig
+) {
+  "use step";
+
+  // Skip billing for free models
+  if (!modelConfig.isPaid) {
+    console.log("[chargeBillingStep] Skipping billing for free model:", modelConfig.id);
+    return { success: true, skipped: true };
+  }
+
+  const PLAYKIT_API = process.env.NEXT_PUBLIC_ENVIRONMENT === 'STAGING'
+    ? 'https://lab-staging.playkit.ai'
+    : 'https://api.playkit.ai';
+
+  const billingPayload = {
+    userId,
+    gameId,
+    billingMode: 'token',
+    promptTokens,
+    completionTokens,
+    modelName: modelConfig.id,
+    provider: modelConfig.provider,
+    inputCostUsdPerMtok: modelConfig.inputCostUsdPerMtok,
+    outputCostUsdPerMtok: modelConfig.outputCostUsdPerMtok,
+  };
+
+  console.log("[chargeBillingStep] Charging wallet:", billingPayload);
+
+  try {
+    const response = await fetch(`${PLAYKIT_API}/api/service/charge-wallet`, {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${process.env.MACHINE_VERIFICATION_TOKEN}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(billingPayload),
+    });
+
+    if (!response.ok) {
+      const errorText = await response.text();
+      console.error("[chargeBillingStep] Failed to charge wallet:", response.status, errorText);
+      // Don't throw - we don't want to block the user's chat if billing fails
+      return { success: false, error: errorText };
+    }
+
+    const result = await response.json();
+    console.log("[chargeBillingStep] Wallet charged successfully:", result);
+    return { success: true, result };
+  } catch (error) {
+    console.error("[chargeBillingStep] Error charging wallet:", error);
+    return { success: false, error: error instanceof Error ? error.message : "Unknown error" };
+  }
+}
+
+/**
  * LLM 生成步骤 - 带自动重试
  * 版本管理：第一次写操作时创建新版本，后续操作在新版本下进行
  */
@@ -188,11 +251,13 @@ async function generateStep(
   systemPrompt: string,
   messages: ModelMessage[],
   projectId: string,
-  version: number
+  version: number,
+  modelConfig: ModelConfig
 ): Promise<{
   text: string;
   toolCalls: Array<{ toolCallId: string; toolName: string; args: Record<string, unknown> }>;
   newVersion?: number;
+  usage?: { promptTokens: number; completionTokens: number };
 }> {
   "use step";
 
@@ -300,9 +365,12 @@ async function generateStep(
   };
 
   // 使用 streamText 生成响应
+  // 根据 provider 和环境选择模型
   const model = process.env.DEFAULT_AI_PROVIDER === "GATEWAY"
-    ? "google/gemini-3-flash"
-    : google("gemini-3-flash-preview");
+    ? modelConfig.gatewayId
+    : google(modelConfig.googleSdkId);
+
+  console.log("[generateStep] Using model:", modelConfig.id, "isPaid:", modelConfig.isPaid);
 
   const result = streamText({
     model,
@@ -351,18 +419,26 @@ async function generateStep(
     // 发送完成信号
     await writer.write(`data: [DONE]\n\n`);
 
+    // Get token usage from the result
+    const finalUsage = await result.usage;
+    const usage = finalUsage ? {
+      promptTokens: finalUsage.promptTokens,
+      completionTokens: finalUsage.completionTokens,
+    } : undefined;
+
     console.log("[generateStep] Stream completed, collected:", {
       textLength: fullText.length,
       toolCallsCount: toolCalls.length,
       toolNames: toolCalls.map(tc => tc.toolName),
       newVersion: newVersionCreated,
+      usage,
     });
+
+    return { text: fullText, toolCalls, newVersion: newVersionCreated, usage };
   } finally {
     // 确保关闭 writer
     await writer.close();
   }
-
-  return { text: fullText, toolCalls, newVersion: newVersionCreated };
 }
 
 // ============================================
@@ -374,6 +450,8 @@ export interface ChatWorkflowInput {
   systemPrompt: string;
   projectId: string;
   version: number;
+  userId: string;
+  selectedModel?: ModelId;
 }
 
 export interface ChatWorkflowResult {
@@ -394,18 +472,22 @@ export async function chatWorkflow(
 ): Promise<ChatWorkflowResult> {
   "use workflow";
 
-  const { messages, systemPrompt, projectId, version } = input;
+  const { messages, systemPrompt, projectId, version, userId, selectedModel } = input;
 
-  console.log("[chatWorkflow] Starting workflow for project:", projectId, "version:", version);
+  // Get model configuration
+  const modelConfig = getModelConfig(selectedModel);
+
+  console.log("[chatWorkflow] Starting workflow for project:", projectId, "version:", version, "model:", modelConfig.id);
 
   // 1. 执行 LLM 生成步骤
-  const result = await generateStep(systemPrompt, messages, projectId, version);
+  const result = await generateStep(systemPrompt, messages, projectId, version, modelConfig);
 
   console.log("[chatWorkflow] LLM generation completed:", {
     textLength: result.text?.length,
     toolCallsCount: result.toolCalls?.length,
     toolNames: result.toolCalls?.map(tc => tc.toolName),
     newVersion: result.newVersion,
+    usage: result.usage,
   });
 
   // 2. 保存 assistant 消息到数据库（由 step 保证持久化）
@@ -418,6 +500,18 @@ export async function chatWorkflow(
     result.newVersion,  // 使用 generateStep 返回的新版本号
     version
   );
+
+  // 3. Charge billing for paid models
+  if (modelConfig.isPaid && result.usage) {
+    console.log("[chatWorkflow] Charging billing for paid model...");
+    await chargeBillingStep(
+      userId,
+      projectId, // Using projectId as gameId
+      result.usage.promptTokens,
+      result.usage.completionTokens,
+      modelConfig
+    );
+  }
 
   console.log("[chatWorkflow] Workflow completed successfully");
 

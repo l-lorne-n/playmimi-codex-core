@@ -38,11 +38,13 @@ import {
 } from 'ai';
 import { Send, Pencil, X, Check, Square } from 'lucide-react';
 import type { ToolCall } from '@/lib/db/schema';
+import { DEFAULT_MODEL, type ModelId } from '@/lib/models/config';
 
 interface ChatWindowProps {
   projectId: string;
   projectTitle?: string;
   isTitleGenerated?: boolean;  // 标题是否已由 AI 生成（来自数据库）
+  selectedModel?: ModelId;
   initialMessages?: Array<{
     id: string;
     role: 'user' | 'assistant';
@@ -329,6 +331,7 @@ export function ChatWindow({
   projectId,
   projectTitle,
   isTitleGenerated = false,
+  selectedModel = DEFAULT_MODEL,
   initialMessages = [],
   initialPrompt,
   onToolCall,
@@ -378,9 +381,9 @@ export function ChatWindow({
   const transport = useMemo(
     () =>
       new WorkflowChatTransport({
-        api: `/api/chat?projectId=${encodeURIComponent(projectId)}`,
+        api: `/api/chat?projectId=${encodeURIComponent(projectId)}&model=${encodeURIComponent(selectedModel)}`,
       }),
-    [projectId]
+    [projectId, selectedModel]
   );
 
   const { messages, sendMessage, setMessages, status, error, stop } = useChat({

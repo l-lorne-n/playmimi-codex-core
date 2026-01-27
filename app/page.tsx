@@ -11,6 +11,8 @@ import { CreditsDisplay } from '@/components/CreditsDisplay';
 import { cn } from '@/lib/utils';
 import { Plus, MessageSquare, ChevronDown, MoreHorizontal, Trash2, Gamepad2 } from 'lucide-react';
 import Image from 'next/image';
+import { ModelSelectorButton } from '@/components/ModelSelectorButton';
+import { DEFAULT_MODEL, type ModelId } from '@/lib/models/config';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -109,6 +111,7 @@ export default function HomePage() {
   const [currentIdea, setCurrentIdea] = useState(PRESET_IDEAS[0]);
   const [prevIdea, setPrevIdea] = useState<string | null>(null);
   const [balance, setBalance] = useState<number | null>(null);
+  const [selectedModel, setSelectedModel] = useState<ModelId>(DEFAULT_MODEL);
   const hasFetchedBalanceRef = useRef(false);
   const ideaIndexRef = useRef(0); // 追踪预设创意的索引
   const isGeneratingModeRef = useRef(false); // 是否进入AI生成模式
@@ -234,7 +237,7 @@ export default function HomePage() {
     }
   }
 
-  async function submitProject(prompt: string) {
+  async function submitProject(prompt: string, model: ModelId = selectedModel) {
     if (!prompt.trim() || isCreating) return;
 
     setIsCreating(true);
@@ -246,6 +249,7 @@ export default function HomePage() {
         body: JSON.stringify({
           title: prompt.slice(0, 50),
           description: prompt,
+          selectedModel: model,
         }),
       });
 
@@ -482,7 +486,12 @@ export default function HomePage() {
                       }
                     }}
                   />
-                  <div className="absolute bottom-3 right-3">
+                  <div className="absolute bottom-3 right-3 flex items-center gap-2">
+                    <ModelSelectorButton
+                      selectedModel={selectedModel}
+                      onModelChange={setSelectedModel}
+                      disabled={isCreating}
+                    />
                     <Button
                       type="submit"
                       size="sm"

@@ -18,7 +18,8 @@
       "WebFetch(domain:next-intl.dev)",
       "Bash(pnpm run build:*)",
       "WebFetch(domain:gist.github.com)",
-      "Bash(pnpm list:*)"
+      "Bash(pnpm list:*)",
+      "Bash(curl:*)"
     ]
   }
 }

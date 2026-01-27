@@ -20,6 +20,9 @@ import {
 import { getStoredToken, getStoredBalance, fetchAndStorePlayerToken, normalizePlaykitUrl } from '@/lib/playkit/auth';
 import { PublishPopover } from '@/components/PublishPopover';
 import Image from 'next/image';
+import { ModelSelectorButton } from '@/components/ModelSelectorButton';
+import { DEFAULT_MODEL, type ModelId } from '@/lib/models/config';
+import { AnimatePresence, motion } from 'motion/react';
 
 interface Project {
   id: string;
@@ -27,6 +30,7 @@ interface Project {
   isTitleGenerated?: boolean;
   currentVersion: number;
   playkitGameId: string;
+  selectedModel?: string;
   isPublished?: boolean;
   publishedAt?: string;
   viewCount?: number;
@@ -85,6 +89,7 @@ export default function ProjectEditorPage({
   const [isMakingCover, setIsMakingCover] = useState(false);
   const [balance, setBalance] = useState<number | null>(null);
   const [isStreaming, setIsStreaming] = useState(false);
+  const [selectedModel, setSelectedModel] = useState<ModelId>(DEFAULT_MODEL);
   const hasFetchedBalanceRef = useRef(false);
 
   // 检查是否有文件
@@ -136,6 +141,11 @@ export default function ProjectEditorPage({
       const data = await res.json();
       setProject(data.project);
       setMessages(data.messages || []);
+
+      // Sync selected model from project
+      if (data.project.selectedModel) {
+        setSelectedModel(data.project.selectedModel as ModelId);
+      }
 
       // 加载游戏文件
       if (data.project.currentVersion > 0) {
@@ -309,6 +319,34 @@ if (typeof localStorage !== 'undefined') {
     }
   }
 
+  // 更新选择的模型
+  async function handleModelChange(newModel: ModelId) {
+    if (!project) return;
+
+    // Optimistic update
+    setSelectedModel(newModel);
+    setProject({ ...project, selectedModel: newModel });
+
+    try {
+      const res = await fetch(`/api/projects/${project.id}/model`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ selectedModel: newModel }),
+      });
+      if (!res.ok) {
+        // Revert on error
+        setSelectedModel(project.selectedModel as ModelId || DEFAULT_MODEL);
+        setProject(project);
+        console.error('Failed to update model');
+      }
+    } catch (err) {
+      // Revert on error
+      setSelectedModel(project.selectedModel as ModelId || DEFAULT_MODEL);
+      setProject(project);
+      console.error('Failed to update model:', err);
+    }
+  }
+
   useEffect(() => {
     if (isLoaded && isSignedIn) {
       loadProject();
@@ -470,14 +508,28 @@ if (typeof localStorage !== 'undefined') {
       <div className="flex-1 flex flex-col min-w-0">
         {/* 顶部导航 */}
         <header className="h-12 border-b border-zinc-200 flex items-center px-4 gap-4">
-          <h1 className="text-sm font-medium text-zinc-900 truncate font-title">
-            {project?.title}
-          </h1>
+          <AnimatePresence mode="wait">
+            <motion.h1
+              key={project?.title}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.2 }}
+              className="text-sm font-medium text-zinc-900 truncate font-title"
+            >
+              {project?.title}
+            </motion.h1>
+          </AnimatePresence>
           {project && project.currentVersion > 0 && (
             <span className="text-xs text-zinc-500 bg-zinc-100 px-2 py-0.5 rounded">
               v{project.currentVersion}
             </span>
           )}
+          <ModelSelectorButton
+            selectedModel={selectedModel}
+            onModelChange={handleModelChange}
+            disabled={isStreaming}
+          />
           <div className="flex-1" />
           {/* Publish Popover */}
           {hasFiles && project && (
@@ -536,6 +588,7 @@ if (typeof localStorage !== 'undefined') {
               projectId={id}
               projectTitle={project?.title}
               isTitleGenerated={project?.isTitleGenerated}
+              selectedModel={selectedModel}
               initialMessages={messages}
               initialPrompt={initialPrompt}
               onToolCall={handleToolCall}

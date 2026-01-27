@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@clerk/nextjs/server';
 import { db, projects } from '@/lib/db';
 import { eq, desc } from 'drizzle-orm';
+import { isValidModelId, DEFAULT_MODEL } from '@/lib/models/config';
 
 // 获取用户的所有项目
 export async function GET() {
@@ -26,10 +27,16 @@ export async function POST(request: NextRequest) {
   }
 
   const body = await request.json();
-  const { title, description } = body as {
+  const { title, description, selectedModel: requestedModel } = body as {
     title?: string;
     description?: string;
+    selectedModel?: string;
   };
+
+  // Validate and set model
+  const selectedModel = requestedModel && isValidModelId(requestedModel)
+    ? requestedModel
+    : DEFAULT_MODEL;
 
   // 获取 PlayKit Game ID（MVP: 使用硬编码的统一 Game ID）
   const playkitGameId = process.env.NEXT_PUBLIC_PLAYKIT_GAME_ID || 'ac28ec12-9f26-4306-8ce2-a766ad048148';
@@ -43,6 +50,7 @@ export async function POST(request: NextRequest) {
       userId,
       title: title || '未命名游戏',
       playkitGameId,
+      selectedModel,
       currentVersion: 0,
     })
     .returning();

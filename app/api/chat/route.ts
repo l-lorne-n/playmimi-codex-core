@@ -6,6 +6,7 @@ import { eq } from "drizzle-orm";
 import { buildSystemPrompt } from "@/lib/agent/system-prompt";
 import * as blob from "@/lib/blob";
 import { chatWorkflow } from "@/lib/agent/chat-workflow";
+import { isValidModelId, DEFAULT_MODEL, type ModelId } from "@/lib/models/config";
 
 export async function POST(request: Request) {
   // 验证用户身份
@@ -14,9 +15,16 @@ export async function POST(request: Request) {
     return new Response("Unauthorized", { status: 401 });
   }
 
-  // Get projectId from query parameter (WorkflowChatTransport body option has issues)
+  // Get projectId and model from query parameters
   const url = new URL(request.url);
   const projectId = url.searchParams.get("projectId");
+  const requestedModel = url.searchParams.get("model");
+
+  // Validate model (fallback to project's model or default)
+  let selectedModel: ModelId = DEFAULT_MODEL;
+  if (requestedModel && isValidModelId(requestedModel)) {
+    selectedModel = requestedModel;
+  }
 
   const body = await request.json();
 
@@ -115,6 +123,8 @@ export async function POST(request: Request) {
     systemPrompt,
     projectId,
     version: project.currentVersion,
+    userId,
+    selectedModel,
   }]);
 
   console.log("[chat] Workflow started, runId:", run.runId);
