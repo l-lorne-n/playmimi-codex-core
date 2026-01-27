@@ -11,7 +11,8 @@
       "WebFetch(domain:raw.githubusercontent.com)",
       "Bash(xargs cat:*)",
       "Bash(timeout 10 grep -r \"getStaticToolName\\\\|isStaticToolUIPart\\\\|isDynamicToolUIPart\" \"D:\\\\Project\\\\playmimi\" --include=\"*.tsx\" --include=\"*.ts\")",
-      "Bash(timeout 10 grep:*)"
+      "Bash(timeout 10 grep:*)",
+      "Bash(cd:*)"
     ]
   }
 }

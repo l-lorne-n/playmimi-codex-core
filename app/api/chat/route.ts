@@ -121,6 +121,7 @@ export async function POST(request: Request) {
       console.log("[chat] Workflow completed, saving result...", {
         textLength: result.text?.length,
         toolCallsCount: result.toolCalls?.length,
+        toolCalls: result.toolCalls?.map(tc => tc.toolName),
       });
 
       // 检查是否有文件写入操作

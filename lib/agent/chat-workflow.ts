@@ -225,6 +225,7 @@ async function generateStep(
 
       // 收集工具调用（tool-input-available 表示工具调用输入已完成）
       if (chunk.type === "tool-input-available") {
+        console.log("[generateStep] Tool call detected:", chunk.toolName);
         toolCalls.push({
           toolCallId: chunk.toolCallId,
           toolName: chunk.toolName,
@@ -235,6 +236,12 @@ async function generateStep(
 
     // 发送完成信号
     await writer.write(`data: [DONE]\n\n`);
+
+    console.log("[generateStep] Stream completed, collected:", {
+      textLength: fullText.length,
+      toolCallsCount: toolCalls.length,
+      toolNames: toolCalls.map(tc => tc.toolName),
+    });
   } finally {
     // 确保关闭 writer
     await writer.close();
@@ -274,8 +281,16 @@ export async function chatWorkflow(
 
   const { messages, systemPrompt, projectId, version } = input;
 
+  console.log("[chatWorkflow] Starting workflow for project:", projectId, "version:", version);
+
   // 执行 LLM 生成步骤
   const result = await generateStep(systemPrompt, messages, projectId, version);
+
+  console.log("[chatWorkflow] Workflow completed, result:", {
+    textLength: result.text?.length,
+    toolCallsCount: result.toolCalls?.length,
+    toolNames: result.toolCalls?.map(tc => tc.toolName),
+  });
 
   return result;
 }

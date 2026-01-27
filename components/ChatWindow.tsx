@@ -60,7 +60,7 @@ interface ChatWindowProps {
 // 工具名称到友好显示的映射
 const toolDisplayInfo: Record<string, { title: string; getDescription: (input: Record<string, unknown>) => string }> = {
   writeFile: {
-    title: 'Writing file',
+    title: 'Making logics',
     getDescription: (input) => `${input.path || 'file'}`,
   },
   readFile: {
@@ -68,15 +68,15 @@ const toolDisplayInfo: Record<string, { title: string; getDescription: (input: R
     getDescription: (input) => `${input.path || 'file'}`,
   },
   deleteFile: {
-    title: 'Deleting file',
+    title: 'Removing logics',
     getDescription: (input) => `${input.path || 'file'}`,
   },
   listFiles: {
-    title: 'Listing files',
-    getDescription: () => 'project files',
+    title: 'Understanding game',
+    getDescription: () => '',
   },
   generateImage: {
-    title: 'Generating image',
+    title: 'Making visuals',
     getDescription: (input) => `${input.filename || 'image'}`,
   },
 };
