@@ -277,6 +277,10 @@ export default function ProjectEditorPage({
 
       await Promise.all(fetchPromises);
 
+      // Debug: 打印加载的文件
+      console.log('[loadGameFiles] fileMap from API:', Object.keys(fileMap));
+      console.log('[loadGameFiles] files loaded:', Object.keys(files));
+
       // 注入 shared_token 到 JS 代码中（Sandpack iframe 有独立的 localStorage）
       const sharedToken = getStoredToken();
       if (files.js && sharedToken) {
