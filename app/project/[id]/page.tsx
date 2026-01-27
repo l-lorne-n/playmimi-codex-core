@@ -66,6 +66,9 @@ interface GameFiles {
   html?: string;
   css?: string;
   js?: string;
+  // React files (Sandpack uses .js extension)
+  'App.js'?: string;
+  [key: string]: string | undefined;
 }
 
 interface SidebarProject {
@@ -105,7 +108,7 @@ export default function ProjectEditorPage({
   const hasFetchedBalanceRef = useRef(false);
 
   // 检查是否有文件
-  const hasFiles = !!(gameFiles.html || gameFiles.css || gameFiles.js);
+  const hasFiles = !!(gameFiles.html || gameFiles.css || gameFiles.js || gameFiles['App.js']);
 
   // 加载侧边栏项目
   const loadSidebarProjects = useCallback(async () => {
@@ -192,9 +195,11 @@ export default function ProjectEditorPage({
 
       // 构建资源路径到 URL 的映射（用于替换代码中的相对路径）
       const assetUrlMap: Record<string, string> = {};
+      // 代码文件列表（排除这些文件，其他都是资源）
+      const codeFiles = ['index.html', 'style.css', 'styles.css', 'script.js', 'App.js'];
       for (const [path, url] of Object.entries(fileMap)) {
-        // 排除主要代码文件，其他都是资源
-        if (!['index.html', 'style.css', 'script.js'].includes(path)) {
+        // 排除主要代码文件和 JS 组件文件，其他都是资源
+        if (!codeFiles.includes(path) && !path.endsWith('.js')) {
           assetUrlMap[path] = url;
         }
       }
@@ -243,6 +248,33 @@ export default function ProjectEditorPage({
         );
       }
 
+      // Load React files
+      if (fileMap['App.js']) {
+        fetchPromises.push(
+          fetch(fileMap['App.js'])
+            .then(r => r.ok ? r.text() : null)
+            .then(content => { if (content) files['App.js'] = replaceAssetPaths(content); })
+        );
+      }
+      // Load styles.css for React projects (different from style.css)
+      if (fileMap['styles.css']) {
+        fetchPromises.push(
+          fetch(fileMap['styles.css'])
+            .then(r => r.ok ? r.text() : null)
+            .then(content => { if (content) files.css = replaceAssetPaths(content); })
+        );
+      }
+      // Load other JS files (components, hooks, utils, etc.)
+      for (const [path, url] of Object.entries(fileMap)) {
+        if (path.endsWith('.js') && !['script.js', 'App.js'].includes(path)) {
+          fetchPromises.push(
+            fetch(url)
+              .then(r => r.ok ? r.text() : null)
+              .then(content => { if (content) files[path] = replaceAssetPaths(content); })
+          );
+        }
+      }
+
       await Promise.all(fetchPromises);
 
       // 注入 shared_token 到 JS 代码中（Sandpack iframe 有独立的 localStorage）
@@ -259,7 +291,7 @@ if (typeof localStorage !== 'undefined') {
       setGameFiles(files);
 
       // 如果有文件，自动显示预览
-      if (files.html || files.css || files.js) {
+      if (files.html || files.css || files.js || files['App.js']) {
         setShowPreview(true);
       }
     } catch (err) {
@@ -653,7 +685,7 @@ if (typeof localStorage !== 'undefined') {
                 size="sm"
                 onClick={handleFork}
                 disabled={isForking}
-                title="Fork"
+                title={t('common.fork')}
               >
                 {isForking ? (
                   <Loader className="h-4 w-4" />

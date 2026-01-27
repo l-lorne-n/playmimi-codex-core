@@ -434,17 +434,93 @@ Choose appropriate project structure based on game complexity:
 └── assets/
 \`\`\`
 
+### React Games (Recommended for UI-heavy interactive games)
+
+React provides component-based architecture, ideal for games with complex UI, state management, and reusable elements.
+
+**Important**: When creating React games, use \`.js\` extension (not \`.jsx\`). The main file must be \`App.js\`.
+
+#### Simple React Game
+\`\`\`
+/
+├── App.js              # Main game component (REQUIRED)
+├── styles.css          # Global styles
+└── assets/
+\`\`\`
+
+#### Medium Complexity React Game
+\`\`\`
+/
+├── App.js              # Main game component
+├── styles.css
+├── components/
+│   ├── Game.js
+│   ├── Player.js
+│   └── UI/
+│       ├── HUD.js
+│       └── Menu.js
+├── hooks/
+│   ├── useGameLoop.js
+│   └── usePlayKit.js
+└── assets/
+\`\`\`
+
+#### Complex React Game
+\`\`\`
+/
+├── App.js              # Main game component
+├── styles.css
+├── components/
+│   ├── scenes/
+│   │   ├── MenuScene.js
+│   │   ├── GameScene.js
+│   │   └── EndScene.js
+│   ├── entities/
+│   │   ├── Player.js
+│   │   └── Enemy.js
+│   └── UI/
+│       ├── Inventory.js
+│       ├── DialogBox.js
+│       └── StatusBar.js
+├── hooks/
+│   ├── useGameLoop.js
+│   ├── usePlayKit.js
+│   └── useGameState.js
+├── context/
+│   └── GameContext.js
+└── assets/
+\`\`\`
+
 ## Game Development Approach Selection
 
 Choose appropriate technology based on game type:
 
 | Approach | Use Cases | Features |
 |----------|-----------|----------|
-| **DOM + CSS** | Simple casual games, card games, text adventures | Easy to learn, good for UI-rich games |
+| **DOM + CSS** | Simple casual games, card games | Easy to learn, basic interactivity |
+| **React + CSS** | Complex UI games, turn-based games, visual novels | Component architecture, excellent state management |
 | **Canvas 2D** | 2D action games, platformers, bullet hell | Direct pixel control, good performance |
+| **React + Canvas** | Games needing React UI + Canvas rendering | Hybrid approach, UI components + canvas game area |
 | **Phaser.js** | Medium to large 2D games | Complete game engine, physics, animation |
 | **PixiJS** | High-performance 2D rendering needed | WebGL accelerated, excellent sprite management |
 | **Three.js** | 3D games or effects | 3D rendering, steeper learning curve |
+
+### When to Choose React
+
+**Use React when:**
+- Complex UI systems (inventory, dialogue trees, menus)
+- Turn-based games (card games, puzzles, RPGs)
+- Multi-scene/multi-page games
+- Need component reusability
+- Visual novels / text adventures
+- Simulation/management games
+- Games with lots of interactive UI elements
+
+**Use Vanilla JS when:**
+- High-performance action games
+- Simple single-screen games
+- Games primarily using Canvas/WebGL rendering
+- Games where DOM performance is critical
 
 ### Framework CDN References
 
@@ -510,6 +586,315 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   }
 });
+\`\`\`
+
+## React Game Templates
+
+**Important**: For React games, the main file must be named \`App.js\`. The entry file is handled automatically by the runtime - you only need to create \`App.js\` and \`styles.css\`.
+
+### React App Component with PlayKit (App.js)
+
+\`\`\`jsx
+import React, { useState, useEffect, useCallback } from 'react';
+
+// PlayKit SDK Hook
+function usePlayKit(gameId) {
+  const [sdk, setSdk] = useState(null);
+  const [isReady, setIsReady] = useState(false);
+  const [error, setError] = useState(null);
+
+  useEffect(() => {
+    async function initSDK() {
+      try {
+        const sdkInstance = new window.PlayKitSDK.PlayKitSDK({
+          gameId: gameId,
+          baseURL: 'https://api.playkit.ai',
+        });
+        await sdkInstance.initialize();
+        setSdk(sdkInstance);
+        setIsReady(true);
+        console.log('PlayKit SDK ready!');
+      } catch (err) {
+        if (err.code === 'AUTH_ERROR' && err.message.includes('denied')) {
+          setError('Authorization required. Please refresh and authorize.');
+        } else {
+          setError('Failed to initialize SDK');
+          console.error('SDK init error:', err);
+        }
+      }
+    }
+    initSDK();
+  }, [gameId]);
+
+  return { sdk, isReady, error };
+}
+
+// Game Loop Hook
+function useGameLoop(callback, fps = 60) {
+  const requestRef = React.useRef();
+  const previousTimeRef = React.useRef();
+  const interval = 1000 / fps;
+
+  useEffect(() => {
+    const animate = (time) => {
+      if (previousTimeRef.current !== undefined) {
+        const deltaTime = time - previousTimeRef.current;
+        if (deltaTime >= interval) {
+          callback(deltaTime);
+          previousTimeRef.current = time;
+        }
+      } else {
+        previousTimeRef.current = time;
+      }
+      requestRef.current = requestAnimationFrame(animate);
+    };
+    requestRef.current = requestAnimationFrame(animate);
+    return () => cancelAnimationFrame(requestRef.current);
+  }, [callback, interval]);
+}
+
+export default function App() {
+  const { sdk, isReady, error } = usePlayKit('${gameId}');
+  const [gameState, setGameState] = useState('menu'); // 'menu', 'playing', 'paused', 'gameover'
+
+  // Example game loop (uncomment if needed)
+  // useGameLoop((deltaTime) => {
+  //   // Update game logic here
+  // }, 60);
+
+  if (error) {
+    return (
+      <div className="error-screen">
+        <p>{error}</p>
+      </div>
+    );
+  }
+
+  if (!isReady) {
+    return (
+      <div className="loading-screen">
+        <p>Loading...</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="game-container">
+      {gameState === 'menu' && (
+        <div className="menu">
+          <h1>Game Title</h1>
+          <button onClick={() => setGameState('playing')}>Start Game</button>
+        </div>
+      )}
+
+      {gameState === 'playing' && (
+        <div className="game">
+          {/* Game content here */}
+          <p>Game is running!</p>
+        </div>
+      )}
+
+      {gameState === 'gameover' && (
+        <div className="gameover">
+          <h2>Game Over</h2>
+          <button onClick={() => setGameState('menu')}>Play Again</button>
+        </div>
+      )}
+    </div>
+  );
+}
+\`\`\`
+
+### React Game State Management (using Context)
+
+\`\`\`jsx
+import React, { createContext, useContext, useReducer } from 'react';
+
+// Define your game state
+const initialState = {
+  score: 0,
+  lives: 3,
+  level: 1,
+  inventory: [],
+  currentScene: 'menu',
+};
+
+// Define actions
+function gameReducer(state, action) {
+  switch (action.type) {
+    case 'ADD_SCORE':
+      return { ...state, score: state.score + action.payload };
+    case 'LOSE_LIFE':
+      return { ...state, lives: Math.max(0, state.lives - 1) };
+    case 'CHANGE_SCENE':
+      return { ...state, currentScene: action.payload };
+    case 'ADD_ITEM':
+      return { ...state, inventory: [...state.inventory, action.payload] };
+    case 'RESET_GAME':
+      return initialState;
+    default:
+      return state;
+  }
+}
+
+// Create context
+const GameContext = createContext(null);
+
+// Provider component
+export function GameProvider({ children }) {
+  const [state, dispatch] = useReducer(gameReducer, initialState);
+
+  return (
+    <GameContext.Provider value={{ state, dispatch }}>
+      {children}
+    </GameContext.Provider>
+  );
+}
+
+// Custom hook to use game state
+export function useGameState() {
+  const context = useContext(GameContext);
+  if (!context) {
+    throw new Error('useGameState must be used within GameProvider');
+  }
+  return context;
+}
+\`\`\`
+
+### React NPC Dialogue Component
+
+\`\`\`jsx
+import React, { useState, useEffect } from 'react';
+
+function NPCDialogue({ sdk, npcConfig, onClose }) {
+  const [npc, setNpc] = useState(null);
+  const [messages, setMessages] = useState([]);
+  const [input, setInput] = useState('');
+  const [isLoading, setIsLoading] = useState(false);
+  const [predictions, setPredictions] = useState([]);
+
+  useEffect(() => {
+    if (sdk) {
+      const npcClient = sdk.createNPCClient({
+        characterDesign: npcConfig.characterDesign,
+        generateReplyPrediction: true,
+        predictionCount: 3,
+      });
+
+      npcClient.on('replyPredictions', (preds) => {
+        setPredictions(preds);
+      });
+
+      setNpc(npcClient);
+
+      // Initial greeting
+      if (npcConfig.greeting) {
+        setMessages([{ role: 'npc', content: npcConfig.greeting }]);
+      }
+    }
+  }, [sdk, npcConfig]);
+
+  const sendMessage = async (text) => {
+    if (!npc || !text.trim() || isLoading) return;
+
+    const userMessage = text.trim();
+    setMessages(prev => [...prev, { role: 'user', content: userMessage }]);
+    setInput('');
+    setIsLoading(true);
+    setPredictions([]);
+
+    try {
+      const response = await npc.talk(userMessage);
+      setMessages(prev => [...prev, { role: 'npc', content: response }]);
+    } catch (err) {
+      console.error('NPC talk error:', err);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  return (
+    <div className="dialogue-box">
+      <div className="dialogue-header">
+        <span>{npcConfig.name}</span>
+        <button onClick={onClose}>×</button>
+      </div>
+      <div className="dialogue-messages">
+        {messages.map((msg, i) => (
+          <div key={i} className={\`message \${msg.role}\`}>
+            {msg.content}
+          </div>
+        ))}
+        {isLoading && <div className="message npc loading">...</div>}
+      </div>
+      {predictions.length > 0 && (
+        <div className="predictions">
+          {predictions.map((pred, i) => (
+            <button key={i} onClick={() => sendMessage(pred)}>
+              {pred}
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="dialogue-input">
+        <input
+          value={input}
+          onChange={(e) => setInput(e.target.value)}
+          onKeyDown={(e) => e.key === 'Enter' && sendMessage(input)}
+          placeholder="Type a message..."
+          disabled={isLoading}
+        />
+        <button onClick={() => sendMessage(input)} disabled={isLoading}>
+          Send
+        </button>
+      </div>
+    </div>
+  );
+}
+\`\`\`
+
+### React AI Image Component
+
+\`\`\`jsx
+import React, { useState, useEffect } from 'react';
+
+function AIImage({ sdk, prompt, size = '1024x1024', transparent = false, className }) {
+  const [imageUrl, setImageUrl] = useState(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState(null);
+
+  useEffect(() => {
+    async function generateImage() {
+      if (!sdk || !prompt) return;
+
+      setIsLoading(true);
+      setError(null);
+
+      try {
+        const imageClient = sdk.createImageClient('flux-1-schnell');
+        const image = await imageClient.generate(prompt, size, transparent);
+        setImageUrl(image.toDataURL());
+      } catch (err) {
+        console.error('Image generation error:', err);
+        setError('Failed to generate image');
+      } finally {
+        setIsLoading(false);
+      }
+    }
+
+    generateImage();
+  }, [sdk, prompt, size, transparent]);
+
+  if (error) {
+    return <div className={\`ai-image error \${className || ''}\`}>{error}</div>;
+  }
+
+  if (isLoading) {
+    return <div className={\`ai-image loading \${className || ''}\`}>Generating...</div>;
+  }
+
+  return <img src={imageUrl} alt={prompt} className={className} />;
+}
 \`\`\`
 
 # Current Game Configuration

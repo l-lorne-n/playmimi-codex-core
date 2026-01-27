@@ -17,6 +17,9 @@ interface GamePreviewProps {
     html?: string;
     css?: string;
     js?: string;
+    // React files (Sandpack uses .js extension)
+    'App.js'?: string;
+    [key: string]: string | undefined;
   };
   className?: string;
   isUpdating?: boolean;
@@ -205,16 +208,57 @@ export function GamePreview({ files, className, isUpdating, showConsole = true }
     return () => clearTimeout(timer);
   }, [files]);
 
+  // 检测是否是 React 项目
+  const isReactProject = useMemo(() => {
+    return !!(files['App.js']);
+  }, [files]);
+
   // 构建 Sandpack 文件结构
   const sandpackFiles = useMemo(() => {
     const result: Record<string, { code: string; active?: boolean }> = {};
 
-    if (files.html) {
-      result['/index.html'] = { code: files.html, active: true };
+    if (isReactProject) {
+      // React 项目文件结构 (Sandpack React template uses /App.js)
+      result['/App.js'] = { code: files['App.js']!, active: true };
+
+      if (files.css) {
+        result['/styles.css'] = { code: files.css };
+      } else {
+        result['/styles.css'] = {
+          code: `* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  padding: 20px;
+  font-family: system-ui, -apple-system, sans-serif;
+  background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+  color: #eee;
+  min-height: 100vh;
+}
+
+.game-container {
+  max-width: 800px;
+  margin: 0 auto;
+}`,
+        };
+      }
+
+      // Include other JS files (components, hooks, etc.) - exclude vanilla script.js
+      for (const [path, content] of Object.entries(files)) {
+        if (content && path.endsWith('.js') && !['script.js', 'App.js'].includes(path)) {
+          result[`/${path}`] = { code: content };
+        }
+      }
     } else {
-      // 默认 HTML 模板
-      result['/index.html'] = {
-        code: `<!DOCTYPE html>
+      // Vanilla JS 项目文件结构
+      if (files.html) {
+        result['/index.html'] = { code: files.html, active: true };
+      } else {
+        // 默认 HTML 模板
+        result['/index.html'] = {
+          code: `<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
@@ -234,15 +278,15 @@ export function GamePreview({ files, className, isUpdating, showConsole = true }
   <script src="script.js"></script>
 </body>
 </html>`,
-        active: true,
-      };
-    }
+          active: true,
+        };
+      }
 
-    if (files.css) {
-      result['/style.css'] = { code: files.css };
-    } else {
-      result['/style.css'] = {
-        code: `* {
+      if (files.css) {
+        result['/style.css'] = { code: files.css };
+      } else {
+        result['/style.css'] = {
+          code: `* {
   box-sizing: border-box;
 }
 
@@ -259,20 +303,21 @@ body {
   max-width: 800px;
   margin: 0 auto;
 }`,
-      };
-    }
+        };
+      }
 
-    if (files.js) {
-      result['/script.js'] = { code: files.js };
-    } else {
-      result['/script.js'] = {
-        code: `// Game script will be generated here
+      if (files.js) {
+        result['/script.js'] = { code: files.js };
+      } else {
+        result['/script.js'] = {
+          code: `// Game script will be generated here
 console.log('🎮 Mimo - Waiting for game generation...');`,
-      };
+        };
+      }
     }
 
     return result;
-  }, [files, t]);
+  }, [files, t, isReactProject]);
 
   return (
     <motion.div
@@ -281,7 +326,7 @@ console.log('🎮 Mimo - Waiting for game generation...');`,
       className={`flex flex-col h-full bg-zinc-900 ${className}`}
     >
       <SandpackProvider
-        template="static"
+        template={isReactProject ? "react" : "static"}
         files={sandpackFiles}
         options={{
           externalResources: [
