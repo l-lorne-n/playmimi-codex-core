@@ -403,15 +403,16 @@ function AssistantMessage({
     let keyIndex = 0;
 
     const flushTextBuffer = () => {
-      if (textBuffer) {
+      const trimmed = textBuffer.trim();
+      if (trimmed) {
         result.push(
           <MessageResponse key={`text-${keyIndex}`} className="text-sm leading-relaxed">
-            {textBuffer}
+            {trimmed}
           </MessageResponse>
         );
-        textBuffer = '';
         keyIndex++;
       }
+      textBuffer = '';
     };
 
     for (const part of message.parts) {
@@ -527,7 +528,7 @@ function AssistantMessage({
     <div className="flex flex-col gap-3">
       {/* 消息内容 */}
       <div className="flex gap-3 justify-start">
-        <div className="max-w-[85%] rounded-2xl px-4 py-3 bg-zinc-100 text-zinc-900 space-y-3">
+        <div className="max-w-[85%] rounded-2xl px-4 py-3 bg-zinc-100 text-zinc-900 space-y-2">
           {renderedParts}
         </div>
       </div>
