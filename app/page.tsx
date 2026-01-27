@@ -191,7 +191,7 @@ export default function HomePage() {
         <div className="border-b border-zinc-200">
           <button
             onClick={() => router.push('/')}
-            className="block p-3 hover:opacity-80 transition-opacity"
+            className="block hover:opacity-80 transition-opacity"
           >
             <Image
               src="/image/mimo_logo_main_full.png"
