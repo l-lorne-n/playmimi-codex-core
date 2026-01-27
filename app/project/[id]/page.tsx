@@ -147,6 +147,31 @@ export default function ProjectEditorPage({
       const data = await res.json();
       const fileMap = data.files as Record<string, string>;
 
+      // 构建资源路径到 URL 的映射（用于替换代码中的相对路径）
+      const assetUrlMap: Record<string, string> = {};
+      for (const [path, url] of Object.entries(fileMap)) {
+        // 排除主要代码文件，其他都是资源
+        if (!['index.html', 'style.css', 'script.js'].includes(path)) {
+          assetUrlMap[path] = url;
+        }
+      }
+
+      // 替换代码中的资源路径为实际 URL
+      function replaceAssetPaths(content: string): string {
+        let result = content;
+        for (const [path, url] of Object.entries(assetUrlMap)) {
+          // 替换各种引用格式：src="path", url("path"), url('path'), "path", 'path'
+          const escapedPath = path.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+          // 匹配 src="path" 或 src='path'
+          result = result.replace(new RegExp(`(src=["'])${escapedPath}(["'])`, 'g'), `$1${url}$2`);
+          // 匹配 url("path") 或 url('path') 或 url(path)
+          result = result.replace(new RegExp(`url\\(["']?${escapedPath}["']?\\)`, 'g'), `url("${url}")`);
+          // 匹配 JS 中的字符串 "path" 或 'path'（用于动态加载）
+          result = result.replace(new RegExp(`(["'])${escapedPath}\\1`, 'g'), `$1${url}$1`);
+        }
+        return result;
+      }
+
       const files: GameFiles = {};
 
       // 并行获取文件内容
@@ -156,21 +181,21 @@ export default function ProjectEditorPage({
         fetchPromises.push(
           fetch(fileMap['index.html'])
             .then(r => r.ok ? r.text() : null)
-            .then(content => { if (content) files.html = content; })
+            .then(content => { if (content) files.html = replaceAssetPaths(content); })
         );
       }
       if (fileMap['style.css']) {
         fetchPromises.push(
           fetch(fileMap['style.css'])
             .then(r => r.ok ? r.text() : null)
-            .then(content => { if (content) files.css = content; })
+            .then(content => { if (content) files.css = replaceAssetPaths(content); })
         );
       }
       if (fileMap['script.js']) {
         fetchPromises.push(
           fetch(fileMap['script.js'])
             .then(r => r.ok ? r.text() : null)
-            .then(content => { if (content) files.js = content; })
+            .then(content => { if (content) files.js = replaceAssetPaths(content); })
         );
       }
 
