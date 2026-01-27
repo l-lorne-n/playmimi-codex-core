@@ -1,13 +1,14 @@
 'use client';
 
-import { useEffect, useState, useCallback, use } from 'react';
+import { useEffect, useState, useCallback, use, useRef } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useUser, UserButton, OrganizationSwitcher } from '@clerk/nextjs';
+import { useUser, useAuth, UserButton, OrganizationSwitcher } from '@clerk/nextjs';
 import { Button } from '@/components/ui/button';
 import { ChatWindow } from '@/components/ChatWindow';
 import { GamePreview } from '@/components/GamePreview';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Loader } from '@/components/ai-elements/loader';
+import { CreditsDisplay } from '@/components/CreditsDisplay';
 import { cn } from '@/lib/utils';
 import { Plus, MessageSquare, PanelRightOpen, PanelRightClose, MoreHorizontal, Trash2, Maximize2, X } from 'lucide-react';
 import {
@@ -16,7 +17,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { getStoredToken } from '@/lib/playkit/auth';
+import { getStoredToken, getStoredBalance, fetchAndStorePlayerToken, type BalanceInfo } from '@/lib/playkit/auth';
 import { PublishPopover } from '@/components/PublishPopover';
 import Image from 'next/image';
 
@@ -68,6 +69,7 @@ export default function ProjectEditorPage({
   const router = useRouter();
   const searchParams = useSearchParams();
   const { isSignedIn, isLoaded } = useUser();
+  const { getToken } = useAuth();
 
   const [project, setProject] = useState<Project | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
@@ -80,6 +82,8 @@ export default function ProjectEditorPage({
   const [sidebarProjects, setSidebarProjects] = useState<SidebarProject[]>([]);
   const [initialPrompt, setInitialPrompt] = useState<string | null>(null);
   const [isMakingCover, setIsMakingCover] = useState(false);
+  const [balance, setBalance] = useState<BalanceInfo | null>(null);
+  const hasFetchedBalanceRef = useRef(false);
 
   // 检查是否有文件
   const hasFiles = !!(gameFiles.html || gameFiles.css || gameFiles.js);
@@ -307,6 +311,34 @@ if (typeof localStorage !== 'undefined') {
     }
   }, [isLoaded, isSignedIn, loadProject, loadSidebarProjects, searchParams, id, router]);
 
+  // 获取 PlayKit token 和 balance
+  useEffect(() => {
+    async function initPlayKit() {
+      if (!isSignedIn || !isLoaded || hasFetchedBalanceRef.current) return;
+      hasFetchedBalanceRef.current = true;
+
+      // 先检查是否有缓存的 balance
+      const storedBalance = getStoredBalance();
+      if (storedBalance) {
+        setBalance(storedBalance);
+      }
+
+      // 获取新的 token 和 balance
+      try {
+        const token = await getToken();
+        if (token) {
+          const newBalance = await fetchAndStorePlayerToken(token);
+          if (newBalance) {
+            setBalance(newBalance);
+          }
+        }
+      } catch (err) {
+        console.error('[PlayKit] Failed to fetch token:', err);
+      }
+    }
+    initPlayKit();
+  }, [isSignedIn, isLoaded, getToken]);
+
   // 未登录
   if (isLoaded && !isSignedIn) {
     router.push('/');
@@ -464,6 +496,7 @@ if (typeof localStorage !== 'undefined') {
             </Button>
           )}
           <div className="flex items-center gap-3 ml-2">
+            <CreditsDisplay balance={balance} />
             <OrganizationSwitcher
               appearance={{
                 elements: {

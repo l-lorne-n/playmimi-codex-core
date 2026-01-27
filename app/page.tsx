@@ -2,11 +2,12 @@
 
 import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
-import { useUser, SignInButton, UserButton, OrganizationSwitcher, useClerk } from '@clerk/nextjs';
+import { useUser, useAuth, SignInButton, UserButton, OrganizationSwitcher, useClerk } from '@clerk/nextjs';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Loader } from '@/components/ai-elements/loader';
+import { CreditsDisplay } from '@/components/CreditsDisplay';
 import { cn } from '@/lib/utils';
 import { Plus, MessageSquare, ChevronDown, MoreHorizontal, Trash2, Gamepad2 } from 'lucide-react';
 import Image from 'next/image';
@@ -16,6 +17,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { fetchAndStorePlayerToken, getStoredBalance, type BalanceInfo } from '@/lib/playkit/auth';
 
 const PENDING_PROMPT_KEY = 'mimo_pending_prompt';
 
@@ -48,6 +50,7 @@ const CYCLING_IDEAS = [
 export default function HomePage() {
   const router = useRouter();
   const { isSignedIn, isLoaded } = useUser();
+  const { getToken } = useAuth();
   const { openSignIn } = useClerk();
   const [description, setDescription] = useState('');
   const [projects, setProjects] = useState<Project[]>([]);
@@ -60,6 +63,8 @@ export default function HomePage() {
   const [currentIdeaIndex, setCurrentIdeaIndex] = useState(0);
   const [prevIdeaIndex, setPrevIdeaIndex] = useState<number | null>(null);
   const [isAnimating, setIsAnimating] = useState(false);
+  const [balance, setBalance] = useState<BalanceInfo | null>(null);
+  const hasFetchedBalanceRef = useRef(false);
 
   // 循环切换游戏创意
   useEffect(() => {
@@ -82,6 +87,34 @@ export default function HomePage() {
       loadProjects();
     }
   }, [isSignedIn]);
+
+  // 获取 PlayKit token 和 balance
+  useEffect(() => {
+    async function initPlayKit() {
+      if (!isSignedIn || !isLoaded || hasFetchedBalanceRef.current) return;
+      hasFetchedBalanceRef.current = true;
+
+      // 先检查是否有缓存的 balance
+      const storedBalance = getStoredBalance();
+      if (storedBalance) {
+        setBalance(storedBalance);
+      }
+
+      // 获取新的 token 和 balance
+      try {
+        const token = await getToken();
+        if (token) {
+          const newBalance = await fetchAndStorePlayerToken(token);
+          if (newBalance) {
+            setBalance(newBalance);
+          }
+        }
+      } catch (err) {
+        console.error('[PlayKit] Failed to fetch token:', err);
+      }
+    }
+    initPlayKit();
+  }, [isSignedIn, isLoaded, getToken]);
 
   // 加载已发布的游戏（公开，无需登录）
   useEffect(() => {
@@ -314,6 +347,7 @@ export default function HomePage() {
           <div className="flex items-center gap-3">
             {isSignedIn && (
               <>
+                <CreditsDisplay balance={balance} />
                 <OrganizationSwitcher
                   appearance={{
                     elements: {
