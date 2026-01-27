@@ -341,17 +341,17 @@ if (typeof localStorage !== 'undefined') {
       {/* 左侧边栏 */}
       <aside className="w-56 border-r border-zinc-200 flex flex-col bg-zinc-50">
         {/* Logo */}
-        <div className="p-3 border-b border-zinc-200">
+        <div className="h-12 border-b border-zinc-200 flex items-center px-3">
           <button
             onClick={() => router.push('/')}
-            className="px-2 py-1 hover:opacity-80 transition-opacity"
+            className="block hover:opacity-80 transition-opacity"
           >
             <Image
               src="/image/mimo_logo_main_full.png"
               alt="Mimo"
               width={120}
               height={40}
-              className="h-8 w-auto"
+              className="h-6 w-auto"
             />
           </button>
         </div>

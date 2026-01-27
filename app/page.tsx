@@ -58,14 +58,23 @@ export default function HomePage() {
   const [showAllProjects, setShowAllProjects] = useState(false);
   const hasCheckedPendingRef = useRef(false);
   const [currentIdeaIndex, setCurrentIdeaIndex] = useState(0);
+  const [prevIdeaIndex, setPrevIdeaIndex] = useState<number | null>(null);
+  const [isAnimating, setIsAnimating] = useState(false);
 
   // 循环切换游戏创意
   useEffect(() => {
     const interval = setInterval(() => {
+      setIsAnimating(true);
+      setPrevIdeaIndex(currentIdeaIndex);
       setCurrentIdeaIndex((prev) => (prev + 1) % CYCLING_IDEAS.length);
+      // 动画结束后清除 prevIdeaIndex
+      setTimeout(() => {
+        setIsAnimating(false);
+        setPrevIdeaIndex(null);
+      }, 500);
     }, 2500);
     return () => clearInterval(interval);
-  }, []);
+  }, [currentIdeaIndex]);
 
   // 加载用户项目
   useEffect(() => {
@@ -175,6 +184,11 @@ export default function HomePage() {
     }
   }
 
+  // 点击创意文本，追加到输入框
+  function handleIdeaClick(idea: string) {
+    setDescription((prev) => prev ? `${prev} ${idea}` : idea);
+  }
+
   if (!isLoaded) {
     return (
       <div className="flex h-screen items-center justify-center bg-white">
@@ -188,7 +202,7 @@ export default function HomePage() {
       {/* 左侧边栏 */}
       <aside className="w-56 border-r border-zinc-200 flex flex-col bg-zinc-50">
         {/* Logo */}
-        <div className="border-b border-zinc-200">
+        <div className="h-12 border-b border-zinc-200 flex items-center px-3">
           <button
             onClick={() => router.push('/')}
             className="block hover:opacity-80 transition-opacity"
@@ -198,7 +212,7 @@ export default function HomePage() {
               alt="Mimo"
               width={120}
               height={40}
-              className="h-8 w-auto"
+              className="h-6 w-auto"
             />
           </button>
         </div>
@@ -326,13 +340,25 @@ export default function HomePage() {
                 <h1 className="text-3xl font-semibold text-zinc-900 mb-2 font-title">
                   你想创造什么？
                 </h1>
-                <div className="h-8 overflow-hidden">
-                  <p
-                    key={currentIdeaIndex}
-                    className="text-lg text-zinc-500 animate-in fade-in slide-in-from-bottom-2 duration-500"
+                <div className="h-8 overflow-hidden relative">
+                  {/* 退出的文本 */}
+                  {prevIdeaIndex !== null && (
+                    <button
+                      key={`prev-${prevIdeaIndex}`}
+                      onClick={() => handleIdeaClick(CYCLING_IDEAS[prevIdeaIndex])}
+                      className="absolute inset-0 text-lg text-zinc-500 hover:text-zinc-700 transition-colors cursor-pointer animate-out fade-out slide-out-to-top-2 duration-500"
+                    >
+                      {CYCLING_IDEAS[prevIdeaIndex]}
+                    </button>
+                  )}
+                  {/* 进入的文本 */}
+                  <button
+                    key={`curr-${currentIdeaIndex}`}
+                    onClick={() => handleIdeaClick(CYCLING_IDEAS[currentIdeaIndex])}
+                    className="text-lg text-zinc-500 hover:text-zinc-700 transition-colors cursor-pointer animate-in fade-in slide-in-from-bottom-2 duration-500"
                   >
                     {CYCLING_IDEAS[currentIdeaIndex]}
-                  </p>
+                  </button>
                 </div>
               </div>
 
