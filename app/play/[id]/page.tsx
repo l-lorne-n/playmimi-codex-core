@@ -19,6 +19,9 @@ interface GameFiles {
   html?: string;
   css?: string;
   js?: string;
+  // React files (Sandpack uses .js extension)
+  'App.js'?: string;
+  [key: string]: string | undefined;
 }
 
 interface Game {

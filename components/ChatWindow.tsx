@@ -476,19 +476,21 @@ function AssistantMessage({
             continue;
           }
 
-          // Show plan approval card
-          result.push(
-            <div key={`plan-${keyIndex}`} className="my-2">
-              <PlanApprovalCard
-                plan={planInput}
-                toolCallId={toolCallId}
-                onApprove={() => onPlanApprove?.(toolCallId)}
-                onReject={() => onPlanReject?.(toolCallId)}
-                isApproved={isApproved}
-                isRejected={isRejected}
-              />
-            </div>
-          );
+          // Show plan approval card (planInput is guaranteed to have title at this point)
+          if (planInput?.title) {
+            result.push(
+              <div key={`plan-${keyIndex}`} className="my-2">
+                <PlanApprovalCard
+                  plan={planInput}
+                  toolCallId={toolCallId}
+                  onApprove={() => onPlanApprove?.(toolCallId)}
+                  onReject={() => onPlanReject?.(toolCallId)}
+                  isApproved={isApproved}
+                  isRejected={isRejected}
+                />
+              </div>
+            );
+          }
           keyIndex++;
           continue;
         }
