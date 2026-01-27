@@ -1,8 +1,8 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
-import { useUser, SignInButton, UserButton, OrganizationSwitcher } from '@clerk/nextjs';
+import { useUser, SignInButton, UserButton, OrganizationSwitcher, useClerk } from '@clerk/nextjs';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { ScrollArea } from '@/components/ui/scroll-area';
@@ -16,6 +16,8 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 
+const PENDING_PROMPT_KEY = 'playmimi_pending_prompt';
+
 interface Project {
   id: string;
   title: string;
@@ -24,14 +26,34 @@ interface Project {
   updatedAt: string;
 }
 
+const CYCLING_IDEAS = [
+  '明太宗批奏折模拟器',
+  '异星的未知连线',
+  '开一家魔药店',
+  '森林迷宫探险',
+  '时间旅行咖啡馆',
+  '量子猫咪养成',
+];
+
 export default function HomePage() {
   const router = useRouter();
   const { isSignedIn, isLoaded } = useUser();
+  const { openSignIn } = useClerk();
   const [description, setDescription] = useState('');
   const [projects, setProjects] = useState<Project[]>([]);
   const [isCreating, setIsCreating] = useState(false);
   const [isLoadingProjects, setIsLoadingProjects] = useState(false);
   const [showAllProjects, setShowAllProjects] = useState(false);
+  const hasCheckedPendingRef = useRef(false);
+  const [currentIdeaIndex, setCurrentIdeaIndex] = useState(0);
+
+  // 循环切换游戏创意
+  useEffect(() => {
+    const interval = setInterval(() => {
+      setCurrentIdeaIndex((prev) => (prev + 1) % CYCLING_IDEAS.length);
+    }, 2500);
+    return () => clearInterval(interval);
+  }, []);
 
   // 加载用户项目
   useEffect(() => {
@@ -39,6 +61,22 @@ export default function HomePage() {
       loadProjects();
     }
   }, [isSignedIn]);
+
+  // 登录后检查是否有待发送的 prompt
+  useEffect(() => {
+    if (isSignedIn && isLoaded && !hasCheckedPendingRef.current) {
+      hasCheckedPendingRef.current = true;
+      const pendingPrompt = localStorage.getItem(PENDING_PROMPT_KEY);
+      if (pendingPrompt) {
+        localStorage.removeItem(PENDING_PROMPT_KEY);
+        setDescription(pendingPrompt);
+        // 延迟一点执行，确保状态已更新
+        setTimeout(() => {
+          submitProject(pendingPrompt);
+        }, 100);
+      }
+    }
+  }, [isSignedIn, isLoaded]);
 
   async function loadProjects() {
     setIsLoadingProjects(true);
@@ -53,9 +91,8 @@ export default function HomePage() {
     }
   }
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    if (!description.trim() || isCreating) return;
+  async function submitProject(prompt: string) {
+    if (!prompt.trim() || isCreating) return;
 
     setIsCreating(true);
 
@@ -64,20 +101,34 @@ export default function HomePage() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          title: description.slice(0, 50),
-          description,
+          title: prompt.slice(0, 50),
+          description: prompt,
         }),
       });
 
       const data = await res.json();
       if (data.project) {
-        router.push(`/project/${data.project.id}?prompt=${encodeURIComponent(description)}`);
+        router.push(`/project/${data.project.id}?prompt=${encodeURIComponent(prompt)}`);
       }
     } catch (error) {
       console.error('Failed to create project:', error);
     } finally {
       setIsCreating(false);
     }
+  }
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!description.trim() || isCreating) return;
+
+    // 未登录时，保存内容并提示登录
+    if (!isSignedIn) {
+      localStorage.setItem(PENDING_PROMPT_KEY, description);
+      openSignIn();
+      return;
+    }
+
+    await submitProject(description);
   }
 
   const displayedProjects = showAllProjects ? projects : projects.slice(0, 8);
@@ -233,18 +284,28 @@ export default function HomePage() {
         {/* 内容区 - 居中的输入框 */}
         <div className="flex-1 flex flex-col items-center justify-center px-4">
           <div className="w-full max-w-2xl">
-            <h1 className="text-3xl font-semibold text-zinc-900 text-center mb-8">
-              What do you want to create?
-            </h1>
+            <div className="text-center mb-8">
+              <h1 className="text-3xl font-semibold text-zinc-900 mb-2">
+                你想创造什么？
+              </h1>
+              <div className="h-8 overflow-hidden">
+                <p
+                  key={currentIdeaIndex}
+                  className="text-lg text-zinc-500 animate-in fade-in slide-in-from-bottom-2 duration-500"
+                >
+                  {CYCLING_IDEAS[currentIdeaIndex]}
+                </p>
+              </div>
+            </div>
 
             <form onSubmit={handleSubmit}>
               <div className="relative border border-zinc-200 rounded-xl shadow-sm focus-within:border-zinc-400 focus-within:ring-1 focus-within:ring-zinc-400">
                 <Textarea
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
-                  placeholder="Describe your game idea..."
+                  placeholder="描述你的游戏创意..."
                   className="min-h-[120px] resize-none border-0 focus-visible:ring-0 text-base rounded-xl pr-20"
-                  disabled={!isSignedIn || isCreating}
+                  disabled={isCreating}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' && !e.shiftKey) {
                       e.preventDefault();
@@ -256,24 +317,18 @@ export default function HomePage() {
                   <Button
                     type="submit"
                     size="sm"
-                    disabled={!description.trim() || isCreating || !isSignedIn}
+                    disabled={!description.trim() || isCreating}
                     className="rounded-lg"
                   >
                     {isCreating ? (
                       <Loader className="h-4 w-4" />
                     ) : (
-                      'Submit'
+                      '创建'
                     )}
                   </Button>
                 </div>
               </div>
             </form>
-
-            {!isSignedIn && (
-              <p className="text-center text-sm text-zinc-500 mt-4">
-                Please sign in to start creating
-              </p>
-            )}
           </div>
         </div>
       </main>
