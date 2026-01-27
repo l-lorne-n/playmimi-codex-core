@@ -87,16 +87,32 @@ function renderMessagePart(part: UIMessage['parts'][number], index: number) {
   // 工具部分 (包括静态和动态工具)
   if (isToolUIPart(part)) {
     const toolName = getToolOrDynamicToolName(part);
-    const isDynamic = part.type === 'dynamic-tool';
 
-    return (
-      <Tool key={index} defaultOpen={part.state !== 'output-available'}>
+    // 根据工具类型渲染不同的 ToolHeader
+    const renderToolHeader = () => {
+      if (part.type === 'dynamic-tool') {
+        return (
+          <ToolHeader
+            type="dynamic-tool"
+            state={part.state}
+            toolName={toolName}
+            title={formatToolName(toolName)}
+          />
+        );
+      }
+      // 静态工具
+      return (
         <ToolHeader
           type={part.type}
           state={part.state}
           title={formatToolName(toolName)}
-          {...(isDynamic ? { toolName } : {})}
         />
+      );
+    };
+
+    return (
+      <Tool key={index} defaultOpen={part.state !== 'output-available'}>
+        {renderToolHeader()}
         <ToolContent>
           <ToolInput input={part.input} />
           {part.state === 'output-available' && (
