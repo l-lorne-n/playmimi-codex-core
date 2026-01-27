@@ -39,14 +39,11 @@ PlayKit 是一个针对游戏开发场景简化的 AI 开发平台，使游戏�
 
 **文本模型**:
 - \`deepseek-chat\` - 文本生成
-- \`gpt-4.1-mini\` - 文本生成
-- \`gpt-4o\` - 文本生成
 - \`gemini-2.5-flash\` - 文本生成（推荐）
 - \`gemini-2.5-pro\` - 文本生成
 
 **图像模型**:
 - \`flux-1-schnell\` - 图像生成（推荐）
-- \`Kolors\` - 图像生成
 - \`nano-banana\` - 图像生成
 
 # SDK 安装与初始化

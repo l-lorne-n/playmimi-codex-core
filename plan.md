@@ -333,7 +333,7 @@ flowchart TB
 
 # PlayKit 配置（MVP: 硬编码）
 - Game ID: {HARDCODED_GAME_ID}
-- 可用 AI 模型: text (gpt-4o, gemini-2.5-flash), image (gemini-2.5-flash-image)
+- 可用 AI 模型: text ( gemini-2.5-flash), image (gemini-2.5-flash-image)
 
 # PlayKit Agent Rule（MVP: 硬编码）
 {HARDCODED_AGENT_RULE}
