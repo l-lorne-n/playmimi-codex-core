@@ -13,7 +13,8 @@
       "Bash(timeout 10 grep -r \"getStaticToolName\\\\|isStaticToolUIPart\\\\|isDynamicToolUIPart\" \"D:\\\\Project\\\\playmimi\" --include=\"*.tsx\" --include=\"*.ts\")",
       "Bash(timeout 10 grep:*)",
       "Bash(cd:*)",
-      "WebFetch(domain:sandpack.codesandbox.io)"
+      "WebFetch(domain:sandpack.codesandbox.io)",
+      "Bash(find:*)"
     ]
   }
 }

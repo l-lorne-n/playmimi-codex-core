@@ -48,8 +48,12 @@ export async function generateImage(
 
   // 使用 Gemini 2.5 Flash 的图像生成能力
   // 图像会作为 files 数组返回
+  const model = process.env.DEFAULT_AI_PROVIDER === "GATEWAY"
+    ? "google/gemini-2.5-flash-image"
+    : google('gemini-2.5-flash-image');
+
   const result = await generateText({
-    model: google('gemini-2.5-flash-image'),
+    model,
     prompt: `Generate an image: ${prompt}`,
     providerOptions: {
       google: {
@@ -92,8 +96,12 @@ Style: modern, playful, game-like aesthetic. No text in the image.`;
 
   console.log(`[generateCoverImage] Generating cover for: "${gameTitle}"`);
 
+  const coverModel = process.env.DEFAULT_AI_PROVIDER === "GATEWAY"
+    ? "google/gemini-2.5-flash-image"
+    : google('gemini-2.5-flash-image');
+
   const result = await generateText({
-    model: google('gemini-2.5-flash-image'),
+    model: coverModel,
     prompt,
     providerOptions: {
       google: {

@@ -300,8 +300,12 @@ async function generateStep(
   };
 
   // 使用 streamText 生成响应
+  const model = process.env.DEFAULT_AI_PROVIDER === "GATEWAY"
+    ? "google/gemini-3-flash"
+    : google("gemini-3-flash-preview");
+
   const result = streamText({
-    model: google("gemini-3-flash-preview"),
+    model,
     system: systemPrompt,
     messages,
     tools,
