@@ -8,7 +8,7 @@ import { getWritable } from "workflow";
 import { z } from "zod";
 import * as blob from "@/lib/blob";
 import { generateImage as aiGenerateImage } from "./image";
-import type { ModelMessage, UIMessageChunk } from "ai";
+import type { ModelMessage } from "ai";
 
 // 初始化 Google AI
 const google = createGoogleGenerativeAI({
@@ -124,8 +124,8 @@ async function generateStep(
 ) {
   "use step";
 
-  // 获取可写流
-  const writable = getWritable<UIMessageChunk>();
+  // 获取可写流（写入 SSE 格式字符串）
+  const writable = getWritable<string>();
   const writer = writable.getWriter();
 
   // 定义工具
@@ -196,8 +196,8 @@ async function generateStep(
     messages,
     tools,
     stopWhen: stepCountIs(10),
-    experimental_telemetry:{
-      isEnabled:true
+    experimental_telemetry: {
+      isEnabled: true
     }
   });
 
@@ -209,18 +209,21 @@ async function generateStep(
     args: Record<string, unknown>;
   }> = [];
 
-  for await (const chunk of result.fullStream) {
+  // 使用 toUIMessageStream 转换为客户端期望的 UIMessageChunk 格式
+  const uiStream = result.toUIMessageStream();
+
+  for await (const chunk of uiStream) {
     // 将 UI 消息块序列化为 SSE 格式写入流
     // HTTP 响应流只接受 string/Buffer/Uint8Array
     await writer.write(`data: ${JSON.stringify(chunk)}\n\n`);
 
     // 收集完整文本
     if (chunk.type === "text-delta") {
-      fullText += chunk.text;
+      fullText += chunk.delta;
     }
 
-    // 收集工具调用
-    if (chunk.type === "tool-call") {
+    // 收集工具调用（tool-input-available 表示工具调用输入已完成）
+    if (chunk.type === "tool-input-available") {
       toolCalls.push({
         toolCallId: chunk.toolCallId,
         toolName: chunk.toolName,
