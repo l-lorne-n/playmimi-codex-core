@@ -11,7 +11,7 @@ const PLAYKIT_SDK_DOCUMENTATION = `
 ## 初始化
 \`\`\`javascript
 const sdk = new PlayKitSDK.PlayKitSDK({
-  gameId: 'ac28ec12-9f26-4306-8ce2-a766ad048148',
+  gameId: 'a976f7ae-8114-4595-a0d3-a005be2997cc',
 });
 await sdk.initialize();
 // SDK 会自动使用 localStorage['shared_token'] 进行认证
