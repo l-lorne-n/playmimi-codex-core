@@ -420,10 +420,11 @@ async function generateStep(
     await writer.write(`data: [DONE]\n\n`);
 
     // Get token usage from the result
+    // AI SDK uses inputTokens/outputTokens, we map to promptTokens/completionTokens for billing
     const finalUsage = await result.usage;
     const usage = finalUsage ? {
-      promptTokens: finalUsage.promptTokens,
-      completionTokens: finalUsage.completionTokens,
+      promptTokens: finalUsage.inputTokens,
+      completionTokens: finalUsage.outputTokens,
     } : undefined;
 
     console.log("[generateStep] Stream completed, collected:", {
