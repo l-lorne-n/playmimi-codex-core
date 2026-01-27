@@ -76,21 +76,6 @@ async function deleteFileStep(
 }
 
 /**
- * 复制版本文件 - 带自动重试
- */
-async function copyVersionStep(
-  projectId: string,
-  fromVersion: number,
-  toVersion: number
-) {
-  "use step";
-
-  await blob.copyVersion(projectId, fromVersion, toVersion);
-
-  return { success: true, fromVersion, toVersion };
-}
-
-/**
  * Tool call data type
  */
 interface ToolCallData {
@@ -416,33 +401,17 @@ export async function chatWorkflow(
     textLength: result.text?.length,
     toolCallsCount: result.toolCalls?.length,
     toolNames: result.toolCalls?.map(tc => tc.toolName),
+    newVersion: result.newVersion,
   });
 
-  // 2. 检查是否有文件变更操作
-  const hasFileWrite = result.toolCalls?.some(
-    tc => tc.toolName === "writeFile" || tc.toolName === "deleteFile"
-  );
-
-  // 3. 如果有文件变更，创建新版本
-  let newVersion: number | undefined;
-  if (hasFileWrite) {
-    newVersion = version + 1;
-    console.log("[chatWorkflow] File changes detected, creating new version:", newVersion);
-
-    // 复制当前版本到新版本
-    await copyVersionStep(projectId, version, newVersion);
-
-    // 更新项目版本号
-    await updateProjectVersionStep(projectId, newVersion);
-  }
-
-  // 4. 保存 assistant 消息到数据库（由 step 保证持久化）
+  // 2. 保存 assistant 消息到数据库（由 step 保证持久化）
+  // 版本管理已在 generateStep 中处理（首次写操作时创建新版本）
   console.log("[chatWorkflow] Saving assistant message...");
   await saveAssistantMessageStep(
     projectId,
     result.text,
     result.toolCalls || [],
-    newVersion,
+    result.newVersion,  // 使用 generateStep 返回的新版本号
     version
   );
 
