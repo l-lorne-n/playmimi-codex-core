@@ -108,7 +108,6 @@ export default function HomePage() {
   const hasCheckedPendingRef = useRef(false);
   const [currentIdea, setCurrentIdea] = useState(PRESET_IDEAS[0]);
   const [prevIdea, setPrevIdea] = useState<string | null>(null);
-  const [isIdeaAnimating, setIsIdeaAnimating] = useState(false);
   const [balance, setBalance] = useState<number | null>(null);
   const hasFetchedBalanceRef = useRef(false);
   const ideaIndexRef = useRef(0); // 追踪预设创意的索引
@@ -118,7 +117,6 @@ export default function HomePage() {
   // 循环切换游戏创意
   useEffect(() => {
     const interval = setInterval(() => {
-      setIsIdeaAnimating(true);
       setPrevIdea(currentIdea);
 
       let nextIdea: string;
@@ -146,11 +144,10 @@ export default function HomePage() {
 
       setCurrentIdea(nextIdea);
 
-      // 动画结束后清除状态
+      // 动画结束后清除 prevIdea（延长一点以确保动画完成）
       setTimeout(() => {
-        setIsIdeaAnimating(false);
         setPrevIdea(null);
-      }, 500);
+      }, 600);
     }, 2500);
     return () => clearInterval(interval);
   }, [currentIdea]);
@@ -450,21 +447,20 @@ export default function HomePage() {
                 </h1>
                 <div className="h-8 overflow-hidden relative">
                   {/* 退出的文本 */}
-                  {prevIdea && isIdeaAnimating && (
+                  {prevIdea && (
                     <button
+                      key={`exit-${prevIdea}`}
                       onClick={() => handleIdeaClick(prevIdea)}
-                      className="absolute inset-0 text-lg text-zinc-500 hover:text-zinc-700 transition-colors cursor-pointer animate-out fade-out slide-out-to-top-2 duration-500"
+                      className="absolute inset-0 text-lg text-zinc-500 cursor-pointer animate-out fade-out slide-out-to-top-2 duration-500 fill-mode-forwards pointer-events-none"
                     >
                       {prevIdea}
                     </button>
                   )}
                   {/* 进入的文本 */}
                   <button
+                    key={`enter-${currentIdea}`}
                     onClick={() => handleIdeaClick(currentIdea)}
-                    className={cn(
-                      "text-lg text-zinc-500 hover:text-zinc-700 transition-colors cursor-pointer",
-                      isIdeaAnimating && "animate-in fade-in slide-in-from-bottom-2 duration-500"
-                    )}
+                    className="text-lg text-zinc-500 hover:text-zinc-700 transition-colors cursor-pointer animate-in fade-in slide-in-from-bottom-2 duration-500"
                   >
                     {currentIdea}
                   </button>
