@@ -16,6 +16,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { getStoredToken } from '@/lib/playkit/auth';
 
 interface Project {
   id: string;
@@ -201,6 +202,17 @@ export default function ProjectEditorPage({
 
       await Promise.all(fetchPromises);
 
+      // 注入 shared_token 到 JS 代码中（Sandpack iframe 有独立的 localStorage）
+      const sharedToken = getStoredToken();
+      if (files.js && sharedToken) {
+        const tokenInjection = `// PlayKit Auth Token Injection
+if (typeof localStorage !== 'undefined') {
+  localStorage.setItem('shared_token', ${JSON.stringify(sharedToken)});
+}
+`;
+        files.js = tokenInjection + files.js;
+      }
+
       setGameFiles(files);
 
       // 如果有文件，自动显示预览
@@ -215,13 +227,22 @@ export default function ProjectEditorPage({
   }
 
   // 处理工具调用（用于实时刷新预览）
-  // 注意：不在这里更新 version，version 由 workflow 完成后通过 loadProject 更新
-  // 工具执行时文件写入到当前 version，workflow 完成后才创建新 version
-  function handleToolCall(toolName: string) {
+  // 工具执行时会创建新版本，需要从 API 获取最新版本号
+  async function handleToolCall(toolName: string) {
     if (toolName === 'writeFile' || toolName === 'deleteFile' || toolName === 'generateImage') {
       if (project) {
-        // 实时预览：加载当前版本的文件（工具写入的是当前版本）
-        loadGameFiles(project.id, project.currentVersion);
+        try {
+          // 从 API 获取最新版本号（因为 workflow 中的 ensureNewVersion 已经更新了 DB）
+          const res = await fetch(`/api/projects/${project.id}`);
+          if (res.ok) {
+            const data = await res.json();
+            const latestVersion = data.project.currentVersion;
+            console.log('[handleToolCall] Loading latest version:', latestVersion);
+            loadGameFiles(project.id, latestVersion);
+          }
+        } catch (err) {
+          console.error('[handleToolCall] Failed to get latest version:', err);
+        }
       }
     }
   }
