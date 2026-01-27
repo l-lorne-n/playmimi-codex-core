@@ -9,7 +9,7 @@ import { GamePreview } from '@/components/GamePreview';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Loader } from '@/components/ai-elements/loader';
 import { cn } from '@/lib/utils';
-import { Plus, MessageSquare, PanelRightOpen, PanelRightClose, MoreHorizontal, Trash2 } from 'lucide-react';
+import { Plus, MessageSquare, PanelRightOpen, PanelRightClose, MoreHorizontal, Trash2, Maximize2, X } from 'lucide-react';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -69,6 +69,7 @@ export default function ProjectEditorPage({
   const [isUpdatingPreview, setIsUpdatingPreview] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showPreview, setShowPreview] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
   const [sidebarProjects, setSidebarProjects] = useState<SidebarProject[]>([]);
   const [initialPrompt, setInitialPrompt] = useState<string | null>(null);
 
@@ -421,7 +422,7 @@ if (typeof localStorage !== 'undefined') {
           {/* 对话窗口 */}
           <div className={cn(
             "flex flex-col transition-all duration-300 min-h-0",
-            showPreview && hasFiles ? "w-1/2 border-r border-zinc-200" : "w-full"
+            showPreview && hasFiles ? "w-1/2" : "w-full"
           )}>
             <ChatWindow
               projectId={id}
@@ -442,9 +443,21 @@ if (typeof localStorage !== 'undefined') {
             />
           </div>
 
-          {/* 游戏预览 - 只在有文件时显示 */}
+          {/* 游戏预览 - 只在有文件且 showPreview 时显示 */}
           {showPreview && hasFiles && (
-            <div className="w-1/2 flex flex-col min-h-0">
+            <div className="w-1/2 flex flex-col min-h-0 border-l border-zinc-200">
+              {/* 预览头部 */}
+              <div className="h-10 border-b border-zinc-200 flex items-center justify-between px-3 bg-zinc-50">
+                <span className="text-xs text-zinc-500 font-medium">Preview</span>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setIsFullscreen(true)}
+                  className="h-7 w-7 p-0 text-zinc-500 hover:text-zinc-900"
+                >
+                  <Maximize2 className="h-4 w-4" />
+                </Button>
+              </div>
               <GamePreview
                 files={gameFiles}
                 isUpdating={isUpdatingPreview}
@@ -454,6 +467,32 @@ if (typeof localStorage !== 'undefined') {
           )}
         </div>
       </div>
+
+      {/* 全屏模式 */}
+      {isFullscreen && hasFiles && (
+        <div className="fixed inset-0 z-50 bg-black">
+          {/* 全屏头部 */}
+          <div className="absolute top-0 left-0 right-0 h-12 bg-zinc-900 border-b border-zinc-800 flex items-center justify-between px-4 z-10">
+            <span className="text-sm text-white font-medium">{project?.title}</span>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setIsFullscreen(false)}
+              className="h-8 w-8 p-0 text-zinc-400 hover:text-white hover:bg-zinc-800"
+            >
+              <X className="h-5 w-5" />
+            </Button>
+          </div>
+          {/* 全屏预览 */}
+          <div className="pt-12 h-full">
+            <GamePreview
+              files={gameFiles}
+              isUpdating={isUpdatingPreview}
+              className="h-full"
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 }
