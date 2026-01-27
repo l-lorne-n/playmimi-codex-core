@@ -177,3 +177,9 @@
 .fill-mode-forwards {
   animation-fill-mode: forwards;
 }
+
+/* 垂直文字 */
+.writing-mode-vertical {
+  writing-mode: vertical-rl;
+  text-orientation: mixed;
+}

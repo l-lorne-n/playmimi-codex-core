@@ -10,13 +10,18 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { Loader } from '@/components/ai-elements/loader';
 import { CreditsDisplay } from '@/components/CreditsDisplay';
 import { cn } from '@/lib/utils';
-import { Plus, MessageSquare, PanelRightOpen, PanelRightClose, MoreHorizontal, Trash2, Maximize2, X } from 'lucide-react';
+import { Plus, MessageSquare, PanelRightClose, MoreHorizontal, Trash2, Maximize2, X, PanelRight } from 'lucide-react';
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import {
+  Sheet,
+  SheetContent,
+} from '@/components/ui/sheet';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { getStoredToken, getStoredBalance, fetchAndStorePlayerToken, normalizePlaykitUrl } from '@/lib/playkit/auth';
 import { PublishPopover } from '@/components/PublishPopover';
 import Image from 'next/image';
@@ -525,11 +530,6 @@ if (typeof localStorage !== 'undefined') {
               v{project.currentVersion}
             </span>
           )}
-          <ModelSelectorButton
-            selectedModel={selectedModel}
-            onModelChange={handleModelChange}
-            disabled={isStreaming}
-          />
           <div className="flex-1" />
           {/* Publish Popover */}
           {hasFiles && project && (
@@ -539,26 +539,6 @@ if (typeof localStorage !== 'undefined') {
               onMakeCover={handleMakeCover}
               isMakingCover={isMakingCover}
             />
-          )}
-          {hasFiles && (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => setShowPreview(!showPreview)}
-              className="text-zinc-600"
-            >
-              {showPreview ? (
-                <>
-                  <PanelRightClose className="h-4 w-4 mr-2" />
-                  Hide Preview
-                </>
-              ) : (
-                <>
-                  <PanelRightOpen className="h-4 w-4 mr-2" />
-                  Show Preview
-                </>
-              )}
-            </Button>
           )}
           <div className="flex items-center gap-3 ml-2">
             <CreditsDisplay balance={balance} />
@@ -606,6 +586,13 @@ if (typeof localStorage !== 'undefined') {
               onStreamingChange={setIsStreaming}
               onTitleGenerated={handleTitleGenerated}
               className="flex-1"
+              inputSlot={
+                <ModelSelectorButton
+                  selectedModel={selectedModel}
+                  onModelChange={handleModelChange}
+                  disabled={isStreaming}
+                />
+              }
             />
           </div>
 
@@ -615,14 +602,26 @@ if (typeof localStorage !== 'undefined') {
               {/* 预览头部 */}
               <div className="h-10 border-b border-zinc-200 flex items-center justify-between px-3 bg-zinc-50">
                 <span className="text-xs text-zinc-500 font-medium">Preview</span>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => setIsFullscreen(true)}
-                  className="h-7 w-7 p-0 text-zinc-500 hover:text-zinc-900"
-                >
-                  <Maximize2 className="h-4 w-4" />
-                </Button>
+                <div className="flex items-center gap-1">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setShowPreview(false)}
+                    className="h-7 w-7 p-0 text-zinc-500 hover:text-zinc-900"
+                    title="Hide Preview"
+                  >
+                    <PanelRightClose className="h-4 w-4" />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setIsFullscreen(true)}
+                    className="h-7 w-7 p-0 text-zinc-500 hover:text-zinc-900"
+                    title="Fullscreen"
+                  >
+                    <Maximize2 className="h-4 w-4" />
+                  </Button>
+                </div>
               </div>
               <GamePreview
                 files={gameFiles}
@@ -630,6 +629,26 @@ if (typeof localStorage !== 'undefined') {
                 className="flex-1 min-h-0"
               />
             </div>
+          )}
+
+          {/* 悬浮的 Show Preview 按钮 - 从右侧浮出 */}
+          {!showPreview && hasFiles && !isStreaming && (
+            <motion.div
+              initial={{ x: 50, opacity: 0 }}
+              animate={{ x: 0, opacity: 1 }}
+              exit={{ x: 50, opacity: 0 }}
+              className="fixed right-0 top-1/2 -translate-y-1/2 z-40"
+            >
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setShowPreview(true)}
+                className="rounded-l-lg rounded-r-none border-r-0 bg-white shadow-lg h-auto py-3 px-2 flex flex-col gap-1 hover:bg-zinc-50"
+              >
+                <PanelRight className="h-4 w-4" />
+                <span className="text-[10px] writing-mode-vertical">Preview</span>
+              </Button>
+            </motion.div>
           )}
         </div>
       </div>

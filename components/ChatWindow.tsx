@@ -60,6 +60,8 @@ interface ChatWindowProps {
   onStreamingChange?: (isStreaming: boolean) => void;  // 流式状态变化回调
   onTitleGenerated?: (title: string) => void;  // 标题生成后的回调
   className?: string;
+  /** Optional slot to render additional controls in the input area (e.g. model selector) */
+  inputSlot?: React.ReactNode;
 }
 
 // 工具名称到友好显示的映射
@@ -340,6 +342,7 @@ export function ChatWindow({
   onStreamingChange,
   onTitleGenerated,
   className,
+  inputSlot,
 }: ChatWindowProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const [input, setInput] = useState('');
@@ -636,7 +639,7 @@ export function ChatWindow({
       {/* 输入区域 */}
       <div className="border-t border-zinc-200 p-4">
         <div className="max-w-3xl mx-auto">
-          <div className="relative">
+          <div className="relative border border-zinc-200 rounded-xl focus-within:border-zinc-400 focus-within:ring-1 focus-within:ring-zinc-400">
             <Textarea
               value={input}
               onChange={(e) => setInput(e.target.value)}
@@ -647,29 +650,32 @@ export function ChatWindow({
                 }
               }}
               placeholder="Describe what you want to build..."
-              className="min-h-[80px] resize-none pr-14 rounded-xl border-zinc-200 focus:border-zinc-400 focus:ring-zinc-400"
+              className="min-h-[80px] resize-none border-0 focus-visible:ring-0 rounded-xl pr-4 pb-14"
               disabled={isLoading}
             />
-            {isLoading ? (
-              <Button
-                size="icon"
-                variant="destructive"
-                onClick={() => stop()}
-                className="absolute bottom-3 right-3 h-8 w-8 rounded-lg"
-                title="Stop generating"
-              >
-                <Square className="h-4 w-4" />
-              </Button>
-            ) : (
-              <Button
-                size="icon"
-                onClick={handleSend}
-                disabled={!input.trim()}
-                className="absolute bottom-3 right-3 h-8 w-8 rounded-lg"
-              >
-                <Send className="h-4 w-4" />
-              </Button>
-            )}
+            <div className="absolute bottom-3 right-3 flex items-center gap-2">
+              {inputSlot}
+              {isLoading ? (
+                <Button
+                  size="icon"
+                  variant="destructive"
+                  onClick={() => stop()}
+                  className="h-8 w-8 rounded-lg"
+                  title="Stop generating"
+                >
+                  <Square className="h-4 w-4" />
+                </Button>
+              ) : (
+                <Button
+                  size="icon"
+                  onClick={handleSend}
+                  disabled={!input.trim()}
+                  className="h-8 w-8 rounded-lg"
+                >
+                  <Send className="h-4 w-4" />
+                </Button>
+              )}
+            </div>
           </div>
         </div>
       </div>

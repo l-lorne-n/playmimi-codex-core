@@ -9,7 +9,7 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { Loader } from '@/components/ai-elements/loader';
 import { CreditsDisplay } from '@/components/CreditsDisplay';
 import { cn } from '@/lib/utils';
-import { Plus, MessageSquare, ChevronDown, MoreHorizontal, Trash2, Gamepad2 } from 'lucide-react';
+import { Plus, MessageSquare, ChevronDown, MoreHorizontal, Trash2, Gamepad2, Menu } from 'lucide-react';
 import Image from 'next/image';
 import { ModelSelectorButton } from '@/components/ModelSelectorButton';
 import { DEFAULT_MODEL, type ModelId } from '@/lib/models/config';
@@ -19,6 +19,12 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+} from '@/components/ui/sheet';
 import { fetchAndStorePlayerToken, getStoredBalance } from '@/lib/playkit/auth';
 
 const PENDING_PROMPT_KEY = 'mimo_pending_prompt';
@@ -112,6 +118,7 @@ export default function HomePage() {
   const [prevIdea, setPrevIdea] = useState<string | null>(null);
   const [balance, setBalance] = useState<number | null>(null);
   const [selectedModel, setSelectedModel] = useState<ModelId>(DEFAULT_MODEL);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const hasFetchedBalanceRef = useRef(false);
   const ideaIndexRef = useRef(0); // 追踪预设创意的索引
   const isGeneratingModeRef = useRef(false); // 是否进入AI生成模式
@@ -305,135 +312,169 @@ export default function HomePage() {
     );
   }
 
+  // Sidebar content - shared between desktop sidebar and mobile sheet
+  const sidebarContent = (
+    <>
+      {/* Logo */}
+      <div className="h-12 border-b border-zinc-200 flex items-center px-3">
+        <button
+          onClick={() => {
+            router.push('/');
+            setMobileMenuOpen(false);
+          }}
+          className="block hover:opacity-80 transition-opacity cursor-pointer"
+        >
+          <Image
+            src="/image/mimo_logo_main_full.png"
+            alt="Mimo"
+            width={120}
+            height={40}
+            className="h-6 w-auto"
+          />
+        </button>
+      </div>
+
+      {/* New Chat 按钮 */}
+      <div className="p-3">
+        <Button
+          variant="outline"
+          className="w-full justify-between text-sm font-normal"
+          onClick={() => {
+            setDescription('');
+            router.push('/');
+            setMobileMenuOpen(false);
+          }}
+        >
+          <span className="flex items-center gap-2">
+            <Plus className="h-4 w-4" />
+            New Chat
+          </span>
+          <ChevronDown className="h-4 w-4 opacity-50" />
+        </Button>
+      </div>
+
+      {/* 项目列表 */}
+      {isSignedIn && (
+        <div className="flex-1 flex flex-col min-h-0">
+          <div className="px-3 py-2">
+            <span className="text-xs font-medium text-zinc-500">Recents</span>
+          </div>
+          <ScrollArea className="flex-1 px-1">
+            <div className="space-y-0.5">
+              {isLoadingProjects ? (
+                <div className="px-3 py-2">
+                  <Loader className="h-4 w-4" />
+                </div>
+              ) : (
+                <>
+                  {displayedProjects.map((project) => (
+                    <div
+                      key={project.id}
+                      className="group flex items-center gap-1 px-2 py-1 rounded-md hover:bg-zinc-100"
+                    >
+                      <button
+                        onClick={() => {
+                          router.push(`/project/${project.id}`);
+                          setMobileMenuOpen(false);
+                        }}
+                        className="flex-1 flex items-center gap-2 py-2 md:py-1 text-sm text-zinc-700 text-left min-w-0"
+                      >
+                        <MessageSquare className="h-4 w-4 flex-shrink-0 opacity-50" />
+                        <span className="truncate">{project.title}</span>
+                      </button>
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <button className="flex-shrink-0 p-2 md:p-1 rounded opacity-100 md:opacity-0 group-hover:opacity-100 hover:bg-zinc-200 transition-opacity">
+                            <MoreHorizontal className="h-4 w-4 text-zinc-500" />
+                          </button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" className="w-40">
+                          <DropdownMenuItem
+                            onClick={() => handleDeleteProject(project.id)}
+                            className="text-red-600 focus:text-red-600"
+                          >
+                            <Trash2 className="h-4 w-4 mr-2" />
+                            Delete
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </div>
+                  ))}
+                  {projects.length > 8 && !showAllProjects && (
+                    <button
+                      onClick={() => setShowAllProjects(true)}
+                      className="w-full flex items-center gap-2 px-3 py-2 text-sm text-zinc-500 hover:bg-zinc-100 rounded-md"
+                    >
+                      <span>Show More</span>
+                    </button>
+                  )}
+                </>
+              )}
+            </div>
+          </ScrollArea>
+        </div>
+      )}
+
+      {/* 底部用户区 - 仅未登录时显示 */}
+      {!isSignedIn && (
+        <div className="p-3 border-t border-zinc-200">
+          <SignInButton mode="modal">
+            <Button variant="outline" size="sm" className="w-full">
+              Sign In
+            </Button>
+          </SignInButton>
+        </div>
+      )}
+    </>
+  );
+
   return (
     <div className="flex h-screen bg-white">
-      {/* 左侧边栏 */}
-      <aside className="w-56 border-r border-zinc-200 flex flex-col bg-zinc-50">
-        {/* Logo */}
-        <div className="h-12 border-b border-zinc-200 flex items-center px-3">
-          <button
-            onClick={() => router.push('/')}
-            className="block hover:opacity-80 transition-opacity cursor-pointer"
-          >
-            <Image
-              src="/image/mimo_logo_main_full.png"
-              alt="Mimo"
-              width={120}
-              height={40}
-              className="h-6 w-auto"
-            />
-          </button>
-        </div>
+      {/* 移动端侧边栏 Sheet */}
+      <Sheet open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
+        <SheetContent side="left" className="w-64 p-0 flex flex-col" showCloseButton={false}>
+          {sidebarContent}
+        </SheetContent>
+      </Sheet>
 
-        {/* New Chat 按钮 */}
-        <div className="p-3">
-          <Button
-            variant="outline"
-            className="w-full justify-between text-sm font-normal"
-            onClick={() => {
-              setDescription('');
-              router.push('/');
-            }}
-          >
-            <span className="flex items-center gap-2">
-              <Plus className="h-4 w-4" />
-              New Chat
-            </span>
-            <ChevronDown className="h-4 w-4 opacity-50" />
-          </Button>
-        </div>
-
-        {/* 项目列表 */}
-        {isSignedIn && (
-          <div className="flex-1 flex flex-col min-h-0">
-            <div className="px-3 py-2">
-              <span className="text-xs font-medium text-zinc-500">Recents</span>
-            </div>
-            <ScrollArea className="flex-1 px-1">
-              <div className="space-y-0.5">
-                {isLoadingProjects ? (
-                  <div className="px-3 py-2">
-                    <Loader className="h-4 w-4" />
-                  </div>
-                ) : (
-                  <>
-                    {displayedProjects.map((project) => (
-                      <div
-                        key={project.id}
-                        className="group flex items-center gap-1 px-2 py-1 rounded-md hover:bg-zinc-100"
-                      >
-                        <button
-                          onClick={() => router.push(`/project/${project.id}`)}
-                          className="flex-1 flex items-center gap-2 py-1 text-sm text-zinc-700 text-left min-w-0"
-                        >
-                          <MessageSquare className="h-4 w-4 flex-shrink-0 opacity-50" />
-                          <span className="truncate">{project.title}</span>
-                        </button>
-                        <DropdownMenu>
-                          <DropdownMenuTrigger asChild>
-                            <button className="flex-shrink-0 p-1 rounded opacity-0 group-hover:opacity-100 hover:bg-zinc-200 transition-opacity">
-                              <MoreHorizontal className="h-4 w-4 text-zinc-500" />
-                            </button>
-                          </DropdownMenuTrigger>
-                          <DropdownMenuContent align="end" className="w-40">
-                            <DropdownMenuItem
-                              onClick={() => handleDeleteProject(project.id)}
-                              className="text-red-600 focus:text-red-600"
-                            >
-                              <Trash2 className="h-4 w-4 mr-2" />
-                              Delete
-                            </DropdownMenuItem>
-                          </DropdownMenuContent>
-                        </DropdownMenu>
-                      </div>
-                    ))}
-                    {projects.length > 8 && !showAllProjects && (
-                      <button
-                        onClick={() => setShowAllProjects(true)}
-                        className="w-full flex items-center gap-2 px-3 py-2 text-sm text-zinc-500 hover:bg-zinc-100 rounded-md"
-                      >
-                        <span>Show More</span>
-                      </button>
-                    )}
-                  </>
-                )}
-              </div>
-            </ScrollArea>
-          </div>
-        )}
-
-        {/* 底部用户区 - 仅未登录时显示 */}
-        {!isSignedIn && (
-          <div className="p-3 border-t border-zinc-200">
-            <SignInButton mode="modal">
-              <Button variant="outline" size="sm" className="w-full">
-                Sign In
-              </Button>
-            </SignInButton>
-          </div>
-        )}
+      {/* 桌面端侧边栏 */}
+      <aside className="hidden md:flex w-56 border-r border-zinc-200 flex-col bg-zinc-50">
+        {sidebarContent}
       </aside>
 
       {/* 主内容区 */}
       <main className="flex-1 flex flex-col">
         {/* 顶部导航 */}
-        <header className="h-12 border-b border-zinc-200 flex items-center px-4">
+        <header className="h-12 border-b border-zinc-200 flex items-center px-3 md:px-4 gap-3">
+          {/* 汉堡菜单按钮 - 仅移动端显示 */}
+          <Button
+            variant="ghost"
+            size="icon"
+            className="md:hidden h-11 w-11 flex-shrink-0"
+            onClick={() => setMobileMenuOpen(true)}
+          >
+            <Menu className="h-5 w-5" />
+          </Button>
           <div className="flex-1" />
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 md:gap-3">
             {isSignedIn && (
               <>
-                <CreditsDisplay balance={balance} />
-                <OrganizationSwitcher
-                  appearance={{
-                    elements: {
-                      rootBox: '',
-                      organizationSwitcherTrigger: 'px-3 py-1.5 rounded-md border border-zinc-200 hover:bg-zinc-100',
-                    },
-                  }}
-                  hidePersonal={false}
-                  afterCreateOrganizationUrl="/"
-                  afterSelectOrganizationUrl="/"
-                />
+                <div className="hidden md:block">
+                  <CreditsDisplay balance={balance} />
+                </div>
+                <div className="hidden md:block">
+                  <OrganizationSwitcher
+                    appearance={{
+                      elements: {
+                        rootBox: '',
+                        organizationSwitcherTrigger: 'px-3 py-1.5 rounded-md border border-zinc-200 hover:bg-zinc-100',
+                      },
+                    }}
+                    hidePersonal={false}
+                    afterCreateOrganizationUrl="/"
+                    afterSelectOrganizationUrl="/"
+                  />
+                </div>
                 <UserButton afterSignOutUrl="/" />
               </>
             )}
@@ -443,19 +484,19 @@ export default function HomePage() {
         {/* 内容区 - 可滚动 */}
         <div className="flex-1 overflow-y-auto">
           {/* 居中的输入框 */}
-          <div className="flex flex-col items-center justify-center px-4 py-16 min-h-[60vh]">
+          <div className="flex flex-col items-center justify-center px-3 md:px-4 py-8 md:py-16 min-h-[40vh] md:min-h-[60vh]">
             <div className="w-full max-w-2xl">
-              <div className="text-center mb-8">
-                <h1 className="text-3xl font-semibold text-zinc-900 mb-2 font-title">
+              <div className="text-center mb-6 md:mb-8">
+                <h1 className="text-2xl md:text-3xl font-semibold text-zinc-900 mb-2 font-title">
                 你想做什么AI游戏？
                 </h1>
-                <div className="h-8 overflow-hidden relative">
+                <div className="h-7 md:h-8 overflow-hidden relative">
                   {/* 退出的文本 */}
                   {prevIdea && (
                     <button
                       key={`exit-${prevIdea}`}
                       onClick={() => handleIdeaClick(prevIdea)}
-                      className="absolute inset-0 text-lg text-zinc-500 cursor-pointer animate-out fade-out slide-out-to-top-2 duration-500 fill-mode-forwards pointer-events-none"
+                      className="absolute inset-0 text-base md:text-lg text-zinc-500 cursor-pointer animate-out fade-out slide-out-to-top-2 duration-500 fill-mode-forwards pointer-events-none"
                     >
                       {prevIdea}
                     </button>
@@ -464,7 +505,7 @@ export default function HomePage() {
                   <button
                     key={`enter-${currentIdea}`}
                     onClick={() => handleIdeaClick(currentIdea)}
-                    className="text-lg text-zinc-500 hover:text-zinc-700 transition-colors cursor-pointer animate-in fade-in slide-in-from-bottom-2 duration-500"
+                    className="text-base md:text-lg text-zinc-500 hover:text-zinc-700 transition-colors cursor-pointer animate-in fade-in slide-in-from-bottom-2 duration-500"
                   >
                     {currentIdea}
                   </button>
@@ -477,7 +518,7 @@ export default function HomePage() {
                     value={description}
                     onChange={(e) => setDescription(e.target.value)}
                     placeholder="描述你的游戏创意..."
-                    className="min-h-[120px] resize-none border-0 focus-visible:ring-0 text-base rounded-xl pr-20"
+                    className="min-h-[100px] md:min-h-[120px] resize-none border-0 focus-visible:ring-0 text-base rounded-xl pr-4 pb-14"
                     disabled={isCreating}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' && !e.shiftKey) {
@@ -496,7 +537,7 @@ export default function HomePage() {
                       type="submit"
                       size="sm"
                       disabled={!description.trim() || isCreating}
-                      className="rounded-lg"
+                      className="rounded-lg h-9 px-4"
                     >
                       {isCreating ? (
                         <Loader className="h-4 w-4" />
@@ -512,11 +553,11 @@ export default function HomePage() {
 
           {/* New Games Section */}
           {publishedGames.length > 0 && (
-            <div className="border-t border-zinc-200 px-4 py-8">
+            <div className="border-t border-zinc-200 px-3 md:px-4 py-6 md:py-8">
               <div className="max-w-5xl mx-auto">
-                <div className="flex items-center gap-2 mb-6">
+                <div className="flex items-center gap-2 mb-4 md:mb-6">
                   <Gamepad2 className="h-5 w-5 text-zinc-600" />
-                  <h2 className="text-lg font-semibold text-zinc-900 font-title">New Games</h2>
+                  <h2 className="text-base md:text-lg font-semibold text-zinc-900 font-title">New Games</h2>
                 </div>
 
                 {isLoadingGames ? (
@@ -524,14 +565,14 @@ export default function HomePage() {
                     <Loader className="h-6 w-6" />
                   </div>
                 ) : (
-                  <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 md:gap-4">
                     {publishedGames.map((game) => (
                       <button
                         key={game.id}
                         onClick={() => router.push(`/play/${game.id}`)}
-                        className="group text-left p-4 rounded-xl border border-zinc-200 hover:border-zinc-300 hover:shadow-md transition-all bg-white"
+                        className="group text-left p-3 md:p-4 rounded-xl border border-zinc-200 hover:border-zinc-300 hover:shadow-md transition-all bg-white"
                       >
-                        <div className="aspect-video bg-gradient-to-br from-zinc-100 to-zinc-200 rounded-lg mb-3 flex items-center justify-center overflow-hidden">
+                        <div className="aspect-video bg-gradient-to-br from-zinc-100 to-zinc-200 rounded-lg mb-2 md:mb-3 flex items-center justify-center overflow-hidden">
                           {game.coverUrl ? (
                             <Image
                               src={game.coverUrl}
@@ -544,7 +585,7 @@ export default function HomePage() {
                             <Gamepad2 className="h-8 w-8 text-zinc-400 group-hover:text-zinc-500 transition-colors" />
                           )}
                         </div>
-                        <h3 className="font-medium text-zinc-900 truncate font-title">
+                        <h3 className="font-medium text-zinc-900 truncate font-title text-sm md:text-base">
                           {game.title}
                         </h3>
                         <p className="text-xs text-zinc-500 mt-1">

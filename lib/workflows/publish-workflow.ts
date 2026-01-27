@@ -11,7 +11,7 @@ import * as blob from "@/lib/blob";
 // ============================================
 
 /**
- * 生成封面图片 - 带自动重试
+ * 生成封面图片并流式输出进度 - 带自动重试
  */
 async function generateCoverStep(
   projectId: string,
@@ -19,8 +19,13 @@ async function generateCoverStep(
 ): Promise<{ success: boolean; coverUrl?: string; error?: string }> {
   "use step";
 
+  // 获取可写流用于进度更新（必须在 step 函数中调用）
+  const writable = getWritable<string>();
+  const writer = writable.getWriter();
+
   try {
     console.log(`[generateCoverStep] Generating cover for: ${projectTitle}`);
+    await writer.write(`data: ${JSON.stringify({ step: "cover", status: "generating" })}\n\n`);
 
     // 生成封面图片
     const imageResult = await generateCoverImage(projectTitle);
@@ -35,18 +40,23 @@ async function generateCoverStep(
     );
 
     console.log(`[generateCoverStep] Cover saved: ${coverUrl}`);
+    await writer.write(`data: ${JSON.stringify({ step: "cover", status: "done", coverUrl })}\n\n`);
+    
     return { success: true, coverUrl };
   } catch (error) {
     console.error(`[generateCoverStep] Error:`, error);
+    await writer.write(`data: ${JSON.stringify({ step: "cover", status: "failed", error: error instanceof Error ? error.message : "封面生成失败" })}\n\n`);
     return {
       success: false,
       error: error instanceof Error ? error.message : "封面生成失败",
     };
+  } finally {
+    await writer.close();
   }
 }
 
 /**
- * 更新项目发布状态 - 带自动重试
+ * 更新项目发布状态并流式输出进度 - 带自动重试
  */
 async function updatePublishStatusStep(
   projectId: string,
@@ -62,39 +72,60 @@ async function updatePublishStatusStep(
 }> {
   "use step";
 
-  const { db, projects } = await import("@/lib/db");
-  const { eq } = await import("drizzle-orm");
+  // 获取可写流用于进度更新
+  const writable = getWritable<string>();
+  const writer = writable.getWriter();
 
-  const updateData: Record<string, unknown> = {
-    isPublished,
-    updatedAt: new Date(),
-  };
+  try {
+    await writer.write(`data: ${JSON.stringify({ step: "publish", status: "updating" })}\n\n`);
 
-  if (isPublished) {
-    updateData.publishedAt = new Date();
+    const { db, projects } = await import("@/lib/db");
+    const { eq } = await import("drizzle-orm");
+
+    const updateData: Record<string, unknown> = {
+      isPublished,
+      updatedAt: new Date(),
+    };
+
+    if (isPublished) {
+      updateData.publishedAt = new Date();
+    }
+
+    if (coverUrl) {
+      updateData.coverUrl = coverUrl;
+    }
+
+    await db.update(projects).set(updateData).where(eq(projects.id, projectId));
+
+    // 获取更新后的项目数据
+    const project = await db.query.projects.findFirst({
+      where: eq(projects.id, projectId),
+    });
+
+    console.log(`[updatePublishStatusStep] Project ${projectId} published: ${isPublished}`);
+
+    const result = {
+      success: true,
+      isPublished: project?.isPublished ?? false,
+      publishedAt: project?.publishedAt?.toISOString(),
+      viewCount: project?.viewCount ?? 0,
+      playCount: project?.playCount ?? 0,
+      coverUrl: project?.coverUrl ?? undefined,
+    };
+
+    await writer.write(`data: ${JSON.stringify({ step: "publish", status: "done", ...result })}\n\n`);
+    await writer.write(`data: ${JSON.stringify({ step: "complete" })}\n\n`);
+    await writer.write(`data: [DONE]\n\n`);
+
+    return result;
+  } catch (error) {
+    console.error("[updatePublishStatusStep] Error:", error);
+    await writer.write(`data: ${JSON.stringify({ step: "error", error: String(error) })}\n\n`);
+    await writer.write(`data: [DONE]\n\n`);
+    throw error;
+  } finally {
+    await writer.close();
   }
-
-  if (coverUrl) {
-    updateData.coverUrl = coverUrl;
-  }
-
-  await db.update(projects).set(updateData).where(eq(projects.id, projectId));
-
-  // 获取更新后的项目数据
-  const project = await db.query.projects.findFirst({
-    where: eq(projects.id, projectId),
-  });
-
-  console.log(`[updatePublishStatusStep] Project ${projectId} published: ${isPublished}`);
-
-  return {
-    success: true,
-    isPublished: project?.isPublished ?? false,
-    publishedAt: project?.publishedAt?.toISOString(),
-    viewCount: project?.viewCount ?? 0,
-    playCount: project?.playCount ?? 0,
-    coverUrl: project?.coverUrl ?? undefined,
-  };
 }
 
 // ============================================
@@ -121,6 +152,7 @@ export interface PublishWorkflowResult {
 /**
  * 发布 Workflow
  * 可恢复、可重试的发布流程
+ * 注意：getWritable() 必须在 step 函数中调用，不能在 workflow 函数中直接调用
  */
 export async function publishWorkflow(
   input: PublishWorkflowInput
@@ -129,42 +161,25 @@ export async function publishWorkflow(
 
   const { projectId, projectTitle, publish, currentCoverUrl } = input;
 
-  // 获取可写流用于进度更新
-  const writable = getWritable<string>();
-  const writer = writable.getWriter();
-
   try {
     let coverUrl = currentCoverUrl ?? undefined;
 
     // 如果是发布操作且没有封面，先生成封面
     if (publish && !currentCoverUrl) {
-      await writer.write(`data: ${JSON.stringify({ step: "cover", status: "generating" })}\n\n`);
-
       const coverResult = await generateCoverStep(projectId, projectTitle);
 
       if (coverResult.success && coverResult.coverUrl) {
         coverUrl = coverResult.coverUrl;
-        await writer.write(`data: ${JSON.stringify({ step: "cover", status: "done", coverUrl })}\n\n`);
-      } else {
-        await writer.write(`data: ${JSON.stringify({ step: "cover", status: "failed", error: coverResult.error })}\n\n`);
-        // 封面生成失败不阻止发布，继续
       }
+      // 封面生成失败不阻止发布，继续
     }
 
     // 更新发布状态
-    await writer.write(`data: ${JSON.stringify({ step: "publish", status: "updating" })}\n\n`);
-
     const result = await updatePublishStatusStep(projectId, publish, coverUrl);
-
-    await writer.write(`data: ${JSON.stringify({ step: "publish", status: "done", ...result })}\n\n`);
-    await writer.write(`data: ${JSON.stringify({ step: "complete" })}\n\n`);
-    await writer.write(`data: [DONE]\n\n`);
 
     return result;
   } catch (error) {
     console.error("[publishWorkflow] Error:", error);
-    await writer.write(`data: ${JSON.stringify({ step: "error", error: String(error) })}\n\n`);
-    await writer.write(`data: [DONE]\n\n`);
     return {
       success: false,
       isPublished: false,
@@ -172,7 +187,5 @@ export async function publishWorkflow(
       playCount: 0,
       error: error instanceof Error ? error.message : "发布失败",
     };
-  } finally {
-    await writer.close();
   }
 }

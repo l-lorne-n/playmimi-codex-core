@@ -3,14 +3,12 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import {
-  ModelSelector,
-  ModelSelectorTrigger,
-  ModelSelectorContent,
-  ModelSelectorList,
-  ModelSelectorGroup,
-  ModelSelectorItem,
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from '@/components/ui/popover';
+import {
   ModelSelectorLogo,
-  ModelSelectorName,
 } from '@/components/ai-elements/model-selector';
 import { MODELS, type ModelId, type ModelConfig } from '@/lib/models/config';
 import { Check, ChevronDown } from 'lucide-react';
@@ -52,8 +50,8 @@ export function ModelSelectorButton({
   const currentModel = MODELS[selectedModel];
 
   return (
-    <ModelSelector open={open} onOpenChange={setOpen}>
-      <ModelSelectorTrigger asChild>
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
         <Button
           variant="ghost"
           size="sm"
@@ -68,31 +66,33 @@ export function ModelSelectorButton({
           <ModelLabel labelType={currentModel.labelType} />
           <ChevronDown className="h-3 w-3 opacity-50" />
         </Button>
-      </ModelSelectorTrigger>
-      <ModelSelectorContent title="Select Model" className="w-[320px]">
-        <ModelSelectorList>
-          <ModelSelectorGroup heading="Available Models">
-            {Object.values(MODELS).map((model) => (
-              <ModelSelectorItem
-                key={model.id}
-                value={model.id}
-                onSelect={() => {
-                  onModelChange(model.id as ModelId);
-                  setOpen(false);
-                }}
-                className="flex items-center gap-2 py-2"
-              >
-                <ModelSelectorLogo provider="google" className="size-4" />
-                <ModelSelectorName>{model.displayName}</ModelSelectorName>
-                <ModelLabel labelType={model.labelType} />
-                {selectedModel === model.id && (
-                  <Check className="h-4 w-4 text-green-600 ml-auto" />
-                )}
-              </ModelSelectorItem>
-            ))}
-          </ModelSelectorGroup>
-        </ModelSelectorList>
-      </ModelSelectorContent>
-    </ModelSelector>
+      </PopoverTrigger>
+      <PopoverContent align="start" className="w-[280px] p-1">
+        <div className="space-y-0.5">
+          {Object.values(MODELS).map((model) => (
+            <button
+              key={model.id}
+              onClick={() => {
+                onModelChange(model.id as ModelId);
+                setOpen(false);
+              }}
+              className={cn(
+                'w-full flex items-center gap-2 px-3 py-2 rounded-md text-sm transition-colors',
+                selectedModel === model.id
+                  ? 'bg-zinc-100'
+                  : 'hover:bg-zinc-50'
+              )}
+            >
+              <ModelSelectorLogo provider="google" className="size-4" />
+              <span className="flex-1 text-left">{model.displayName}</span>
+              <ModelLabel labelType={model.labelType} />
+              {selectedModel === model.id && (
+                <Check className="h-4 w-4 text-green-600" />
+              )}
+            </button>
+          ))}
+        </div>
+      </PopoverContent>
+    </Popover>
   );
 }
