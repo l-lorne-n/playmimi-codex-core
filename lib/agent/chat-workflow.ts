@@ -422,7 +422,7 @@ async function generateStep(
     // Get token usage from the result
     // AI SDK uses inputTokens/outputTokens, we map to promptTokens/completionTokens for billing
     const finalUsage = await result.usage;
-    const usage = finalUsage ? {
+    const usage = (finalUsage && finalUsage.inputTokens !== undefined && finalUsage.outputTokens !== undefined) ? {
       promptTokens: finalUsage.inputTokens,
       completionTokens: finalUsage.outputTokens,
     } : undefined;
