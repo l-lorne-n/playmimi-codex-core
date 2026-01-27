@@ -31,10 +31,10 @@ import {
 import { cn } from '@/lib/utils';
 import {
   isStaticToolUIPart,
-  isDynamicToolUIPart,
+  isToolUIPart,
   getStaticToolName,
+  getToolOrDynamicToolName,
   type UIMessage,
-  type UIMessagePart,
 } from 'ai';
 import { Send, Pencil, X, Check } from 'lucide-react';
 import type { ToolCall } from '@/lib/db/schema';
@@ -74,7 +74,7 @@ function getMessageText(message: UIMessage): string {
 }
 
 // 渲染消息部分
-function renderMessagePart(part: UIMessagePart, index: number) {
+function renderMessagePart(part: UIMessage['parts'][number], index: number) {
   // 文本部分
   if (part.type === 'text') {
     return (
@@ -84,11 +84,9 @@ function renderMessagePart(part: UIMessagePart, index: number) {
     );
   }
 
-  // 工具部分
-  if (isStaticToolUIPart(part) || isDynamicToolUIPart(part)) {
-    const toolName = isStaticToolUIPart(part)
-      ? getStaticToolName(part)
-      : part.toolName;
+  // 工具部分 (包括静态和动态工具)
+  if (isToolUIPart(part)) {
+    const toolName = getToolOrDynamicToolName(part);
 
     return (
       <Tool key={index} defaultOpen={part.state !== 'output-available'}>

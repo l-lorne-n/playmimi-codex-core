@@ -1,31 +1,64 @@
 import { generateText } from 'ai';
 import { createGoogleGenerativeAI } from '@ai-sdk/google';
+import type { GoogleGenerativeAIProviderOptions } from '@ai-sdk/google';
 
 // 使用 Gemini 2.5 Flash 的图像生成能力
 const google = createGoogleGenerativeAI({
   apiKey: process.env.GOOGLE_AI_API_KEY,
 });
 
+// 支持的宽高比类型
+type AspectRatio = '1:1' | '16:9' | '9:16' | '3:4' | '4:3' | '2:3' | '3:2' | '4:5' | '5:4' | '21:9';
+
+// 尺寸到宽高比的映射
+const sizeToAspectRatio: Record<string, AspectRatio> = {
+  '256x256': '1:1',
+  '512x512': '1:1',
+  '1024x1024': '1:1',
+  '1024x576': '16:9',
+  '576x1024': '9:16',
+  '768x1024': '3:4',
+  '1024x768': '4:3',
+};
+
 /**
  * 使用 AI 生成图片
  * @param prompt 图片描述
  * @param size 图片尺寸（可选）
- * @returns 图片 URL
+ * @returns 图片的 base64 data URL
  */
 export async function generateImage(
   prompt: string,
   size?: '256x256' | '512x512' | '1024x1024'
 ): Promise<string> {
-  // 使用 Gemini 2.5 Flash 的多模态能力生成图片
-  // 注意：这里使用 generateText 因为 Gemini 的图像生成是通过 text 模型实现的
-  const { text } = await generateText({
-    model: google('gemini-2.5-flash-preview-05-20'),
-    prompt: `Generate an image with the following description: ${prompt}. 
-             Size preference: ${size || '512x512'}.
-             Return only the base64 encoded image data.`,
+  // 确定宽高比
+  const aspectRatio: AspectRatio = size ? (sizeToAspectRatio[size] ?? '1:1') : '1:1';
+
+  // 使用 Gemini 2.5 Flash 的图像生成能力
+  // 图像会作为 files 数组返回
+  const result = await generateText({
+    model: google('gemini-2.5-flash-image'),
+    prompt: `Generate an image: ${prompt}`,
+    providerOptions: {
+      google: {
+        responseModalities: ['TEXT', 'IMAGE'],
+        imageConfig: {
+          aspectRatio,
+        },
+      } satisfies GoogleGenerativeAIProviderOptions,
+    },
   });
 
-  // TODO: 根据实际 API 响应格式解析图片 URL
-  // 这里是占位实现，实际需要根据 Gemini API 的图像生成响应格式调整
-  return text;
+  // 从响应中提取图片文件
+  if (result.files && result.files.length > 0) {
+    for (const file of result.files) {
+      if (file.mediaType.startsWith('image/')) {
+        // 使用 GeneratedFile 提供的 base64 属性
+        return `data:${file.mediaType};base64,${file.base64}`;
+      }
+    }
+  }
+
+  // 如果没有找到图片，抛出错误
+  throw new Error('No image generated in response');
 }

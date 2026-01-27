@@ -191,7 +191,7 @@ async function generateStep(
 
   // 使用 streamText 生成响应
   const result = streamText({
-    model: google("gemini-2.5-flash-preview-05-20"),
+    model: google("gemini-3-flash-preview"),
     system: systemPrompt,
     messages,
     tools,
