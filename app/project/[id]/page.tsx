@@ -398,11 +398,11 @@ export default function ProjectEditorPage({
 
           {/* 游戏预览 - 只在有文件时显示 */}
           {showPreview && hasFiles && (
-            <div className="w-1/2 flex flex-col">
+            <div className="w-1/2 flex flex-col min-h-0">
               <GamePreview
                 files={gameFiles}
                 isUpdating={isUpdatingPreview}
-                className="flex-1"
+                className="flex-1 min-h-0"
               />
             </div>
           )}

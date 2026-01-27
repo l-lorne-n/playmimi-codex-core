@@ -121,50 +121,43 @@ function SandpackContent({
       </div>
 
       {/* 内容区 */}
-      <div className="flex-1 min-h-0 relative">
-        <AnimatePresence mode="wait">
-          {activeTab === 'preview' ? (
-            <motion.div
-              key="preview"
-              initial={{ opacity: 0, x: -10 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: 10 }}
-              transition={{ duration: 0.15 }}
-              className="h-full"
-            >
-              {/* 加载骨架屏 */}
-              <AnimatePresence>
-                {!isLoaded && (
-                  <motion.div
-                    initial={{ opacity: 1 }}
-                    exit={{ opacity: 0 }}
-                    className="absolute inset-0 z-10 bg-zinc-900 p-4"
-                  >
-                    <Skeleton className="w-full h-full rounded-lg" />
-                  </motion.div>
-                )}
-              </AnimatePresence>
+      <div className="flex-1 min-h-0 relative overflow-hidden">
+        {/* Preview - 始终渲染但根据 tab 显示/隐藏 */}
+        <div
+          className="absolute inset-0"
+          style={{ display: activeTab === 'preview' ? 'block' : 'none' }}
+        >
+          {/* 加载骨架屏 */}
+          <AnimatePresence>
+            {!isLoaded && (
+              <motion.div
+                initial={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                className="absolute inset-0 z-10 bg-zinc-900 p-4"
+              >
+                <Skeleton className="w-full h-full rounded-lg" />
+              </motion.div>
+            )}
+          </AnimatePresence>
 
-              <SandpackPreview
-                showNavigator={false}
-                showRefreshButton={true}
-                showOpenInCodeSandbox={false}
-                style={{ height: '100%' }}
-              />
-            </motion.div>
-          ) : (
-            <motion.div
-              key="console"
-              initial={{ opacity: 0, x: 10 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: -10 }}
-              transition={{ duration: 0.15 }}
-              className="h-full"
-            >
-              <SandpackConsole style={{ height: '100%' }} />
-            </motion.div>
-          )}
-        </AnimatePresence>
+          <SandpackPreview
+            showNavigator={false}
+            showRefreshButton={true}
+            showOpenInCodeSandbox={false}
+            style={{ height: '100%', width: '100%' }}
+          />
+        </div>
+
+        {/* Console - 始终渲染但根据 tab 显示/隐藏 */}
+        <div
+          className="absolute inset-0"
+          style={{ display: activeTab === 'console' ? 'block' : 'none' }}
+        >
+          <SandpackConsole
+            style={{ height: '100%', width: '100%' }}
+            showHeader={false}
+          />
+        </div>
       </div>
     </>
   );
@@ -265,6 +258,7 @@ console.log('🎮 PlayMimi - 等待生成游戏...');`,
           ],
         }}
         theme="dark"
+        className="flex-1 flex flex-col min-h-0"
       >
         <SandpackContent
           activeTab={activeTab}
