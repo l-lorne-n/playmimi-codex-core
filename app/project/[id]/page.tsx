@@ -11,7 +11,7 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { Loader } from '@/components/ai-elements/loader';
 import { CreditsDisplay } from '@/components/CreditsDisplay';
 import { cn } from '@/lib/utils';
-import { Plus, MessageSquare, PanelRightClose, MoreHorizontal, Trash2, Maximize2, X, PanelRight, Menu } from 'lucide-react';
+import { Plus, MessageSquare, PanelRightClose, MoreHorizontal, Trash2, Maximize2, X, PanelRight, Menu, GitFork } from 'lucide-react';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -96,6 +96,7 @@ export default function ProjectEditorPage({
   const [sidebarProjects, setSidebarProjects] = useState<SidebarProject[]>([]);
   const [initialPrompt, setInitialPrompt] = useState<string | null>(null);
   const [isMakingCover, setIsMakingCover] = useState(false);
+  const [isForking, setIsForking] = useState(false);
   const [balance, setBalance] = useState<number | null>(null);
   const [isStreaming, setIsStreaming] = useState(false);
   const [selectedModel, setSelectedModel] = useState<ModelId>(DEFAULT_MODEL);
@@ -377,6 +378,26 @@ if (typeof localStorage !== 'undefined') {
     }
   }
 
+  // Fork 项目（复制给自己）
+  async function handleFork() {
+    if (!project) return;
+    setIsForking(true);
+    try {
+      const res = await fetch(`/api/projects/${project.id}/fork`, {
+        method: 'POST',
+      });
+      if (res.ok) {
+        const data = await res.json();
+        // 跳转到新项目
+        router.push(`/project/${data.project.id}`);
+      }
+    } catch (err) {
+      console.error('Failed to fork project:', err);
+    } finally {
+      setIsForking(false);
+    }
+  }
+
   // 更新选择的模型
   async function handleModelChange(newModel: ModelId) {
     if (!project) return;
@@ -617,15 +638,30 @@ if (typeof localStorage !== 'undefined') {
             </span>
           )}
           <div className="hidden md:block flex-1" />
-          {/* Publish Popover */}
+          {/* Publish Popover & Fork */}
           {hasFiles && project && (
-            <PublishPopover
-              project={project}
-              onPublishChange={handlePublishChange}
-              onAllowRemixChange={handleAllowRemixChange}
-              onMakeCover={handleMakeCover}
-              isMakingCover={isMakingCover}
-            />
+            <>
+              <PublishPopover
+                project={project}
+                onPublishChange={handlePublishChange}
+                onAllowRemixChange={handleAllowRemixChange}
+                onMakeCover={handleMakeCover}
+                isMakingCover={isMakingCover}
+              />
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleFork}
+                disabled={isForking}
+                title="Fork"
+              >
+                {isForking ? (
+                  <Loader className="h-4 w-4" />
+                ) : (
+                  <GitFork className="h-4 w-4" />
+                )}
+              </Button>
+            </>
           )}
           <div className="hidden md:flex items-center gap-3 ml-2">
             <CreditsDisplay balance={balance} />

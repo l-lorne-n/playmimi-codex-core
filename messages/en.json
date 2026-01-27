@@ -21,7 +21,9 @@
     "updating": "Updating...",
     "chat": "Chat",
     "remix": "Remix",
-    "fullscreen": "Fullscreen"
+    "fullscreen": "Fullscreen",
+    "fork": "Fork",
+    "forking": "Forking..."
   },
   "home": {
     "title": "What AI game do you want to make?",

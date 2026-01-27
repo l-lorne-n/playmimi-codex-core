@@ -21,7 +21,9 @@
     "updating": "更新中...",
     "chat": "对话",
     "remix": "Remix",
-    "fullscreen": "全屏"
+    "fullscreen": "全屏",
+    "fork": "复制",
+    "forking": "复制中..."
   },
   "home": {
     "title": "你想做什么AI游戏？",
