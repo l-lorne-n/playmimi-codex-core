@@ -39,7 +39,8 @@ import {
   type UIMessage,
   type DynamicToolUIPart,
 } from 'ai';
-import { Send, Pencil, X, Check, Square, CheckCircle2, XCircle, FileCode, FilePlus, FileX, Image, MoreHorizontal, RotateCcw } from 'lucide-react';
+import { Send, Pencil, X, Check, Square, CheckCircle2, XCircle, FileCode, FilePlus, FileX, MoreHorizontal, RotateCcw } from 'lucide-react';
+import NextImage from 'next/image';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import type { ToolCall } from '@/lib/db/schema';
 import { DEFAULT_MODEL, type ModelId, isModelFree } from '@/lib/models/config';
@@ -93,7 +94,6 @@ interface ChatWindowProps {
 
 // 工具名称到翻译 key 的映射
 const toolTranslationKeys: Record<string, string> = {
-  plan: 'chat.tools.plan',
   writeFile: 'chat.tools.writeFile',
   readFile: 'chat.tools.readFile',
   editFile: 'chat.tools.editFile',
@@ -104,6 +104,28 @@ const toolTranslationKeys: Record<string, string> = {
   game_design: 'chat.tools.game_design',
   architect: 'chat.tools.architect',
   art_design: 'chat.tools.art_design',
+};
+
+// Mimo 类型映射
+type MimoType = 'design' | 'logic' | 'art';
+
+const toolToMimoType: Record<string, MimoType> = {
+  game_design: 'design',
+  architect: 'logic',
+  art_design: 'art',
+  writeFile: 'logic',
+  editFile: 'logic',
+  readFile: 'logic',
+  deleteFile: 'logic',
+  listFiles: 'logic',
+  searchCode: 'logic',
+  generateImage: 'art',
+};
+
+const mimoImages: Record<MimoType, string> = {
+  design: '/mimos/mimo_design.png',
+  logic: '/mimos/mimo_logic.png',
+  art: '/mimos/mimo_art.png',
 };
 
 // Plan approval constants (shared with backend)
@@ -720,10 +742,11 @@ export function ChatWindow({
           if (playerToken) {
             newHeaders.set('X-Player-Token', playerToken);
           }
+          // body 必须原样传递，否则会丢失 messages
           return {
             api,
             headers: newHeaders,
-            body: body ?? {},
+            body: body as object,
           };
         },
       }),

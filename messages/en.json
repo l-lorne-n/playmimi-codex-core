@@ -162,8 +162,8 @@
     "files": "files",
     "restore": "Restore this version",
     "restoring": "Restoring...",
-    "noImageGeneration": "No image generation",
-    "upgradeToPaid": "Use Tiny+"
+    "noImageGeneration": "No art assets will be generated",
+    "upgradeToPaid": "Use Tiny+ to generate art assets"
   },
   "publish": {
     "publish": "Publish",

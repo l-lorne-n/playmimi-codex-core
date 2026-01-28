@@ -162,8 +162,8 @@
     "files": "个文件",
     "restore": "恢复此版本",
     "restoring": "恢复中...",
-    "noImageGeneration": "不含图像生成",
-    "upgradeToPaid": "使用 Tiny+"
+    "noImageGeneration": "不会生成美术资产",
+    "upgradeToPaid": "使用 Tiny+ 来生成美术资产"
   },
   "publish": {
     "publish": "发布",
