@@ -1,9 +1,10 @@
 /**
  * Publish Workflow
- * 使用 Workflow DevKit 实现发布流程（包括封面生成）
+ * 使用 Workflow DevKit 实现发布流程（包括封面生成和内容审核）
  */
 import { getWritable } from "workflow";
 import { generateCoverImage } from "@/lib/agent/image";
+import { moderateGameContent } from "@/lib/agent/moderation";
 import * as blob from "@/lib/blob";
 
 // ============================================
@@ -15,7 +16,8 @@ import * as blob from "@/lib/blob";
  */
 async function generateCoverStep(
   projectId: string,
-  projectTitle: string
+  projectTitle: string,
+  currentVersion?: number
 ): Promise<{ success: boolean; coverUrl?: string; error?: string }> {
   "use step";
 
@@ -27,8 +29,8 @@ async function generateCoverStep(
     console.log(`[generateCoverStep] Generating cover for: ${projectTitle}`);
     await writer.write(`data: ${JSON.stringify({ step: "cover", status: "generating" })}\n\n`);
 
-    // 生成封面图片
-    const imageResult = await generateCoverImage(projectTitle);
+    // 生成封面图片（使用项目文件进行智能提示词生成）
+    const imageResult = await generateCoverImage(projectTitle, projectId, currentVersion);
 
     // 上传到 blob 存储
     const coverUrl = await blob.writeBinaryFile(
@@ -56,13 +58,64 @@ async function generateCoverStep(
 }
 
 /**
+ * 内容审核步骤 - 使用 AI 检查游戏标题和封面
+ */
+async function moderateContentStep(
+  projectId: string,
+  projectTitle: string,
+  coverUrl?: string
+): Promise<{
+  success: boolean;
+  shouldFlag: boolean;
+  manualExaminationRequired: boolean;
+  reason: string | null;
+}> {
+  "use step";
+
+  const writable = getWritable<string>();
+  const writer = writable.getWriter();
+
+  try {
+    console.log(`[moderateContentStep] Moderating content for: ${projectTitle}`);
+    await writer.write(`data: ${JSON.stringify({ step: "moderation", status: "checking" })}\n\n`);
+
+    const result = await moderateGameContent(projectTitle, coverUrl);
+
+    console.log(`[moderateContentStep] Moderation complete: shouldFlag=${result.shouldFlag}, manual=${result.manualExaminationRequired}`);
+    await writer.write(`data: ${JSON.stringify({ step: "moderation", status: "done", ...result })}\n\n`);
+
+    return {
+      success: true,
+      ...result,
+    };
+  } catch (error) {
+    console.error(`[moderateContentStep] Error:`, error);
+    await writer.write(`data: ${JSON.stringify({ step: "moderation", status: "failed", error: error instanceof Error ? error.message : "审核失败" })}\n\n`);
+    // On error, mark for manual examination
+    return {
+      success: false,
+      shouldFlag: false,
+      manualExaminationRequired: true,
+      reason: "Automated moderation failed",
+    };
+  } finally {
+    await writer.close();
+  }
+}
+
+/**
  * 更新项目发布状态并流式输出进度 - 带自动重试
  */
 async function updatePublishStatusStep(
   projectId: string,
   isPublished: boolean,
   coverUrl?: string,
-  currentVersion?: number
+  currentVersion?: number,
+  moderation?: {
+    shouldFlag: boolean;
+    manualExaminationRequired: boolean;
+    reason: string | null;
+  }
 ): Promise<{
   success: boolean;
   isPublished: boolean;
@@ -99,6 +152,14 @@ async function updatePublishStatusStep(
 
     if (coverUrl) {
       updateData.coverUrl = coverUrl;
+    }
+
+    // Save moderation results
+    if (moderation) {
+      updateData.shouldFlag = moderation.shouldFlag;
+      updateData.manualExaminationRequired = moderation.manualExaminationRequired;
+      updateData.moderationReason = moderation.reason;
+      updateData.moderatedAt = new Date();
     }
 
     await db.update(projects).set(updateData).where(eq(projects.id, projectId));
@@ -175,7 +236,7 @@ export async function publishWorkflow(
 
     // 如果是发布操作且没有封面，先生成封面
     if (publish && !currentCoverUrl) {
-      const coverResult = await generateCoverStep(projectId, projectTitle);
+      const coverResult = await generateCoverStep(projectId, projectTitle, currentVersion);
 
       if (coverResult.success && coverResult.coverUrl) {
         coverUrl = coverResult.coverUrl;
@@ -183,8 +244,24 @@ export async function publishWorkflow(
       // 封面生成失败不阻止发布，继续
     }
 
+    // 内容审核（仅在发布时）
+    let moderation: {
+      shouldFlag: boolean;
+      manualExaminationRequired: boolean;
+      reason: string | null;
+    } | undefined;
+
+    if (publish) {
+      const moderationResult = await moderateContentStep(projectId, projectTitle, coverUrl);
+      moderation = {
+        shouldFlag: moderationResult.shouldFlag,
+        manualExaminationRequired: moderationResult.manualExaminationRequired,
+        reason: moderationResult.reason,
+      };
+    }
+
     // 更新发布状态
-    const result = await updatePublishStatusStep(projectId, publish, coverUrl, currentVersion);
+    const result = await updatePublishStatusStep(projectId, publish, coverUrl, currentVersion, moderation);
 
     return result;
   } catch (error) {

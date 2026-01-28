@@ -2,6 +2,7 @@ import { generateText } from 'ai';
 import { createGoogleGenerativeAI } from '@ai-sdk/google';
 import type { GoogleGenerativeAIProviderOptions } from '@ai-sdk/google';
 import { removeBackground } from './rembg';
+import * as blob from '@/lib/blob';
 
 // Using Gemini 2.5 Flash image generation capabilities
 const google = createGoogleGenerativeAI({
@@ -116,16 +117,95 @@ export async function generateImage(
 }
 
 /**
+ * Generate a cover prompt using AI based on project art style and game design
+ * @param artStyle Art style description from .mimo/art-style.md
+ * @param gameDesign Game design description from .mimo/game-design.md
+ * @param gameTitle Game title as fallback context
+ * @returns AI-generated cover prompt
+ */
+export async function generateCoverPrompt(
+  artStyle: string | null,
+  gameDesign: string | null,
+  gameTitle: string
+): Promise<string> {
+  // If no project files exist, return default prompt
+  if (!artStyle && !gameDesign) {
+    return `Create a visually appealing game cover art for a game titled "${gameTitle}".
+The image should be eye-catching, colorful, and suitable as a thumbnail/cover for a casual game.
+Style: modern, playful, game-like aesthetic.
+
+CRITICAL: Do NOT include ANY text, letters, words, characters, titles, logos, watermarks, or writing of any kind in the image. The image must be purely visual with absolutely no text in any language (no English, no Chinese, no other languages). This is extremely important.`;
+  }
+
+  console.log(`[generateCoverPrompt] Generating AI prompt based on project files`);
+
+  const promptModel = process.env.DEFAULT_AI_PROVIDER === "GATEWAY"
+    ? "google/gemini-2.5-flash"
+    : google('gemini-2.5-flash');
+
+  const context = [
+    artStyle ? `Art Style:\n${artStyle}` : null,
+    gameDesign ? `Game Design:\n${gameDesign}` : null,
+  ].filter(Boolean).join('\n\n');
+
+  const result = await generateText({
+    model: promptModel,
+    prompt: `Based on the following game project information, generate a concise image generation prompt for creating a game cover art.
+
+${context}
+
+Game Title: "${gameTitle}"
+
+Requirements for your prompt:
+1. Describe the visual style, colors, and mood based on the art style
+2. Include key game elements or themes from the game design
+3. Make it suitable for a 16:9 aspect ratio cover image
+4. Keep the prompt under 200 words
+5. CRITICAL: Your prompt MUST explicitly state "Do NOT include ANY text, letters, words, characters, titles, logos, or writing of any kind in the image. No text in any language."
+
+Output ONLY the image generation prompt, nothing else.`,
+  });
+
+  const generatedPrompt = result.text.trim();
+  console.log(`[generateCoverPrompt] AI generated prompt: ${generatedPrompt.substring(0, 100)}...`);
+
+  return generatedPrompt;
+}
+
+/**
  * Generate cover image for a game
  * @param gameTitle Game title
+ * @param projectId Project ID (optional, for reading project files)
+ * @param version Project version (optional)
+ * @param customPrompt Custom prompt to use instead of generating one
  * @returns Image base64 data and MIME type
  */
 export async function generateCoverImage(
-  gameTitle: string
+  gameTitle: string,
+  projectId?: string,
+  version?: number,
+  customPrompt?: string
 ): Promise<GeneratedImageResult> {
-  const prompt = `Create a visually appealing game cover art for a game titled "${gameTitle}".
-The image should be eye-catching, colorful, and suitable as a thumbnail/cover for a casual game.
-Style: modern, playful, game-like aesthetic. No text in the image.`;
+  let prompt: string;
+
+  if (customPrompt) {
+    // Use custom prompt directly
+    prompt = customPrompt;
+    console.log(`[generateCoverImage] Using custom prompt for: "${gameTitle}"`);
+  } else if (projectId && version !== undefined) {
+    // Try to read project files for smart prompt generation
+    console.log(`[generateCoverImage] Reading project files for: "${gameTitle}" (${projectId} v${version})`);
+
+    const [artStyle, gameDesign] = await Promise.all([
+      blob.readFile(projectId, version, '.mimo/art-style.md'),
+      blob.readFile(projectId, version, '.mimo/game-design.md'),
+    ]);
+
+    prompt = await generateCoverPrompt(artStyle, gameDesign, gameTitle);
+  } else {
+    // Fallback to default prompt
+    prompt = await generateCoverPrompt(null, null, gameTitle);
+  }
 
   console.log(`[generateCoverImage] Generating cover for: "${gameTitle}"`);
 

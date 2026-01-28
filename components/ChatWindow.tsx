@@ -584,6 +584,9 @@ export function ChatWindow({
   // 追踪流完成时间，避免在短时间内恢复消息导致闪烁
   const streamFinishedAtRef = useRef<number>(0);
 
+  // 追踪是否正在等待 loadProject 完成
+  const isWaitingForReloadRef = useRef(false);
+
   // 初始化消息元数据
   useEffect(() => {
     const metaMap = new Map<
@@ -680,11 +683,38 @@ export function ChatWindow({
         }
       });
 
+      // 如果正在等待 loadProject 完成，现在 initialMessages 已更新，清除等待标记
+      // 并同步消息到 useChat（因为 loadProject 返回了最新的消息）
+      if (isWaitingForReloadRef.current) {
+        console.log('[ChatWindow] loadProject completed, syncing messages from initialMessages');
+        isWaitingForReloadRef.current = false;
+
+        // 同步最新的消息到 useChat
+        const uiMessages: UIMessage[] = initialMessages.map((m) => {
+          const parts: UIMessage['parts'] = [];
+          if (m.content) {
+            parts.push({ type: 'text' as const, text: m.content });
+          }
+          if (m.role === 'assistant' && m.toolCalls && m.toolCalls.length > 0) {
+            const toolParts = convertToolCallsToUIParts(m.toolCalls);
+            parts.push(...toolParts);
+          }
+          return {
+            id: m.id,
+            role: m.role,
+            parts,
+            createdAt: new Date(),
+          };
+        });
+        setMessages(uiMessages);
+        return;
+      }
+
       // 如果 useChat 的消息为空但 initialMessages 有数据，说明消息丢失了，需要恢复
       // 但如果正在编辑消息，则不恢复（编辑时会清空消息并发送新的）
-      // 添加时间检查：如果流刚结束（2秒内），不要恢复消息，避免状态竞争
+      // 添加时间检查：如果流刚结束（5秒内），不要恢复消息，避免状态竞争
       const timeSinceStreamFinished = Date.now() - streamFinishedAtRef.current;
-      const recentlyFinishedStreaming = timeSinceStreamFinished < 2000;
+      const recentlyFinishedStreaming = timeSinceStreamFinished < 5000;
 
       if (messages.length === 0 && initialMessages.length > 0 && !isEditingRef.current && !recentlyFinishedStreaming) {
         console.log('[ChatWindow] Messages lost, restoring from initialMessages');
@@ -730,6 +760,7 @@ export function ChatWindow({
     if (prevStatusRef.current === 'streaming' && status === 'ready') {
       console.log('[ChatWindow] Stream finished');
       streamFinishedAtRef.current = Date.now();  // 记录流完成时间
+      isWaitingForReloadRef.current = true;  // 标记正在等待 loadProject 完成
       // 获取第一条用户消息，传递给父组件用于标题生成
       const firstUserMessage = messages.find(m => m.role === 'user');
       const userText = firstUserMessage ? getMessageText(firstUserMessage) : undefined;

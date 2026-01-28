@@ -11,7 +11,8 @@ import {
 } from '@/components/ui/popover';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Loader } from '@/components/ai-elements/loader';
-import { Globe, GlobeLock, Eye, Gamepad2, Copy, Check, ExternalLink, ThumbsUp, MessageSquare, ImagePlus, GitFork } from 'lucide-react';
+import { Globe, GlobeLock, Eye, Gamepad2, Copy, Check, ExternalLink, ThumbsUp, MessageSquare, ImagePlus, GitFork, RefreshCw } from 'lucide-react';
+import { RegenerateCoverModal } from './RegenerateCoverModal';
 import { Switch } from '@/components/ui/switch';
 import { cn } from '@/lib/utils';
 
@@ -57,6 +58,8 @@ export function PublishPopover({
   const [isLoadingFeedback, setIsLoadingFeedback] = useState(false);
   const [isUpdatingRemix, setIsUpdatingRemix] = useState(false);
   const [isUpdatingVersion, setIsUpdatingVersion] = useState(false);
+  const [showRegenerateModal, setShowRegenerateModal] = useState(false);
+  const [isHoveringCover, setIsHoveringCover] = useState(false);
 
   // 检查是否有新版本可更新
   const hasNewVersion = project.isPublished && 
@@ -145,6 +148,11 @@ export function PublishPopover({
                     coverUrl: event.coverUrl,
                   });
                 }
+              } else if (event.step === 'moderation') {
+                if (event.status === 'checking') {
+                  setPublishStep(t('publish.moderating'));
+                }
+                // moderation done status is handled silently
               } else if (event.step === 'publish') {
                 if (event.status === 'updating') {
                   setPublishStep(t('publish.publishing'));
@@ -220,6 +228,14 @@ export function PublishPopover({
     } finally {
       setIsUpdatingVersion(false);
     }
+  }
+
+  function handleCoverRegenerated(coverUrl: string) {
+    onPublishChange(project.isPublished || false, {
+      viewCount: project.viewCount || 0,
+      playCount: project.playCount || 0,
+      coverUrl,
+    });
   }
 
   return (
@@ -307,24 +323,43 @@ export function PublishPopover({
           </div>
         </div>
 
+        {/* Cover Image - show when exists (regardless of publish status) */}
+        {project.coverUrl && (
+          <div className="px-4 pb-4">
+            <div
+              className="aspect-video rounded-lg overflow-hidden bg-zinc-100 relative group"
+              onMouseEnter={() => setIsHoveringCover(true)}
+              onMouseLeave={() => setIsHoveringCover(false)}
+            >
+              <Image
+                src={project.coverUrl}
+                alt={project.title}
+                width={320}
+                height={180}
+                className="w-full h-full object-cover"
+              />
+              {/* Hover overlay with regenerate button */}
+              <div className={cn(
+                "absolute inset-0 bg-black/50 flex items-center justify-center transition-opacity",
+                isHoveringCover ? "opacity-100" : "opacity-0"
+              )}>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setShowRegenerateModal(true)}
+                  className="gap-1"
+                >
+                  <RefreshCw className="h-4 w-4" />
+                  {t('publish.regenerateCover.button')}
+                </Button>
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* Tabs - only when published */}
         {project.isPublished && (
           <>
-            {/* Cover Image */}
-            {project.coverUrl && (
-              <div className="px-4 pb-4">
-                <div className="aspect-video rounded-lg overflow-hidden bg-zinc-100">
-                  <Image
-                    src={project.coverUrl}
-                    alt={project.title}
-                    width={320}
-                    height={180}
-                    className="w-full h-full object-cover"
-                  />
-                </div>
-              </div>
-            )}
-
             <div className="flex border-b border-zinc-200">
               <button
                 onClick={() => setActiveTab('stats')}
@@ -504,6 +539,15 @@ export function PublishPopover({
           )}
         </div>
       </PopoverContent>
+
+      {/* Regenerate Cover Modal */}
+      <RegenerateCoverModal
+        open={showRegenerateModal}
+        onOpenChange={setShowRegenerateModal}
+        projectId={project.id}
+        projectTitle={project.title}
+        onCoverGenerated={handleCoverRegenerated}
+      />
     </Popover>
   );
 }

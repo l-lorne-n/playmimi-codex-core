@@ -242,10 +242,24 @@
       "noFeedback": "No feedback yet"
     },
     "generatingCover": "Generating cover...",
+    "moderating": "Checking content...",
     "publishing": "Publishing...",
     "processing": "Processing...",
     "makeCover": "Make Cover",
-    "publishToProduction": "Publish to Production"
+    "publishToProduction": "Publish to Production",
+    "regenerateCover": {
+      "button": "Regenerate",
+      "title": "Regenerate Cover",
+      "promptLabel": "Cover Image Prompt",
+      "regeneratePrompt": "AI Suggest",
+      "loadingPrompt": "AI generating prompt...",
+      "promptPlaceholder": "Describe the cover image you want...",
+      "promptError": "Failed to generate prompt",
+      "generateError": "Failed to generate cover",
+      "generating": "Generating...",
+      "generate": "Generate Cover",
+      "priceNote": "AI prompt suggestion and image generation will consume credits"
+    }
   },
   "gamePreview": {
     "preview": "Preview",

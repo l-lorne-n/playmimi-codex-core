@@ -32,6 +32,11 @@ export const projects = pgTable('projects', {
   playCount: integer('play_count').notNull().default(0),
   allowRemix: boolean('allow_remix').notNull().default(true), // 是否允许他人 Remix
   sourceProjectId: uuid('source_project_id'), // Remix 来源项目 ID（如果是 remix 的话）
+  // 内容审核字段
+  shouldFlag: boolean('should_flag').notNull().default(false), // 明确违规（色情、法西斯等）
+  manualExaminationRequired: boolean('manual_examination_required').notNull().default(false), // 需要人工审核
+  moderationReason: text('moderation_reason'), // 审核原因说明
+  moderatedAt: timestamp('moderated_at'), // 审核时间
   createdAt: timestamp('created_at').notNull().defaultNow(),
   updatedAt: timestamp('updated_at').notNull().defaultNow(),
   deletedAt: timestamp('deleted_at'), // 软删除时间戳，null 表示未删除

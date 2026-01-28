@@ -242,10 +242,24 @@
       "noFeedback": "暂无反馈"
     },
     "generatingCover": "生成封面中...",
+    "moderating": "内容审核中...",
     "publishing": "发布中...",
     "processing": "处理中...",
     "makeCover": "生成封面",
-    "publishToProduction": "发布到生产环境"
+    "publishToProduction": "发布到生产环境",
+    "regenerateCover": {
+      "button": "重新生成",
+      "title": "重新生成封面",
+      "promptLabel": "封面提示词",
+      "regeneratePrompt": "AI 建议",
+      "loadingPrompt": "AI 正在生成提示词...",
+      "promptPlaceholder": "描述你想要的封面图片...",
+      "promptError": "生成提示词失败",
+      "generateError": "生成封面失败",
+      "generating": "生成中...",
+      "generate": "生成封面",
+      "priceNote": "AI 提示词建议和图片生成将消耗积分"
+    }
   },
   "gamePreview": {
     "preview": "预览",
