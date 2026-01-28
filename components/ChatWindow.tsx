@@ -347,19 +347,19 @@ function PlanApprovalCard({
 }
 
 // 从消息 parts 中提取文件变更（用于实时显示）
-function extractFilesFromParts(parts: UIMessage['parts']): Array<{ path: string; status: 'added' | 'deleted' }> {
-  const files: Array<{ path: string; status: 'added' | 'deleted' }> = [];
+function extractFilesFromParts(parts: UIMessage['parts']): Array<{ path: string; status: 'added' | 'modified' | 'deleted' }> {
+  const files: Array<{ path: string; status: 'added' | 'modified' | 'deleted' }> = [];
 
   for (const part of parts) {
     if (isToolUIPart(part)) {
       const toolName = getToolOrDynamicToolName(part);
-      if (toolName === 'writeFile' || toolName === 'deleteFile' || toolName === 'generateImage') {
+      if (toolName === 'writeFile' || toolName === 'deleteFile' || toolName === 'generateImage' || toolName === 'editFile') {
         const input = (part.input ?? {}) as Record<string, unknown>;
         const path = input.path as string;
         if (path) {
           files.push({
             path,
-            status: toolName === 'deleteFile' ? 'deleted' : 'added',
+            status: toolName === 'deleteFile' ? 'deleted' : toolName === 'editFile' ? 'modified' : 'added',
           });
         }
       }
@@ -394,10 +394,10 @@ function AssistantMessage({
     // 优先使用数据库中的 toolCalls（已完成的消息）
     if (toolCalls && toolCalls.length > 0) {
       return toolCalls
-        .filter((tc) => tc.toolName === 'writeFile' || tc.toolName === 'deleteFile' || tc.toolName === 'generateImage')
+        .filter((tc) => tc.toolName === 'writeFile' || tc.toolName === 'deleteFile' || tc.toolName === 'generateImage' || tc.toolName === 'editFile')
         .map((tc) => ({
           path: (tc.input as { path?: string })?.path || 'unknown',
-          status: tc.toolName === 'deleteFile' ? 'deleted' as const : 'added' as const,
+          status: tc.toolName === 'deleteFile' ? 'deleted' as const : tc.toolName === 'editFile' ? 'modified' as const : 'added' as const,
         }));
     }
 

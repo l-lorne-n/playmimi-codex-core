@@ -1,6 +1,7 @@
 import { generateText } from 'ai';
 import { createGoogleGenerativeAI } from '@ai-sdk/google';
 import type { GoogleGenerativeAIProviderOptions } from '@ai-sdk/google';
+import { removeBackground } from './rembg';
 
 // Using Gemini 2.5 Flash image generation capabilities
 const google = createGoogleGenerativeAI({
@@ -47,16 +48,18 @@ export interface GeneratedImageResult {
  * Generate image using AI
  * @param prompt Image description
  * @param size Image size (optional)
+ * @param transparent If true, remove background after generation (optional)
  * @returns Image base64 data and MIME type
  */
 export async function generateImage(
   prompt: string,
-  size?: '256x256' | '512x512' | '1024x1024'
+  size?: '256x256' | '512x512' | '1024x1024',
+  transparent?: boolean
 ): Promise<GeneratedImageResult> {
   // Determine aspect ratio
   const aspectRatio: AspectRatio = size ? (sizeToAspectRatio[size] ?? '1:1') : '1:1';
 
-  console.log(`[generateImage] Generating image with prompt: "${prompt.substring(0, 50)}..."`);
+  console.log(`[generateImage] Generating image with prompt: "${prompt.substring(0, 50)}..."${transparent ? ' (transparent)' : ''}`);
 
   // Using Gemini 2.5 Flash image generation capabilities
   // Images are returned in the files array
@@ -82,11 +85,21 @@ export async function generateImage(
     for (const file of result.files) {
       if (file.mediaType.startsWith('image/')) {
         // Strip data URL prefix if present (e.g., "data:image/png;base64,...")
-        const cleanBase64 = stripDataUrlPrefix(file.base64);
-        console.log(`[generateImage] Image generated, mimeType: ${file.mediaType}, size: ${cleanBase64.length} chars`);
+        let cleanBase64 = stripDataUrlPrefix(file.base64);
+        let mimeType = file.mediaType;
+
+        // If transparent mode, remove background
+        if (transparent) {
+          console.log(`[generateImage] Removing background...`);
+          cleanBase64 = await removeBackground(cleanBase64);
+          // After rembg, the image is always PNG with transparency
+          mimeType = 'image/png';
+        }
+
+        console.log(`[generateImage] Image generated, mimeType: ${mimeType}, size: ${cleanBase64.length} chars`);
         return {
           base64: cleanBase64,
-          mimeType: file.mediaType,
+          mimeType,
         };
       }
     }

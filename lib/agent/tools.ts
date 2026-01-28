@@ -84,16 +84,17 @@ export function createAgentTools(projectId: string, currentVersion: number) {
      * Generate image
      */
     generateImage: tool({
-      description: 'Generate an image using AI and save it to the specified path',
+      description: 'Generate an image using AI and save it to the specified path. Use transparent=true to generate images with transparent background (good for sprites, icons, characters).',
       inputSchema: z.object({
         prompt: z.string().describe('Image description for generation'),
         path: z.string().describe('Save path, e.g. "assets/background.png"'),
         size: z.enum(['256x256', '512x512', '1024x1024']).optional().describe('Image size'),
+        transparent: z.boolean().optional().describe('If true, remove background to create transparent PNG (useful for sprites, icons, characters)'),
       }),
-      execute: async ({ prompt, path, size }: { prompt: string; path: string; size?: '256x256' | '512x512' | '1024x1024' }) => {
+      execute: async ({ prompt, path, size, transparent }: { prompt: string; path: string; size?: '256x256' | '512x512' | '1024x1024'; transparent?: boolean }) => {
         try {
           // Generate image, returns base64 and mimeType
-          const imageResult = await aiGenerateImage(prompt, size);
+          const imageResult = await aiGenerateImage(prompt, size, transparent);
 
           // Upload to specified path
           const url = await blob.writeBinaryFile(
@@ -109,6 +110,7 @@ export function createAgentTools(projectId: string, currentVersion: number) {
             path,
             url,
             prompt,
+            transparent: transparent ?? false,
           };
         } catch (error) {
           return {
