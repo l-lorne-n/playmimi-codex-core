@@ -873,10 +873,14 @@ if (typeof localStorage !== 'undefined') {
 
         {/* 内容区 */}
         <div className="flex-1 flex min-h-0">
-          {/* 移动端：根据 tab 显示 */}
+          {/* ChatWindow - 单一实例，响应式布局 */}
           <div className={cn(
-            "md:hidden flex-1 flex flex-col min-h-0",
-            mobileTab === 'chat' ? 'flex' : 'hidden'
+            "flex flex-col min-h-0 transition-all duration-300",
+            // 移动端：根据 tab 显示/隐藏
+            mobileTab === 'chat' ? 'flex' : 'hidden',
+            // 桌面端：始终显示，宽度根据预览状态调整
+            "md:flex",
+            showPreview && hasFiles && !isStreaming ? "md:w-1/2" : "md:w-full"
           )}>
             <ChatWindow
               projectId={id}
@@ -907,6 +911,8 @@ if (typeof localStorage !== 'undefined') {
               }
             />
           </div>
+
+          {/* 移动端预览 - 根据 tab 显示 */}
           <div className={cn(
             "md:hidden flex-1 flex flex-col min-h-0",
             mobileTab === 'preview' ? 'flex' : 'hidden'
@@ -935,41 +941,6 @@ if (typeof localStorage !== 'undefined') {
                 {t('project.noPreview')}
               </div>
             )}
-          </div>
-
-          {/* 桌面端：双栏布局 */}
-          <div className={cn(
-            "hidden md:flex flex-col transition-all duration-300 min-h-0",
-            showPreview && hasFiles && !isStreaming ? "w-1/2" : "w-full"
-          )}>
-            <ChatWindow
-              projectId={id}
-              projectTitle={project?.title}
-              isTitleGenerated={project?.isTitleGenerated}
-              selectedModel={selectedModel}
-              initialMessages={messages}
-              initialPrompt={initialPrompt}
-              onToolCall={handleToolCall}
-              onMessageEdit={() => loadProject()}
-              onFinish={(firstUserMessage) => {
-                console.log('[ProjectPage] Chat finished');
-                if (firstUserMessage && !hasTitleGeneratedRef.current) {
-                  generateTitle(firstUserMessage);
-                }
-                setTimeout(async () => {
-                  await loadProject();
-                }, 800);
-              }}
-              onStreamingChange={setIsStreaming}
-              className="flex-1"
-              inputSlot={
-                <ModelSelectorButton
-                  selectedModel={selectedModel}
-                  onModelChange={handleModelChange}
-                  disabled={isStreaming}
-                />
-              }
-            />
           </div>
 
           {/* 桌面端游戏预览 - 只在有文件、showPreview 且不在流式对话时显示 */}

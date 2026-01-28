@@ -24,7 +24,8 @@
       "Bash(ls:*)",
       "WebFetch(domain:unpkg.com)",
       "WebFetch(domain:app.unpkg.com)",
-      "WebFetch(domain:ai.google.dev)"
+      "WebFetch(domain:ai.google.dev)",
+      "Bash(pnpm exec tsc:*)"
     ]
   }
 }

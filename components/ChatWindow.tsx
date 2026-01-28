@@ -798,14 +798,6 @@ export function ChatWindow({
   const hasExistingUserMessage = initialMessages.some(m => m.role === 'user');
 
   useEffect(() => {
-    console.log('[ChatWindow] Auto-send effect:', {
-      projectId,
-      initialPrompt: initialPrompt?.slice(0, 20),
-      hasAutoSentRef: hasAutoSentRef.current,
-      messagesLength: messages.length,
-      hasExistingUserMessage,
-    });
-
     // 如果 DB 中已有用户消息，说明 prompt 已经发送过了
     if (hasExistingUserMessage) {
       hasAutoSentRef.current = true;
@@ -813,7 +805,6 @@ export function ChatWindow({
     }
 
     if (initialPrompt && !hasAutoSentRef.current && messages.length === 0) {
-      console.log('[ChatWindow] Sending initial prompt:', initialPrompt);
       hasAutoSentRef.current = true;
       sendMessage({ text: initialPrompt });
     }
@@ -874,9 +865,6 @@ export function ChatWindow({
       isEditingRef.current = false;
     }
   }
-
-  // Debug: log messages on each render
-  console.log('[ChatWindow] Render:', { projectId, messagesLength: messages.length, initialPrompt: !!initialPrompt });
 
   return (
     <div className={cn('flex flex-col h-full min-h-0 bg-white', className)}>
