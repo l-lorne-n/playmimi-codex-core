@@ -25,8 +25,8 @@ export const MODELS = {
     googleSdkId: 'gemini-3-flash-preview',
     isPaid: true,
     labelType: 'paid' as const, // 付费
-    inputCostUsdPerMtok: 0.50,
-    outputCostUsdPerMtok: 3.00,
+    inputCostUsdPerMtok: 1.00,
+    outputCostUsdPerMtok: 4.00,
     gatewayOnly: false,
     hidden: false,
   },
@@ -38,8 +38,8 @@ export const MODELS = {
     googleSdkId: 'gemini-3-pro-preview',
     isPaid: true,
     labelType: 'paid' as const, // 付费
-    inputCostUsdPerMtok: 2.00,
-    outputCostUsdPerMtok: 12.00,
+    inputCostUsdPerMtok: 3.00,
+    outputCostUsdPerMtok: 15.00,
     gatewayOnly: false,
     hidden: true, // 暂时隐藏
   },
@@ -51,8 +51,8 @@ export const MODELS = {
     googleSdkId: '', // Not available via Google SDK
     isPaid: true,
     labelType: 'paid' as const, // 付费
-    inputCostUsdPerMtok: 5.00,
-    outputCostUsdPerMtok: 25.00,
+    inputCostUsdPerMtok: 6.00,
+    outputCostUsdPerMtok: 30.00,
     gatewayOnly: true, // 仅在 GATEWAY 模式下可用
     hidden: false,
   },

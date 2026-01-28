@@ -221,13 +221,15 @@
     "addCredits": "Add Credits",
     "amount": "Amount",
     "popular": "Popular",
-    "continueWith": "Continue with ${amount}",
-    "pay": "Pay ${amount}",
+    "customAmount": "Custom Amount",
+    "invalidAmount": "Amount must be between ${min} and ${max}",
+    "continueWith": "Continue with {amount}",
+    "pay": "Pay {amount}",
     "processing": "Processing...",
     "loading": "Loading...",
     "preparingPayment": "Preparing payment...",
     "paymentSuccessful": "Payment Successful",
-    "amountAdded": "${amount} has been added to your account",
+    "amountAdded": "{amount} has been added to your account",
     "securePayment": "Secure payment powered by Stripe"
   }
 }

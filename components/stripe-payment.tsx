@@ -14,7 +14,8 @@ import {
 } from "@stripe/react-stripe-js"
 import { loadStripe, type Stripe, type StripeElementsOptions } from "@stripe/stripe-js"
 import { Button } from "@/components/ui/button"
-import { Loader2, CheckCircle, AlertCircle } from "lucide-react"
+import { Input } from "@/components/ui/input"
+import { Loader2, CheckCircle, AlertCircle, DollarSign } from "lucide-react"
 
 // 延迟初始化 Stripe
 let stripePromise: Promise<Stripe | null> | null = null
@@ -207,9 +208,13 @@ interface RechargeModalProps {
   onCancel: () => void
 }
 
+// 充值金额限制
+const RECHARGE_LIMITS = { minUsd: 1, maxUsd: 1000 }
+
 export function RechargeModal({ onSuccess, onCancel }: RechargeModalProps) {
   const t = useTranslations()
   const [selectedPackage, setSelectedPackage] = useState<string>("usd_10")
+  const [customAmount, setCustomAmount] = useState<string>("")
   const [viewState, setViewState] = useState<'select' | 'payment'>('select')
   const [clientSecret, setClientSecret] = useState<string | null>(null)
   const [paymentInfo, setPaymentInfo] = useState<{ amountUsd: number } | null>(null)
@@ -217,17 +222,33 @@ export function RechargeModal({ onSuccess, onCancel }: RechargeModalProps) {
   const [error, setError] = useState<string | null>(null)
 
   const selectedPkg = RECHARGE_PACKAGES.find(p => p.id === selectedPackage)
-  const currentAmount = selectedPkg?.amountUsd || 0
+  const currentAmount = selectedPackage === 'custom'
+    ? (parseFloat(customAmount) || 0)
+    : (selectedPkg?.amountUsd || 0)
+
+  // 验证自定义金额
+  const isValidCustomAmount = selectedPackage === 'custom'
+    ? currentAmount >= RECHARGE_LIMITS.minUsd && currentAmount <= RECHARGE_LIMITS.maxUsd
+    : true
 
   const handleProceedToPayment = async () => {
+    if (selectedPackage === 'custom' && !isValidCustomAmount) {
+      setError(t('credits.invalidAmount', { min: RECHARGE_LIMITS.minUsd, max: RECHARGE_LIMITS.maxUsd }))
+      return
+    }
+
     setLoading(true)
     setError(null)
 
     try {
+      const body = selectedPackage === 'custom'
+        ? { packageId: 'custom', customAmount: parseFloat(customAmount) }
+        : { packageId: selectedPackage }
+
       const response = await fetch("/api/wallet/create-payment-intent", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ packageId: selectedPackage }),
+        body: JSON.stringify(body),
       })
 
       const data = await response.json()
@@ -256,7 +277,10 @@ export function RechargeModal({ onSuccess, onCancel }: RechargeModalProps) {
               key={pkg.id}
               variant={selectedPackage === pkg.id ? "default" : "outline"}
               className={`h-16 flex-col gap-1 relative ${pkg.popular ? 'ring-2 ring-zinc-900' : ''}`}
-              onClick={() => setSelectedPackage(pkg.id)}
+              onClick={() => {
+                setSelectedPackage(pkg.id)
+                setCustomAmount("")
+              }}
             >
               {pkg.popular && (
                 <span className="absolute -top-2 -right-2 bg-zinc-900 text-white text-xs px-2 py-0.5 rounded-full">
@@ -266,6 +290,33 @@ export function RechargeModal({ onSuccess, onCancel }: RechargeModalProps) {
               <span className="font-semibold text-lg">{pkg.displayName}</span>
             </Button>
           ))}
+        </div>
+
+        {/* 自定义金额 */}
+        <div className="space-y-2">
+          <Button
+            variant={selectedPackage === 'custom' ? "default" : "outline"}
+            className="w-full"
+            onClick={() => setSelectedPackage('custom')}
+          >
+            {t('credits.customAmount')}
+          </Button>
+
+          {selectedPackage === 'custom' && (
+            <div className="relative">
+              <DollarSign className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-400" />
+              <Input
+                type="number"
+                min={RECHARGE_LIMITS.minUsd}
+                max={RECHARGE_LIMITS.maxUsd}
+                step="0.01"
+                value={customAmount}
+                onChange={(e) => setCustomAmount(e.target.value)}
+                placeholder={`${RECHARGE_LIMITS.minUsd} - ${RECHARGE_LIMITS.maxUsd}`}
+                className="pl-8"
+              />
+            </div>
+          )}
         </div>
 
         {error && (
@@ -281,7 +332,7 @@ export function RechargeModal({ onSuccess, onCancel }: RechargeModalProps) {
           </Button>
           <Button
             onClick={handleProceedToPayment}
-            disabled={loading || !selectedPackage}
+            disabled={loading || !selectedPackage || (selectedPackage === 'custom' && !isValidCustomAmount)}
             className="flex-1"
           >
             {loading ? (
@@ -290,7 +341,7 @@ export function RechargeModal({ onSuccess, onCancel }: RechargeModalProps) {
                 {t('credits.loading')}
               </>
             ) : (
-              t('credits.continueWith', { amount: `$${currentAmount}` })
+              t('credits.continueWith', { amount: `$${currentAmount.toFixed(2)}` })
             )}
           </Button>
         </div>
