@@ -11,7 +11,7 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { Loader } from '@/components/ai-elements/loader';
 import { CreditsDisplay } from '@/components/CreditsDisplay';
 import { cn } from '@/lib/utils';
-import { Plus, MessageSquare, PanelRightClose, MoreHorizontal, Trash2, Maximize2, X, PanelRight, Menu, GitFork, Pencil } from 'lucide-react';
+import { Plus, MessageSquare, PanelRightClose, PanelLeftClose, MoreHorizontal, Trash2, Maximize2, X, PanelRight, PanelLeft, Menu, GitFork, Pencil, GripVertical } from 'lucide-react';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -123,6 +123,13 @@ export default function ProjectEditorPage({
   const hasFetchedBalanceRef = useRef(false);
   const [tokenReady, setTokenReady] = useState(false);
   const [cooldownSeconds, setCooldownSeconds] = useState(0);
+  // 预览面板宽度（百分比，0-100）
+  const [previewWidth, setPreviewWidth] = useState(50);
+  // 是否隐藏聊天窗口（当预览拖到很大时）
+  const [chatCollapsed, setChatCollapsed] = useState(false);
+  // 是否正在拖动调整大小
+  const [isResizing, setIsResizing] = useState(false);
+  const resizeContainerRef = useRef<HTMLDivElement>(null);
 
   // 检查是否有文件
   const hasFiles = !!(gameFiles.html || gameFiles.css || gameFiles.js || gameFiles['App.js']);
@@ -648,6 +655,46 @@ if (typeof localStorage !== 'undefined') {
     }
   }, [selectedModel, fetchCooldownState]);
 
+  // 处理预览面板拖动调整大小
+  const handleResizeStart = useCallback((e: React.MouseEvent) => {
+    e.preventDefault();
+    setIsResizing(true);
+  }, []);
+
+  useEffect(() => {
+    if (!isResizing) return;
+
+    const handleMouseMove = (e: MouseEvent) => {
+      if (!resizeContainerRef.current) return;
+      const container = resizeContainerRef.current;
+      const rect = container.getBoundingClientRect();
+      // 计算预览面板宽度百分比（从右侧算起）
+      const newWidth = ((rect.right - e.clientX) / rect.width) * 100;
+      // 限制范围：最小 20%，最大 85%
+      const clampedWidth = Math.max(20, Math.min(85, newWidth));
+      setPreviewWidth(clampedWidth);
+      // 当预览宽度超过 75% 时，折叠聊天窗口
+      setChatCollapsed(clampedWidth >= 75);
+    };
+
+    const handleMouseUp = () => {
+      setIsResizing(false);
+    };
+
+    document.addEventListener('mousemove', handleMouseMove);
+    document.addEventListener('mouseup', handleMouseUp);
+    return () => {
+      document.removeEventListener('mousemove', handleMouseMove);
+      document.removeEventListener('mouseup', handleMouseUp);
+    };
+  }, [isResizing]);
+
+  // 展开聊天窗口
+  const expandChat = useCallback(() => {
+    setChatCollapsed(false);
+    setPreviewWidth(50);
+  }, []);
+
   // 未登录
   if (isLoaded && !isSignedIn) {
     router.push('/');
@@ -849,6 +896,7 @@ if (typeof localStorage !== 'undefined') {
                     ) : (
                       <GitFork className="h-4 w-4" />
                     )}
+                    <span className="hidden sm:inline ml-1">{t('common.fork')}</span>
                   </Button>
                 </PopoverTrigger>
                 <PopoverContent className="w-64" align="end">
@@ -918,16 +966,44 @@ if (typeof localStorage !== 'undefined') {
         )}
 
         {/* 内容区 */}
-        <div className="flex-1 flex min-h-0">
+        <div ref={resizeContainerRef} className={cn("flex-1 flex min-h-0", isResizing && "select-none")}>
+          {/* 桌面端悬浮的 Show Chat 按钮 - 当聊天被折叠时显示 */}
+          {chatCollapsed && showPreview && hasFiles && !isStreaming && (
+            <motion.div
+              initial={{ x: -50, opacity: 0 }}
+              animate={{ x: 0, opacity: 1 }}
+              exit={{ x: -50, opacity: 0 }}
+              className="hidden md:block fixed left-56 top-1/2 -translate-y-1/2 z-40"
+            >
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={expandChat}
+                className="rounded-r-lg rounded-l-none border-l-0 bg-white shadow-lg h-auto py-3 px-2 flex flex-col gap-1 hover:bg-zinc-50"
+              >
+                <PanelLeft className="h-4 w-4" />
+                <span className="text-[10px] writing-mode-vertical">{t('common.chat')}</span>
+              </Button>
+            </motion.div>
+          )}
+
           {/* ChatWindow - 单一实例，响应式布局 */}
-          <div className={cn(
-            "flex flex-col min-h-0 transition-all duration-300",
-            // 移动端：根据 tab 显示/隐藏，占满宽度
-            mobileTab === 'chat' ? 'flex flex-1' : 'hidden',
-            // 桌面端：始终显示，宽度根据预览状态调整
-            "md:flex",
-            showPreview && hasFiles && !isStreaming ? "md:w-1/2" : "md:w-full"
-          )}>
+          <div
+            className={cn(
+              "flex flex-col min-h-0",
+              !isResizing && "transition-all duration-300",
+              // 移动端：根据 tab 显示/隐藏，占满宽度
+              mobileTab === 'chat' ? 'flex flex-1' : 'hidden',
+              // 桌面端：根据聊天折叠状态和预览状态调整
+              "md:flex",
+              chatCollapsed && showPreview && hasFiles && !isStreaming ? "md:hidden" : "",
+              !chatCollapsed && showPreview && hasFiles && !isStreaming ? "" : "md:flex-1"
+            )}
+            style={{
+              // 桌面端使用动态宽度
+              width: !chatCollapsed && showPreview && hasFiles && !isStreaming ? `${100 - previewWidth}%` : undefined,
+            }}
+          >
             <ChatWindow
               projectId={id}
               projectTitle={project?.title}
@@ -1000,9 +1076,24 @@ if (typeof localStorage !== 'undefined') {
 
           {/* 桌面端游戏预览 - 只在有文件、showPreview 且不在流式对话时显示 */}
           {showPreview && hasFiles && !isStreaming && (
-            <div className="hidden md:flex w-1/2 flex-col min-h-0 border-l border-zinc-200">
+            <div
+              className={cn(
+                "hidden md:flex flex-col min-h-0 relative",
+                !isResizing && "transition-all duration-300"
+              )}
+              style={{ width: `${previewWidth}%` }}
+            >
+              {/* 拖动调整大小的手柄 */}
+              <div
+                className="absolute left-0 top-0 bottom-0 w-1 cursor-col-resize hover:bg-blue-500/50 active:bg-blue-500 z-10 group"
+                onMouseDown={handleResizeStart}
+              >
+                <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 opacity-0 group-hover:opacity-100 transition-opacity">
+                  <GripVertical className="h-6 w-6 text-zinc-400" />
+                </div>
+              </div>
               {/* 预览头部 */}
-              <div className="h-10 border-b border-zinc-200 flex items-center justify-between px-3 bg-zinc-50">
+              <div className="h-10 border-b border-zinc-200 border-l flex items-center justify-between px-3 bg-zinc-50">
                 <span className="text-xs text-zinc-500 font-medium">{t('common.preview')}</span>
                 <div className="flex items-center gap-1">
                   <Button
@@ -1025,11 +1116,13 @@ if (typeof localStorage !== 'undefined') {
                   </Button>
                 </div>
               </div>
-              <GamePreview
-                files={gameFiles}
-                isUpdating={isUpdatingPreview}
-                className="flex-1 min-h-0"
-              />
+              <div className="flex-1 min-h-0 border-l border-zinc-200">
+                <GamePreview
+                  files={gameFiles}
+                  isUpdating={isUpdatingPreview}
+                  className="h-full"
+                />
+              </div>
             </div>
           )}
 

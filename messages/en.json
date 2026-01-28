@@ -217,6 +217,17 @@
   "credits": {
     "creditBalance": "Credit Balance",
     "redeemCode": "Redeem Code",
-    "buyCredits": "Buy Credits"
+    "buyCredits": "Buy Credits",
+    "addCredits": "Add Credits",
+    "amount": "Amount",
+    "popular": "Popular",
+    "continueWith": "Continue with ${amount}",
+    "pay": "Pay ${amount}",
+    "processing": "Processing...",
+    "loading": "Loading...",
+    "preparingPayment": "Preparing payment...",
+    "paymentSuccessful": "Payment Successful",
+    "amountAdded": "${amount} has been added to your account",
+    "securePayment": "Secure payment powered by Stripe"
   }
 }

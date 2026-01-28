@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useTranslations } from 'next-intl';
 import {
   Dialog,
   DialogContent,
@@ -16,6 +16,8 @@ interface RechargeModalProps {
 }
 
 export function RechargeModal({ open, onOpenChange, onSuccess }: RechargeModalProps) {
+  const t = useTranslations();
+
   const handleSuccess = () => {
     onSuccess?.();
     onOpenChange(false);
@@ -29,7 +31,7 @@ export function RechargeModal({ open, onOpenChange, onSuccess }: RechargeModalPr
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Add Credits</DialogTitle>
+          <DialogTitle>{t('credits.addCredits')}</DialogTitle>
         </DialogHeader>
         <RechargeContent onSuccess={handleSuccess} onCancel={handleCancel} />
       </DialogContent>

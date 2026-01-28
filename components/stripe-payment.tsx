@@ -5,6 +5,7 @@
  */
 
 import { useState, useEffect, useRef } from "react"
+import { useTranslations } from "next-intl"
 import {
   PaymentElement,
   useStripe,
@@ -40,6 +41,7 @@ interface PaymentFormContentProps {
 }
 
 function PaymentFormContent({ amountUsd, onSuccess, onCancel }: PaymentFormContentProps) {
+  const t = useTranslations()
   const stripe = useStripe()
   const elements = useElements()
   const [isProcessing, setIsProcessing] = useState(false)
@@ -108,9 +110,9 @@ function PaymentFormContent({ amountUsd, onSuccess, onCancel }: PaymentFormConte
     return (
       <div className="text-center py-8 space-y-4">
         <CheckCircle className="w-16 h-16 text-green-500 mx-auto" />
-        <h3 className="text-xl font-semibold text-green-600">Payment Successful</h3>
+        <h3 className="text-xl font-semibold text-green-600">{t('credits.paymentSuccessful')}</h3>
         <p className="text-zinc-500">
-          ${amountUsd.toFixed(2)} has been added to your account
+          {t('credits.amountAdded', { amount: `$${amountUsd.toFixed(2)}` })}
         </p>
       </div>
     )
@@ -120,7 +122,7 @@ function PaymentFormContent({ amountUsd, onSuccess, onCancel }: PaymentFormConte
     <form onSubmit={handleSubmit} className="space-y-6">
       <div className="bg-zinc-100 rounded-lg p-4">
         <div className="flex justify-between items-center">
-          <span className="text-zinc-500">Amount</span>
+          <span className="text-zinc-500">{t('credits.amount')}</span>
           <span className="text-2xl font-bold">${amountUsd.toFixed(2)}</span>
         </div>
       </div>
@@ -145,7 +147,7 @@ function PaymentFormContent({ amountUsd, onSuccess, onCancel }: PaymentFormConte
           disabled={isProcessing}
           className="flex-1"
         >
-          Back
+          {t('common.back')}
         </Button>
         <Button
           type="submit"
@@ -155,10 +157,10 @@ function PaymentFormContent({ amountUsd, onSuccess, onCancel }: PaymentFormConte
           {isProcessing ? (
             <>
               <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-              Processing...
+              {t('credits.processing')}
             </>
           ) : (
-            `Pay $${amountUsd.toFixed(2)}`
+            t('credits.pay', { amount: `$${amountUsd.toFixed(2)}` })
           )}
         </Button>
       </div>
@@ -206,6 +208,7 @@ interface RechargeModalProps {
 }
 
 export function RechargeModal({ onSuccess, onCancel }: RechargeModalProps) {
+  const t = useTranslations()
   const [selectedPackage, setSelectedPackage] = useState<string>("usd_10")
   const [viewState, setViewState] = useState<'select' | 'payment'>('select')
   const [clientSecret, setClientSecret] = useState<string | null>(null)
@@ -257,7 +260,7 @@ export function RechargeModal({ onSuccess, onCancel }: RechargeModalProps) {
             >
               {pkg.popular && (
                 <span className="absolute -top-2 -right-2 bg-zinc-900 text-white text-xs px-2 py-0.5 rounded-full">
-                  Popular
+                  {t('credits.popular')}
                 </span>
               )}
               <span className="font-semibold text-lg">{pkg.displayName}</span>
@@ -274,7 +277,7 @@ export function RechargeModal({ onSuccess, onCancel }: RechargeModalProps) {
 
         <div className="flex gap-3">
           <Button variant="outline" onClick={onCancel} className="flex-1">
-            Cancel
+            {t('common.cancel')}
           </Button>
           <Button
             onClick={handleProceedToPayment}
@@ -284,16 +287,16 @@ export function RechargeModal({ onSuccess, onCancel }: RechargeModalProps) {
             {loading ? (
               <>
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                Loading...
+                {t('credits.loading')}
               </>
             ) : (
-              `Continue with $${currentAmount}`
+              t('credits.continueWith', { amount: `$${currentAmount}` })
             )}
           </Button>
         </div>
 
         <p className="text-xs text-center text-zinc-500">
-          Secure payment powered by Stripe
+          {t('credits.securePayment')}
         </p>
       </div>
     )
@@ -315,7 +318,7 @@ export function RechargeModal({ onSuccess, onCancel }: RechargeModalProps) {
   return (
     <div className="flex flex-col items-center justify-center py-12 space-y-4">
       <Loader2 className="w-8 h-8 animate-spin text-zinc-400" />
-      <p className="text-zinc-500">Preparing payment...</p>
+      <p className="text-zinc-500">{t('credits.preparingPayment')}</p>
     </div>
   )
 }
