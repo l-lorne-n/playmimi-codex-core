@@ -44,13 +44,39 @@ PlayKit 是一个针对游戏开发场景的简化 AI 开发平台，使游戏�
 
 # SDK 安装与初始化
 
-## 浏览器直接导入（UMD）- 推荐
+## 重要：正确的导入方式
 
+**UMD（浏览器）和 ESM（React）的导入方式不同，不要混淆！**
+
+### UMD（浏览器 script 标签）- 用于原生 JS 游戏
 \`\`\`html
 <script src="https://unpkg.com/playkit-sdk@latest/dist/playkit-sdk.umd.js"></script>
+<script>
+  // ✅ 正确 - UMD 需要命名空间访问
+  const sdk = new PlayKitSDK.PlayKitSDK({ gameId: 'xxx' });
+</script>
 \`\`\`
 
-## 初始化代码模板
+### ESM（React 项目）- 用于 React 游戏
+\`\`\`javascript
+// ✅ 正确 - 命名导入
+import { PlayKitSDK } from 'playkit-sdk';
+const sdk = new PlayKitSDK({ gameId: 'xxx' });
+
+// ✅ 也正确 - 默认导入
+import PlayKitSDK from 'playkit-sdk';
+const sdk = new PlayKitSDK({ gameId: 'xxx' });
+
+// ❌ 错误 - 不要这样写！
+import PlayKitSDK from 'playkit-sdk';
+const sdk = new PlayKitSDK.PlayKitSDK({ gameId: 'xxx' }); // 会报错！
+\`\`\`
+
+**简单记忆：**
+- UMD（script 标签）：\`new PlayKitSDK.PlayKitSDK(config)\`
+- ESM（import 导入）：\`new PlayKitSDK(config)\`
+
+## 初始化代码模板（UMD）
 
 \`\`\`javascript
 document.addEventListener('DOMContentLoaded', async () => {
@@ -82,13 +108,51 @@ const chat = sdk.createChatClient('gemini-2.5-flash');
 const response = await chat.chat('Hello, introduce yourself');
 \`\`\`
 
-## 流式响应
+## 流式响应（推荐）
+
+**始终优先使用流式 API** 以获得更好的用户体验：
+- 用户立即看到响应，无需等待完整生成
+- 减少感知延迟，界面更加流畅
+- 对于长文本生成（故事、对话）尤为重要
+
+| 功能 | 流式 API（推荐） | 非流式 API |
+|------|-----------------|------------|
+| 聊天 | \`chat.chatStream(msg, onChunk, onComplete)\` | \`chat.chat(msg)\` |
+| NPC 对话 | \`npc.talkStream(msg, onChunk, onComplete)\` | \`npc.talk(msg)\` |
+
+### 聊天流式示例
 
 \`\`\`javascript
+// ✅ 推荐：使用流式获得响应式 UI
 await chat.chatStream(
   'Tell me a story',
-  (chunk) => { /* 处理流式文本块 */ },
-  (fullText) => { /* 完成回调 */ }
+  (chunk) => {
+    // 文本到达时增量更新 UI
+    outputElement.textContent += chunk;
+  },
+  (fullText) => {
+    // 生成完成时调用
+    console.log('完成:', fullText);
+  }
+);
+
+// ⚠️ 较差体验：用户需等待整个响应
+const response = await chat.chat('Tell me a story');
+\`\`\`
+
+### NPC 流式示例
+
+\`\`\`javascript
+// ✅ 推荐：流式 NPC 对话
+await npc.talkStream(
+  '告诉我关于龙的故事',
+  (chunk) => {
+    dialogueBox.textContent += chunk;
+  },
+  (fullText) => {
+    // 响应完成后启用用户输入
+    enableUserInput();
+  }
 );
 \`\`\`
 

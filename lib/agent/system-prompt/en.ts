@@ -44,13 +44,39 @@ PlayKit is a simplified AI development platform for game development scenarios, 
 
 # SDK Installation & Initialization
 
-## Browser Direct Import (UMD) - Recommended
+## IMPORTANT: Correct Import Methods
 
+**The import method differs between UMD (browser) and ESM (React). Don't confuse them!**
+
+### UMD (Browser script tag) - For vanilla JS games
 \`\`\`html
 <script src="https://unpkg.com/playkit-sdk@latest/dist/playkit-sdk.umd.js"></script>
+<script>
+  // ✅ Correct - UMD requires namespace access
+  const sdk = new PlayKitSDK.PlayKitSDK({ gameId: 'xxx' });
+</script>
 \`\`\`
 
-## Initialization Code Template
+### ESM (React projects) - For React games
+\`\`\`javascript
+// ✅ Correct - named import
+import { PlayKitSDK } from 'playkit-sdk';
+const sdk = new PlayKitSDK({ gameId: 'xxx' });
+
+// ✅ Also correct - default import
+import PlayKitSDK from 'playkit-sdk';
+const sdk = new PlayKitSDK({ gameId: 'xxx' });
+
+// ❌ WRONG - Don't write it like this!
+import PlayKitSDK from 'playkit-sdk';
+const sdk = new PlayKitSDK.PlayKitSDK({ gameId: 'xxx' }); // ERROR!
+\`\`\`
+
+**Rule of thumb:**
+- UMD (script tag): \`new PlayKitSDK.PlayKitSDK(config)\`
+- ESM (import): \`new PlayKitSDK(config)\`
+
+## Initialization Code Template (UMD)
 
 \`\`\`javascript
 document.addEventListener('DOMContentLoaded', async () => {
@@ -82,13 +108,51 @@ const chat = sdk.createChatClient('gemini-2.5-flash');
 const response = await chat.chat('Hello, introduce yourself');
 \`\`\`
 
-## Streaming Response
+## Streaming Response (Recommended)
+
+**Always prefer streaming APIs** for better user experience:
+- Users see responses immediately without waiting for full generation
+- Reduces perceived latency, interface feels more responsive
+- Especially important for long text generation (stories, dialogues)
+
+| Feature | Streaming API (Recommended) | Non-streaming API |
+|---------|----------------------------|-------------------|
+| Chat | \`chat.chatStream(msg, onChunk, onComplete)\` | \`chat.chat(msg)\` |
+| NPC Dialogue | \`npc.talkStream(msg, onChunk, onComplete)\` | \`npc.talk(msg)\` |
+
+### Chat Streaming Example
 
 \`\`\`javascript
+// ✅ Recommended: Use streaming for responsive UI
 await chat.chatStream(
   'Tell me a story',
-  (chunk) => { /* Handle streaming text chunk */ },
-  (fullText) => { /* Completion callback */ }
+  (chunk) => {
+    // Update UI incrementally as text arrives
+    outputElement.textContent += chunk;
+  },
+  (fullText) => {
+    // Called when generation completes
+    console.log('Complete:', fullText);
+  }
+);
+
+// ⚠️ Less optimal: User waits for entire response
+const response = await chat.chat('Tell me a story');
+\`\`\`
+
+### NPC Streaming Example
+
+\`\`\`javascript
+// ✅ Recommended: Streaming NPC dialogue
+await npc.talkStream(
+  'Tell me about the dragon',
+  (chunk) => {
+    dialogueBox.textContent += chunk;
+  },
+  (fullText) => {
+    // Enable user input after response completes
+    enableUserInput();
+  }
 );
 \`\`\`
 
