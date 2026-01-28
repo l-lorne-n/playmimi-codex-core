@@ -326,16 +326,29 @@ export default function ProjectEditorPage({
 
       // 注入 shared_token 到 JS 代码中（Sandpack iframe 有独立的 localStorage）
       const sharedToken = getStoredToken();
-      console.log('[loadGameFiles] sharedToken:', sharedToken ? 'exists' : 'null', 'files.js:', !!files.js);
-      if (files.js && sharedToken) {
-        const tokenInjection = `// PlayKit Auth Token Injection
+      console.log('[loadGameFiles] sharedToken:', sharedToken ? 'exists' : 'null', 'files.js:', !!files.js, 'files.App.js:', !!files['App.js']);
+
+      const tokenInjection = `// PlayKit Auth Token Injection
 if (typeof localStorage !== 'undefined') {
   localStorage.setItem('shared_token', ${JSON.stringify(sharedToken)});
 }
 `;
+
+      // 注入到普通 JS 游戏
+      if (files.js && sharedToken) {
         files.js = tokenInjection + files.js;
-        console.log('[loadGameFiles] Token injected successfully');
-      } else if (files.js && !sharedToken) {
+        console.log('[loadGameFiles] Token injected to script.js');
+      }
+
+      // 注入到 React 游戏
+      if (files['App.js'] && sharedToken) {
+        files['App.js'] = tokenInjection + files['App.js'];
+        console.log('[loadGameFiles] Token injected to App.js');
+      }
+
+      if (!files.js && !files['App.js']) {
+        console.warn('[loadGameFiles] No JS file found for token injection');
+      } else if (!sharedToken) {
         console.warn('[loadGameFiles] No token available for injection!');
       }
 

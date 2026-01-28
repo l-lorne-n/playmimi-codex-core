@@ -585,29 +585,8 @@ export function ChatWindow({
   const scrollRef = useRef<HTMLDivElement>(null);
   const [input, setInput] = useState('');
 
-  // 使用 sessionStorage 追踪已发送的初始 prompt，避免 React 严格模式下重复发送
-  // ref 在 StrictMode remount 时会被重置，所以需要用 sessionStorage
-  const getAutoSentKey = () => `mimo_prompt_sent_${projectId}`;
-  const hasAutoSentRef = useRef(() => {
-    if (typeof window === 'undefined') return false;
-    return sessionStorage.getItem(getAutoSentKey()) === 'true';
-  });
-  const markAutoSent = () => {
-    if (typeof window !== 'undefined') {
-      sessionStorage.setItem(getAutoSentKey(), 'true');
-    }
-  };
-  // 组件卸载时清除标记（正常导航离开时）
-  useEffect(() => {
-    return () => {
-      // 延迟清除，避免 StrictMode 的快速 unmount/remount 误删
-      setTimeout(() => {
-        if (typeof window !== 'undefined') {
-          sessionStorage.removeItem(getAutoSentKey());
-        }
-      }, 1000);
-    };
-  }, [projectId]);
+  // 追踪是否已发送初始 prompt
+  const hasAutoSentRef = useRef(false);
 
 
   // 存储初始消息的元数据（toolCalls, versionCreated等）
@@ -680,7 +659,7 @@ export function ChatWindow({
   useEffect(() => {
     // 如果有 initialPrompt 且还没发送过，跳过加载初始消息
     // 因为 initialPrompt 会通过 sendMessage 发送，避免重复
-    if (initialPrompt && !hasAutoSentRef.current()) {
+    if (initialPrompt && !hasAutoSentRef.current) {
       return;
     }
 
@@ -814,13 +793,31 @@ export function ChatWindow({
     }
   }, [messages]);
 
-  // 自动发送初始 prompt（使用 sessionStorage 避免 React 严格模式下重复发送）
+  // 自动发送初始 prompt
+  // 检查 initialMessages 是否已有用户消息，避免重复发送
+  const hasExistingUserMessage = initialMessages.some(m => m.role === 'user');
+
   useEffect(() => {
-    if (initialPrompt && !hasAutoSentRef.current() && messages.length === 0) {
-      markAutoSent();
+    console.log('[ChatWindow] Auto-send effect:', {
+      projectId,
+      initialPrompt: initialPrompt?.slice(0, 20),
+      hasAutoSentRef: hasAutoSentRef.current,
+      messagesLength: messages.length,
+      hasExistingUserMessage,
+    });
+
+    // 如果 DB 中已有用户消息，说明 prompt 已经发送过了
+    if (hasExistingUserMessage) {
+      hasAutoSentRef.current = true;
+      return;
+    }
+
+    if (initialPrompt && !hasAutoSentRef.current && messages.length === 0) {
+      console.log('[ChatWindow] Sending initial prompt:', initialPrompt);
+      hasAutoSentRef.current = true;
       sendMessage({ text: initialPrompt });
     }
-  }, [initialPrompt, messages.length, sendMessage]);
+  }, [initialPrompt, messages.length, sendMessage, hasExistingUserMessage]);
 
   // 处理发送
   function handleSend() {
@@ -877,6 +874,9 @@ export function ChatWindow({
       isEditingRef.current = false;
     }
   }
+
+  // Debug: log messages on each render
+  console.log('[ChatWindow] Render:', { projectId, messagesLength: messages.length, initialPrompt: !!initialPrompt });
 
   return (
     <div className={cn('flex flex-col h-full min-h-0 bg-white', className)}>
