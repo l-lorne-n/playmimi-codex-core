@@ -121,6 +121,7 @@ export default function ProjectEditorPage({
   const [renamingProject, setRenamingProject] = useState<{ id: string; title: string } | null>(null);
   const [renameValue, setRenameValue] = useState('');
   const hasFetchedBalanceRef = useRef(false);
+  const [tokenReady, setTokenReady] = useState(false);
 
   // 检查是否有文件
   const hasFiles = !!(gameFiles.html || gameFiles.css || gameFiles.js || gameFiles['App.js']);
@@ -505,7 +506,8 @@ if (typeof localStorage !== 'undefined') {
   }
 
   useEffect(() => {
-    if (isLoaded && isSignedIn) {
+    // 等待 token 准备好后再加载项目，避免竞态条件导致注入旧 token
+    if (isLoaded && isSignedIn && tokenReady) {
       loadProject();
       loadSidebarProjects();
     }
@@ -517,12 +519,18 @@ if (typeof localStorage !== 'undefined') {
       // 清除 URL 中的 prompt 参数
       router.replace(`/project/${id}`, { scroll: false });
     }
-  }, [isLoaded, isSignedIn, loadProject, loadSidebarProjects, searchParams, id, router]);
+  }, [isLoaded, isSignedIn, tokenReady, loadProject, loadSidebarProjects, searchParams, id, router]);
 
-  // 获取 PlayKit token 和 balance
+  // 获取 PlayKit token 和 balance（必须在加载项目之前完成）
   useEffect(() => {
     async function initPlayKit() {
-      if (!isSignedIn || !isLoaded || hasFetchedBalanceRef.current) return;
+      if (!isSignedIn || !isLoaded) return;
+
+      // 如果之前已经获取过 token，直接标记为准备好
+      if (hasFetchedBalanceRef.current) {
+        setTokenReady(true);
+        return;
+      }
       hasFetchedBalanceRef.current = true;
 
       // 先检查是否有缓存的 balance
@@ -542,6 +550,9 @@ if (typeof localStorage !== 'undefined') {
         }
       } catch (err) {
         console.error('[PlayKit] Failed to fetch token:', err);
+      } finally {
+        // 无论成功还是失败，都标记 token 准备完成
+        setTokenReady(true);
       }
     }
     initPlayKit();
