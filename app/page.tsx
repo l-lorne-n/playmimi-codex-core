@@ -15,7 +15,7 @@ import { cn } from '@/lib/utils';
 import { Plus, MessageSquare, ChevronDown, MoreHorizontal, Trash2, Gamepad2, Menu, GitFork, HelpCircle, Pencil } from 'lucide-react';
 import Image from 'next/image';
 import { ModelSelectorButton } from '@/components/ModelSelectorButton';
-import { DEFAULT_MODEL, type ModelId, isModelFree } from '@/lib/models/config';
+import { type ModelId, isModelFree } from '@/lib/models/config';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -39,6 +39,17 @@ import {
 import { fetchAndStorePlayerToken, getStoredBalance } from '@/lib/playkit/auth';
 
 const PENDING_PROMPT_KEY = 'mimo_pending_prompt';
+const MODEL_SELECTED_KEY = 'mimo_model_selected';
+
+// Mimo 角色配置
+const MIMO_IDS = ['art', 'design', 'logic'] as const;
+type MimoId = typeof MIMO_IDS[number];
+
+const MIMO_SRCS: Record<MimoId, string> = {
+  art: '/mimos/mimo_art.png',
+  design: '/mimos/mimo_design.png',
+  logic: '/mimos/mimo_logic.png',
+};
 
 interface Project {
   id: string;
@@ -104,7 +115,8 @@ export default function HomePage() {
   const [currentIdea, setCurrentIdea] = useState(PRESET_IDEAS[0]);
   const [prevIdea, setPrevIdea] = useState<string | null>(null);
   const [balance, setBalance] = useState<number | null>(null);
-  const [selectedModel, setSelectedModel] = useState<ModelId>(DEFAULT_MODEL);
+  const [selectedModel, setSelectedModel] = useState<ModelId>('gemini-3-flash-paid'); // 默认 Mimo Tiny+
+  const hasInitializedModelRef = useRef(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [remixingGameId, setRemixingGameId] = useState<string | null>(null);
   const hasFetchedBalanceRef = useRef(false);
@@ -113,6 +125,23 @@ export default function HomePage() {
   const generateModeRef = useRef<'classic' | 'rp'>('classic'); // 当前生成模式
   const [cooldownSeconds, setCooldownSeconds] = useState(0);
   const [rateLimitError, setRateLimitError] = useState<string | null>(null);
+
+  // Mimo 互动状态
+  const [mimoClickCounts, setMimoClickCounts] = useState<Record<string, number>>({});
+  const [mimoSquished, setMimoSquished] = useState<Record<string, boolean>>({});
+  const [mimoSpeech, setMimoSpeech] = useState<{ id: string; text: string } | null>(null);
+
+  // 初始化模型选择：首次访问默认 Mimo Tiny+，后续使用用户选择
+  useEffect(() => {
+    if (hasInitializedModelRef.current) return;
+    hasInitializedModelRef.current = true;
+
+    const savedModel = localStorage.getItem(MODEL_SELECTED_KEY);
+    if (savedModel && (savedModel === 'gemini-3-flash' || savedModel === 'gemini-3-flash-paid' || savedModel === 'gemini-3-pro' || savedModel === 'claude-opus-4.5')) {
+      setSelectedModel(savedModel as ModelId);
+    }
+    // 首次访问不存在 savedModel，保持默认的 'gemini-3-flash-paid' (Mimo Tiny+)
+  }, []);
 
   // 循环切换游戏创意
   useEffect(() => {
@@ -347,6 +376,32 @@ export default function HomePage() {
     setDescription((prev) => prev ? `${prev} ${idea}` : idea);
   }
 
+  // 处理 Mimo 点击
+  function handleMimoClick(mimoId: MimoId) {
+    // 设置挤压动画
+    setMimoSquished((prev) => ({ ...prev, [mimoId]: true }));
+    setTimeout(() => {
+      setMimoSquished((prev) => ({ ...prev, [mimoId]: false }));
+    }, 200);
+
+    // 更新点击次数
+    const newCount = (mimoClickCounts[mimoId] || 0) + 1;
+    setMimoClickCounts((prev) => ({ ...prev, [mimoId]: newCount }));
+
+    // 每 4 次点击说话一次
+    if (newCount % 4 === 0) {
+      const speeches = t.raw(`home.mimo.${mimoId}`) as string[];
+      if (speeches && speeches.length > 0) {
+        const randomSpeech = speeches[Math.floor(Math.random() * speeches.length)];
+        setMimoSpeech({ id: mimoId, text: randomSpeech });
+        // 3秒后消失
+        setTimeout(() => {
+          setMimoSpeech((prev) => (prev?.id === mimoId ? null : prev));
+        }, 3000);
+      }
+    }
+  }
+
   // 处理 Remix
   async function handleRemix(gameId: string, e: React.MouseEvent) {
     e.stopPropagation(); // 阻止触发游戏卡片的点击事件
@@ -575,14 +630,34 @@ export default function HomePage() {
           <div className="flex flex-col items-center justify-center px-3 md:px-4 py-8 md:py-16 min-h-[40vh] md:min-h-[60vh]">
             <div className="w-full max-w-2xl">
               <div className="text-center mb-6 md:mb-8">
-                <div className="flex justify-center mb-4">
-                  <Image
-                    src="/Mimo.png"
-                    alt="Mimo"
-                    width={80}
-                    height={80}
-                    className="h-16 md:h-20 w-auto"
-                  />
+                <div className="flex justify-center items-end gap-2 md:gap-4 mb-4">
+                  {MIMO_IDS.map((mimoId) => (
+                    <div key={mimoId} className="relative">
+                      {/* 气泡对话框 */}
+                      {mimoSpeech?.id === mimoId && (
+                        <div className="absolute -top-12 left-1/2 -translate-x-1/2 bg-white border border-zinc-200 rounded-lg px-3 py-1.5 shadow-md whitespace-nowrap text-sm text-zinc-700 animate-in fade-in zoom-in-95 duration-200">
+                          {mimoSpeech.text}
+                          <div className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-2 h-2 bg-white border-r border-b border-zinc-200 rotate-45" />
+                        </div>
+                      )}
+                      <button
+                        onClick={() => handleMimoClick(mimoId)}
+                        className="focus:outline-none transition-transform duration-200 origin-bottom"
+                        style={{
+                          transform: mimoSquished[mimoId] ? 'scaleY(0.7) scaleX(1.15)' : 'scaleY(1) scaleX(1)',
+                        }}
+                      >
+                        <Image
+                          src={MIMO_SRCS[mimoId]}
+                          alt={`Mimo ${mimoId}`}
+                          width={80}
+                          height={80}
+                          className="h-12 md:h-16 w-auto select-none"
+                          draggable={false}
+                        />
+                      </button>
+                    </div>
+                  ))}
                 </div>
                 <h1 className="text-2xl md:text-3xl font-semibold text-zinc-900 mb-2 font-title">
                 {t('home.title')}
@@ -637,7 +712,10 @@ export default function HomePage() {
                   <div className="absolute bottom-3 right-3 flex items-center gap-2">
                     <ModelSelectorButton
                       selectedModel={selectedModel}
-                      onModelChange={setSelectedModel}
+                      onModelChange={(model) => {
+                        setSelectedModel(model);
+                        localStorage.setItem(MODEL_SELECTED_KEY, model);
+                      }}
                       disabled={isCreating}
                     />
                     <Button

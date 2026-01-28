@@ -97,6 +97,29 @@
       "title": "Build AI Games with Templates",
       "description": "Choose a game you like from the list below and click Remix to create a new game based on it.",
       "hint": "Hover over a game cover and click the Remix button to get started."
+    },
+    "mimo": {
+      "art": [
+        "You want it colorful... but also black?",
+        "Headphones on, world off.",
+        "Today's sunset has such premium color grading.",
+        "Weekend brunch? You really want to wait 2 hours at Cheesecake Factory?"
+      ],
+      "design": [
+        "It's not a bug, it's a feature!",
+        "All in the name of game balance.",
+        "This feature request... let's put it on the backlog.",
+        "I'll write the docs, just give me a sec!",
+        "Come on, stop overthinking! Let's grab drinks tonight and talk it out!",
+        "I've got another brilliant idea, hear me out!"
+      ],
+      "logic": [
+        "Strange, it works on my machine...",
+        "Don't touch that legacy code!",
+        "Data doesn't lie.",
+        "Technically speaking, it's not impossible...",
+        "I'm tired..."
+      ]
     }
   },
   "project": {
