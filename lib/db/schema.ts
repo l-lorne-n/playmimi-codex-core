@@ -15,6 +15,18 @@ export type StoredModelMessage = {
   content: unknown; // string | ContentPart[]
 };
 
+// users 表 - 追踪平台用户，便于将来实现邀请制度
+export const users = pgTable('users', {
+  clerkId: text('clerk_id').primaryKey(), // Clerk 用户 ID
+  email: text('email'), // 用户邮箱（可选，从 Clerk 获取）
+  createdAt: timestamp('created_at').notNull().defaultNow(), // 首次记录时间
+  lastActiveAt: timestamp('last_active_at').notNull().defaultNow(), // 最后活跃时间
+  // 将来邀请制度可添加的字段：
+  // canAccess: boolean('can_access').notNull().default(true),
+  // invitedBy: text('invited_by'),
+  // inviteCode: text('invite_code'),
+});
+
 // projects 表
 export const projects = pgTable('projects', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -77,6 +89,8 @@ export const userRateLimits = pgTable('user_rate_limits', {
 });
 
 // 类型导出
+export type User = typeof users.$inferSelect;
+export type NewUser = typeof users.$inferInsert;
 export type Project = typeof projects.$inferSelect;
 export type NewProject = typeof projects.$inferInsert;
 export type Message = typeof messages.$inferSelect;

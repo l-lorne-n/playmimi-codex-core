@@ -3,6 +3,7 @@ import { auth } from '@clerk/nextjs/server';
 import { db, projects } from '@/lib/db';
 import { eq, and, isNull } from 'drizzle-orm';
 import * as blob from '@/lib/blob';
+import { trackUser } from '@/lib/db/user-tracking';
 
 /**
  * POST /api/projects/[id]/fork
@@ -39,6 +40,9 @@ export async function POST(
         { status: 403 }
       );
     }
+
+    // 记录用户（用于将来邀请制度）
+    trackUser(userId);
 
     // 获取 PlayKit Game ID
     const playkitGameId = process.env.NEXT_PUBLIC_PLAYKIT_GAME_ID || 'ac28ec12-9f26-4306-8ce2-a766ad048148';
