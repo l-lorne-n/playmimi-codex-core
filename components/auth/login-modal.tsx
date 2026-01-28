@@ -17,13 +17,12 @@ interface LoginModalProps {
 export function LoginModal({ open, onOpenChange }: LoginModalProps) {
   const handleSuccess = () => {
     onOpenChange(false)
-    // Refresh the page to update auth state
     window.location.reload()
   }
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[425px] p-0 gap-0 border-0 bg-transparent shadow-none">
+      <DialogContent className="sm:max-w-[400px]">
         <VisuallyHidden>
           <DialogTitle>Sign In</DialogTitle>
         </VisuallyHidden>

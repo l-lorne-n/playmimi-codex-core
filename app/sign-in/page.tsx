@@ -3,6 +3,7 @@
 import { useSearchParams } from "next/navigation"
 import { LoginForm } from "@/components/auth/login-form"
 import { LoginBackground } from "@/components/auth/login-background"
+import { CardAuth } from "@/components/ui/card"
 
 export default function SignInPage() {
   const searchParams = useSearchParams()
@@ -10,11 +11,13 @@ export default function SignInPage() {
 
   return (
     <LoginBackground>
-      <LoginForm
-        mode="page"
-        redirectUrl={redirectUrl}
-        showLogo={true}
-      />
+      <CardAuth className="p-6">
+        <LoginForm
+          mode="page"
+          redirectUrl={redirectUrl}
+          showLogo={true}
+        />
+      </CardAuth>
     </LoginBackground>
   )
 }
