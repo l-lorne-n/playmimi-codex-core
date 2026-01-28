@@ -369,8 +369,6 @@ function AssistantMessage({
   projectTitle,
   toolCalls,
   isStreaming,
-  onPlanApprove,
-  onPlanReject,
   projectId,
   currentVersion,
   onRestore,
@@ -380,8 +378,6 @@ function AssistantMessage({
   projectTitle?: string;
   toolCalls?: ToolCall[];
   isStreaming?: boolean;
-  onPlanApprove?: (toolCallId: string) => void;
-  onPlanReject?: (toolCallId: string) => void;
   projectId?: string;
   currentVersion?: number;
   onRestore?: (version: number) => void;
@@ -618,31 +614,9 @@ export function ChatWindow({
     [projectId, selectedModel]
   );
 
-  const { messages, sendMessage, setMessages, status, error, stop, addToolOutput } = useChat({
+  const { messages, sendMessage, setMessages, status, error, stop } = useChat({
     transport,
   });
-
-  // Handle plan approval (Human-in-the-Loop)
-  const handlePlanApprove = async (toolCallId: string) => {
-    console.log('[ChatWindow] Approving plan:', toolCallId);
-    await addToolOutput({
-      toolCallId,
-      tool: 'plan',
-      output: PLAN_APPROVAL.APPROVED,
-    });
-    sendMessage();
-  };
-
-  // Handle plan rejection (Human-in-the-Loop)
-  const handlePlanReject = async (toolCallId: string) => {
-    console.log('[ChatWindow] Rejecting plan:', toolCallId);
-    await addToolOutput({
-      toolCallId,
-      tool: 'plan',
-      output: PLAN_APPROVAL.REJECTED,
-    });
-    sendMessage();
-  };
 
   // 加载初始消息
   const [hasLoadedInitial, setHasLoadedInitial] = useState(false);
@@ -895,8 +869,6 @@ export function ChatWindow({
                 projectTitle={projectTitle}
                 toolCalls={meta?.toolCalls}
                 isStreaming={isCurrentlyStreaming}
-                onPlanApprove={handlePlanApprove}
-                onPlanReject={handlePlanReject}
                 projectId={projectId}
                 currentVersion={currentVersion}
                 onRestore={onRestore}
