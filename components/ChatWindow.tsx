@@ -40,7 +40,7 @@ import {
 } from 'ai';
 import { Send, Pencil, X, Check, Square, CheckCircle2, XCircle, FileCode, FilePlus, FileX, Image, MoreHorizontal } from 'lucide-react';
 import type { ToolCall } from '@/lib/db/schema';
-import { DEFAULT_MODEL, type ModelId } from '@/lib/models/config';
+import { DEFAULT_MODEL, type ModelId, isModelFree } from '@/lib/models/config';
 
 // 将数据库中的 toolCalls 转换为 AI SDK 的 DynamicToolUIPart
 function convertToolCallsToUIParts(toolCalls?: ToolCall[]): DynamicToolUIPart[] {
@@ -77,6 +77,12 @@ interface ChatWindowProps {
   className?: string;
   /** Optional slot to render additional controls in the input area (e.g. model selector) */
   inputSlot?: React.ReactNode;
+  /** User's credit balance */
+  balance?: number | null;
+  /** Cooldown seconds remaining (for free models when balance is 0) */
+  cooldownSeconds?: number;
+  /** Callback when cooldown ends */
+  onCooldownEnd?: () => void;
 }
 
 // 工具名称到翻译 key 的映射
@@ -580,10 +586,36 @@ export function ChatWindow({
   onStreamingChange,
   className,
   inputSlot,
+  balance,
+  cooldownSeconds = 0,
+  onCooldownEnd,
 }: ChatWindowProps) {
   const t = useTranslations();
   const scrollRef = useRef<HTMLDivElement>(null);
   const [input, setInput] = useState('');
+
+  // Cooldown countdown state
+  const [countdown, setCountdown] = useState(cooldownSeconds);
+
+  // Update countdown when cooldownSeconds prop changes
+  useEffect(() => {
+    setCountdown(cooldownSeconds);
+  }, [cooldownSeconds]);
+
+  // Countdown timer effect
+  useEffect(() => {
+    if (countdown <= 0) return;
+    const timer = setInterval(() => {
+      setCountdown(prev => {
+        if (prev <= 1) {
+          onCooldownEnd?.();
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [countdown, onCooldownEnd]);
 
   // 追踪是否已发送初始 prompt
   const hasAutoSentRef = useRef(false);
@@ -941,6 +973,20 @@ export function ChatWindow({
       {/* 输入区域 */}
       <div className="border-t border-zinc-200 p-4">
         <div className="max-w-3xl mx-auto">
+          {/* Balance/Cooldown warning message */}
+          {balance !== undefined && balance !== null && balance <= 0 && (
+            <div className="mb-3">
+              {!isModelFree(selectedModel) ? (
+                <div className="text-sm text-amber-600 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+                  {t('chat.insufficientBalance')}
+                </div>
+              ) : countdown > 0 ? (
+                <div className="text-sm text-blue-600 bg-blue-50 border border-blue-200 rounded-lg px-3 py-2">
+                  {t('chat.cooldownMessage', { seconds: countdown })}
+                </div>
+              ) : null}
+            </div>
+          )}
           <div className="relative border border-zinc-200 rounded-xl focus-within:border-zinc-400 focus-within:ring-1 focus-within:ring-zinc-400">
             <Textarea
               value={input}
@@ -953,7 +999,7 @@ export function ChatWindow({
               }}
               placeholder={t('chat.inputPlaceholder')}
               className="min-h-[80px] resize-none border-0 focus-visible:ring-0 rounded-xl pr-4 pb-14"
-              disabled={isLoading}
+              disabled={isLoading || (balance !== undefined && balance !== null && balance <= 0 && (!isModelFree(selectedModel) || countdown > 0))}
             />
             <div className="absolute bottom-3 right-3 flex items-center gap-2">
               {inputSlot}
@@ -971,7 +1017,7 @@ export function ChatWindow({
                 <Button
                   size="icon"
                   onClick={handleSend}
-                  disabled={!input.trim()}
+                  disabled={!input.trim() || (balance !== undefined && balance !== null && balance <= 0 && (!isModelFree(selectedModel) || countdown > 0))}
                   className="h-8 w-8 rounded-lg"
                 >
                   <Send className="h-4 w-4" />

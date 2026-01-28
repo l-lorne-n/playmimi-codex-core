@@ -1,12 +1,42 @@
 import { type ModelMessage, isStaticToolUIPart, getStaticToolName, type UIMessage } from "ai";
 import { start } from "workflow/api";
 import { auth } from "@clerk/nextjs/server";
-import { db, projects, messages } from "@/lib/db";
+import { db, projects, messages, userRateLimits } from "@/lib/db";
 import { eq, and, isNull } from "drizzle-orm";
-import { buildSystemPrompt } from "@/lib/agent/system-prompt";
+import { buildSystemPrompt } from "@/lib/agent/system-prompt/index";
 import * as blob from "@/lib/blob";
 import { chatWorkflow } from "@/lib/agent/chat-workflow";
-import { isValidModelId, DEFAULT_MODEL, type ModelId } from "@/lib/models/config";
+import { isValidModelId, DEFAULT_MODEL, type ModelId, isModelFree } from "@/lib/models/config";
+
+// PlayKit API for server-side balance check
+const PLAYKIT_PRODUCTION = 'https://api.playkit.ai';
+const PLAYKIT_STAGING = 'https://lab-staging.playkit.ai';
+const isProduction = process.env.NEXT_PUBLIC_ENVIRONMENT !== 'STAGING';
+const PLAYKIT_API = isProduction ? PLAYKIT_PRODUCTION : PLAYKIT_STAGING;
+
+// Cooldown period: 5 minutes (300 seconds)
+const COOLDOWN_MS = 5 * 60 * 1000;
+
+// Fetch balance from PlayKit API using clerk token
+async function fetchBalanceFromPlayKit(clerkToken: string): Promise<number | null> {
+  try {
+    const response = await fetch(`${PLAYKIT_API}/api/auth/get-player-global-token`, {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${clerkToken}`,
+        'Content-Type': 'application/json',
+      },
+    });
+
+    if (!response.ok) return null;
+
+    const data = await response.json();
+    return data.balance ?? null;
+  } catch (err) {
+    console.error('[fetchBalanceFromPlayKit] Error:', err);
+    return null;
+  }
+}
 
 // Plan approval constants (shared with frontend)
 const PLAN_APPROVAL = {
@@ -20,7 +50,7 @@ export const maxDuration = 600;
 
 export async function POST(request: Request) {
   // 验证用户身份
-  const { userId } = await auth();
+  const { userId, getToken } = await auth();
   if (!userId) {
     return new Response("Unauthorized", { status: 401 });
   }
@@ -108,6 +138,50 @@ export async function POST(request: Request) {
     return new Response("Forbidden", { status: 403 });
   }
 
+  // Rate limiting check for zero-balance users
+  // Fetch balance server-side from PlayKit for security
+  const clerkToken = await getToken();
+  let balance: number | null = null;
+
+  if (clerkToken) {
+    balance = await fetchBalanceFromPlayKit(clerkToken);
+  }
+
+  // If balance is 0 or below, apply rate limiting
+  if (balance !== null && balance <= 0) {
+    // Check if selected model is a paid model
+    if (!isModelFree(selectedModel)) {
+      return Response.json(
+        { error: 'insufficient_balance', message: 'Please top up or switch to a free model' },
+        { status: 402 }
+      );
+    }
+
+    // For free models, check cooldown
+    const rateLimit = await db.query.userRateLimits.findFirst({
+      where: eq(userRateLimits.userId, userId),
+    });
+
+    if (rateLimit) {
+      const elapsed = Date.now() - rateLimit.lastFreeMessageAt.getTime();
+      if (elapsed < COOLDOWN_MS) {
+        const remainingSeconds = Math.ceil((COOLDOWN_MS - elapsed) / 1000);
+        return Response.json(
+          { error: 'rate_limited', remainingSeconds },
+          { status: 429 }
+        );
+      }
+    }
+
+    // Update last message timestamp (before sending to ensure timing starts from send)
+    await db.insert(userRateLimits)
+      .values({ userId, lastFreeMessageAt: new Date() })
+      .onConflictDoUpdate({
+        target: userRateLimits.userId,
+        set: { lastFreeMessageAt: new Date(), updatedAt: new Date() },
+      });
+  }
+
   // 获取历史消息
   const historyMessages = await db.query.messages.findMany({
     where: eq(messages.projectId, projectId),
@@ -119,7 +193,7 @@ export async function POST(request: Request) {
   const fileList = files.map((f) => f.path);
 
   // 构建 System Prompt
-  const systemPrompt = buildSystemPrompt({
+  const systemPrompt = await buildSystemPrompt({
     gameId: project.playkitGameId,
     currentVersion: project.currentVersion,
     fileList,

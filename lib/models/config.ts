@@ -106,3 +106,13 @@ export function isModelAvailable(modelId: string, gatewayMode: boolean): boolean
   }
   return true;
 }
+
+/**
+ * 检查模型是否是免费模型
+ */
+export function isModelFree(modelId: string): boolean {
+  if (!isValidModelId(modelId)) {
+    return false;
+  }
+  return !MODELS[modelId].isPaid;
+}

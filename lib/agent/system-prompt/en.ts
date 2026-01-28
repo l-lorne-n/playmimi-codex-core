@@ -1,12 +1,12 @@
 /**
- * Mimo Agent System Prompt
+ * Mimo Agent System Prompt - English Version
  * Built on PlayKit Vibe Coding documentation
  */
 
 /**
- * Build System Prompt
+ * Build System Prompt (English)
  */
-export function buildSystemPrompt(context: {
+export function buildSystemPromptEN(context: {
   gameId: string;
   currentVersion: number;
   fileList: string[];

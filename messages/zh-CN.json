@@ -127,6 +127,10 @@
     "inputPlaceholder": "描述你想要构建的内容...",
     "thinking": "思考中...",
     "saveAndRegenerate": "保存并重新生成",
+    "insufficientBalance": "余额不足，请充值或切换到免费模型。",
+    "cooldownMessage": "请等待 {seconds} 秒后再发送消息。",
+    "topUp": "充值",
+    "switchToFree": "切换免费模型",
     "tools": {
       "plan": "规划修改",
       "writeFile": "制作逻辑",

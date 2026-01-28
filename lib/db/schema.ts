@@ -64,6 +64,13 @@ export const feedback = pgTable('feedback', {
   createdAt: timestamp('created_at').notNull().defaultNow(),
 });
 
+// userRateLimits 表 - 用户发送消息的速率限制
+export const userRateLimits = pgTable('user_rate_limits', {
+  userId: text('user_id').primaryKey(),
+  lastFreeMessageAt: timestamp('last_free_message_at', { withTimezone: true }).notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow(),
+});
+
 // 类型导出
 export type Project = typeof projects.$inferSelect;
 export type NewProject = typeof projects.$inferInsert;
@@ -71,3 +78,5 @@ export type Message = typeof messages.$inferSelect;
 export type NewMessage = typeof messages.$inferInsert;
 export type Feedback = typeof feedback.$inferSelect;
 export type NewFeedback = typeof feedback.$inferInsert;
+export type UserRateLimit = typeof userRateLimits.$inferSelect;
+export type NewUserRateLimit = typeof userRateLimits.$inferInsert;

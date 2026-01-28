@@ -127,6 +127,10 @@
     "inputPlaceholder": "Describe what you want to build...",
     "thinking": "Thinking...",
     "saveAndRegenerate": "Save & Regenerate",
+    "insufficientBalance": "Insufficient balance. Please top up or switch to a free model.",
+    "cooldownMessage": "Please wait {seconds}s before sending another message.",
+    "topUp": "Top Up",
+    "switchToFree": "Switch to Free Model",
     "tools": {
       "plan": "Planning changes",
       "writeFile": "Making logics",

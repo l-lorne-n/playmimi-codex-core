@@ -15,7 +15,7 @@ import { cn } from '@/lib/utils';
 import { Plus, MessageSquare, ChevronDown, MoreHorizontal, Trash2, Gamepad2, Menu, GitFork, HelpCircle, Pencil } from 'lucide-react';
 import Image from 'next/image';
 import { ModelSelectorButton } from '@/components/ModelSelectorButton';
-import { DEFAULT_MODEL, type ModelId } from '@/lib/models/config';
+import { DEFAULT_MODEL, type ModelId, isModelFree } from '@/lib/models/config';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -111,6 +111,8 @@ export default function HomePage() {
   const ideaIndexRef = useRef(0); // 追踪预设创意的索引
   const isGeneratingModeRef = useRef(false); // 是否进入AI生成模式
   const generateModeRef = useRef<'classic' | 'rp'>('classic'); // 当前生成模式
+  const [cooldownSeconds, setCooldownSeconds] = useState(0);
+  const [rateLimitError, setRateLimitError] = useState<string | null>(null);
 
   // 循环切换游戏创意
   useEffect(() => {
@@ -232,9 +234,40 @@ export default function HomePage() {
     }
   }
 
+  // Fetch cooldown state for rate limiting check
+  async function fetchCooldownState(): Promise<number> {
+    try {
+      const res = await fetch('/api/rate-limit');
+      if (res.ok) {
+        const data = await res.json();
+        return data.remainingSeconds || 0;
+      }
+    } catch (err) {
+      console.error('[fetchCooldownState] Failed:', err);
+    }
+    return 0;
+  }
+
   async function submitProject(prompt: string, model: ModelId = selectedModel) {
     if (!prompt.trim() || isCreating) return;
 
+    // Check rate limiting for zero-balance users
+    if (balance !== null && balance <= 0) {
+      if (!isModelFree(model)) {
+        setRateLimitError(t('chat.insufficientBalance'));
+        return;
+      }
+
+      // Check cooldown for free models
+      const remaining = await fetchCooldownState();
+      if (remaining > 0) {
+        setCooldownSeconds(remaining);
+        setRateLimitError(t('chat.cooldownMessage', { seconds: remaining }));
+        return;
+      }
+    }
+
+    setRateLimitError(null);
     setIsCreating(true);
 
     try {
@@ -568,10 +601,20 @@ export default function HomePage() {
               </div>
 
               <form onSubmit={handleSubmit}>
+                {/* Rate limit error message */}
+                {rateLimitError && (
+                  <div className="mb-3 text-sm text-amber-600 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+                    {rateLimitError}
+                  </div>
+                )}
                 <div className="relative border border-zinc-200 rounded-xl shadow-sm focus-within:border-zinc-400 focus-within:ring-1 focus-within:ring-zinc-400">
                   <Textarea
                     value={description}
-                    onChange={(e) => setDescription(e.target.value)}
+                    onChange={(e) => {
+                      setDescription(e.target.value);
+                      // Clear error when user starts typing
+                      if (rateLimitError) setRateLimitError(null);
+                    }}
                     placeholder={t('home.inputPlaceholder')}
                     className="min-h-[100px] md:min-h-[120px] resize-none border-0 focus-visible:ring-0 text-base rounded-xl pr-4 pb-14"
                     disabled={isCreating}

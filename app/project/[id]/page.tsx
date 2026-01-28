@@ -122,6 +122,7 @@ export default function ProjectEditorPage({
   const [renameValue, setRenameValue] = useState('');
   const hasFetchedBalanceRef = useRef(false);
   const [tokenReady, setTokenReady] = useState(false);
+  const [cooldownSeconds, setCooldownSeconds] = useState(0);
 
   // 检查是否有文件
   const hasFiles = !!(gameFiles.html || gameFiles.css || gameFiles.js || gameFiles['App.js']);
@@ -600,6 +601,29 @@ if (typeof localStorage !== 'undefined') {
     initPlayKit();
   }, [isSignedIn, isLoaded, getToken]);
 
+  // Fetch cooldown state when balance is 0 or below
+  const fetchCooldownState = useCallback(async () => {
+    if (balance === null || balance > 0) {
+      setCooldownSeconds(0);
+      return;
+    }
+    try {
+      const res = await fetch('/api/rate-limit');
+      if (res.ok) {
+        const data = await res.json();
+        setCooldownSeconds(data.remainingSeconds || 0);
+      }
+    } catch (err) {
+      console.error('[fetchCooldownState] Failed:', err);
+    }
+  }, [balance]);
+
+  useEffect(() => {
+    if (balance !== null && balance <= 0) {
+      fetchCooldownState();
+    }
+  }, [balance, fetchCooldownState]);
+
   // 未登录
   if (isLoaded && !isSignedIn) {
     router.push('/');
@@ -894,12 +918,19 @@ if (typeof localStorage !== 'undefined') {
                 if (firstUserMessage && !hasTitleGeneratedRef.current) {
                   generateTitle(firstUserMessage);
                 }
+                // Refresh cooldown state after message is sent
+                if (balance !== null && balance <= 0) {
+                  fetchCooldownState();
+                }
                 setTimeout(async () => {
                   await loadProject();
                 }, 800);
               }}
               onStreamingChange={setIsStreaming}
               className="flex-1"
+              balance={balance}
+              cooldownSeconds={cooldownSeconds}
+              onCooldownEnd={() => setCooldownSeconds(0)}
               inputSlot={
                 <ModelSelectorButton
                   selectedModel={selectedModel}
