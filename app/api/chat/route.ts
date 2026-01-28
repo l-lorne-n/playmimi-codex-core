@@ -14,8 +14,8 @@ const PLAYKIT_STAGING = 'https://lab-staging.playkit.ai';
 const isProduction = process.env.NEXT_PUBLIC_ENVIRONMENT !== 'STAGING';
 const PLAYKIT_API = isProduction ? PLAYKIT_PRODUCTION : PLAYKIT_STAGING;
 
-// Cooldown period: 3 minutes (180 seconds)
-const COOLDOWN_MS = 3 * 60 * 1000;
+// Cooldown period: 5 minutes (300 seconds)
+const COOLDOWN_MS = 5 * 60 * 1000;
 
 // Fetch balance from PlayKit API using clerk token
 async function fetchBalanceFromPlayKit(clerkToken: string): Promise<number | null> {
