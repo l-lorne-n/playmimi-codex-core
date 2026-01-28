@@ -656,7 +656,7 @@ export default function HomePage() {
                   <div className="relative">
                     {/* 气泡对话框 */}
                     {mimoSpeech?.id === currentMimo && (
-                      <div className="absolute -top-12 left-1/2 -translate-x-1/2 bg-white border border-zinc-200 rounded-lg px-3 py-1.5 shadow-md whitespace-nowrap text-sm text-zinc-700 animate-in fade-in zoom-in-95 duration-200">
+                      <div className="absolute -top-12 left-1/2 -translate-x-1/2 z-50 bg-white border border-zinc-200 rounded-lg px-3 py-1.5 shadow-md whitespace-nowrap text-sm text-zinc-700 animate-in fade-in zoom-in-95 duration-200">
                         {mimoSpeech.text}
                         <div className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-2 h-2 bg-white border-r border-b border-zinc-200 rotate-45" />
                       </div>
