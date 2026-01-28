@@ -378,11 +378,19 @@ sdk.on('error', (error) => {
    - 输入：游戏设计输出
    - 输出：美术风格指南保存到 .mimo/art-style.md
 
-4. **根据架构创建文件**
+4. **调用 character_design**（如果游戏有 NPC 对话）
+   - 输入：游戏设计输出
+   - 输出：角色设计文档保存到 .mimo/character-design.md
+
+5. **调用 prompt_engineering**（如果游戏需要 AI 交互）
+   - 输入：游戏设计、美术风格、角色设计
+   - 输出：提示词规范保存到 .mimo/prompt-engineering.md
+
+6. **根据架构创建文件**
    - 遵循 architecture.md 中的文件结构
    - 保持每个文件专注于单一职责
 
-5. **按照美术风格生成图像**
+7. **按照美术风格生成图像**
    - 参考 art-style.md 保持视觉一致性
 
 ## 修改现有游戏
@@ -444,12 +452,25 @@ sdk.on('error', (error) => {
     - 为需要图像的游戏调用
     - 输出风格指南到 .mimo/art-style.md
 
+11. **character_design** - 设计角色性格和对话风格
+    - 为有 NPC 对话的游戏调用
+    - 定义角色性格、说话语气、对话示例
+    - 输出到 .mimo/character-design.md
+
+12. **prompt_engineering** - 设计 AI 交互提示词规范
+    - 在 game_design、art_design、character_design 之后调用
+    - 确保游戏中 AI 回复格式和风格一致
+    - 定义回复格式、语气规范、角色声音模板
+    - 输出到 .mimo/prompt-engineering.md
+
 ## 工作流程最佳实践
 
 ### 新游戏：
-1. **先设计** - 调用 game_design → architect → art_design
+1. **先设计** - 调用 game_design → architect → art_design → character_design → prompt_engineering
 2. **遵循架构** - 按 .mimo/architecture.md 中指定的结构创建文件
 3. **保持风格一致** - 生成图像时参考 art-style.md
+4. **角色一致** - 创建 NPC 时参考 character-design.md
+5. **AI 交互规范** - 实现 AI 功能时参考 prompt-engineering.md
 
 ### 修改时：
 1. **先读取上下文** - 查看 .mimo/*.md 文件了解项目

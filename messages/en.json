@@ -165,7 +165,9 @@
       "generateImage": "Making visuals",
       "game_design": "Designing gameplay",
       "architect": "Designing structure",
-      "art_design": "Designing style"
+      "art_design": "Designing style",
+      "character_design": "Designing characters",
+      "prompt_engineering": "Designing prompts"
     },
     "plan": {
       "approve": "Approve",

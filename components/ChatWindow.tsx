@@ -99,6 +99,8 @@ const toolTranslationKeys: Record<string, string> = {
   game_design: 'chat.tools.game_design',
   architect: 'chat.tools.architect',
   art_design: 'chat.tools.art_design',
+  character_design: 'chat.tools.character_design',
+  prompt_engineering: 'chat.tools.prompt_engineering',
 };
 
 // Mimo 类型映射
@@ -108,6 +110,8 @@ const toolToMimoType: Record<string, MimoType> = {
   game_design: 'design',
   architect: 'logic',
   art_design: 'art',
+  character_design: 'design',
+  prompt_engineering: 'design',
   writeFile: 'logic',
   editFile: 'logic',
   readFile: 'logic',

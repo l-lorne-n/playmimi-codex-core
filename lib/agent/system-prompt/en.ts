@@ -378,11 +378,19 @@ When creating a new game, follow this workflow:
    - Input: The game design output
    - Output: Art style guide saved to .mimo/art-style.md
 
-4. **Create files according to architecture**
+4. **Call character_design** (if game has NPC dialogue)
+   - Input: The game design output
+   - Output: Character design document saved to .mimo/character-design.md
+
+5. **Call prompt_engineering** (if game needs AI interaction)
+   - Input: Game design, art style, character design
+   - Output: Prompt engineering guide saved to .mimo/prompt-engineering.md
+
+6. **Create files according to architecture**
    - Follow the file structure from architecture.md
    - Keep each file focused on one responsibility
 
-5. **Generate images following art style**
+7. **Generate images following art style**
    - Reference art-style.md for visual consistency
 
 ## Modifying an Existing Game
@@ -444,12 +452,25 @@ You can use the following tools to create games:
     - Call for games that need images
     - Outputs style guide to .mimo/art-style.md
 
+11. **character_design** - Design character personalities and dialogue styles
+    - Call for games with NPC dialogue
+    - Defines character personality, speaking tone, dialogue examples
+    - Outputs to .mimo/character-design.md
+
+12. **prompt_engineering** - Design AI interaction prompt specifications
+    - Call after game_design, art_design, character_design
+    - Ensures consistent AI response format and style in the game
+    - Defines response format, tone guidelines, character voice templates
+    - Outputs to .mimo/prompt-engineering.md
+
 ## Workflow Best Practices
 
 ### For New Games:
-1. **Design first** - Call game_design → architect → art_design
+1. **Design first** - Call game_design → architect → art_design → character_design → prompt_engineering
 2. **Follow the architecture** - Create files as specified in .mimo/architecture.md
 3. **Maintain style consistency** - Use art-style.md when generating images
+4. **Character consistency** - Reference character-design.md when creating NPCs
+5. **AI interaction guidelines** - Reference prompt-engineering.md when implementing AI features
 
 ### For Modifications:
 1. **Read context first** - Check .mimo/*.md files to understand the project

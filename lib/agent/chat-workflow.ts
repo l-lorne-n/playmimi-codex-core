@@ -817,6 +817,144 @@ Be creative and specific. This will guide all visual assets for the game.`;
         }
       },
     },
+
+    character_design: {
+      description: "调用角色设计师Agent，设计游戏中角色的性格、对话风格和说话语气。在game_design后调用。",
+      inputSchema: z.object({
+        gameDesign: z.string().describe("game_design工具的输出内容"),
+        characters: z.string().optional().describe("需要设计的角色列表，逗号分隔"),
+      }),
+      execute: async ({ gameDesign, characters }: { gameDesign: string; characters?: string }) => {
+        const characterPrompt = `You are a character designer and narrative writer. Design detailed character profiles for this game.
+
+Game Design:
+${gameDesign}
+${characters ? `Characters to design: ${characters}` : ''}
+
+For each character in the game, write a detailed profile covering:
+
+1. **Basic Info**
+   - Name and role in the game
+   - Background and motivation
+
+2. **Personality Traits**
+   - Core personality (e.g., cheerful, serious, mysterious)
+   - Strengths and flaws
+   - How they react under pressure
+
+3. **Dialogue Style**
+   - Speaking tone (formal, casual, poetic, etc.)
+   - Vocabulary level and word choices
+   - Catchphrases or verbal tics
+   - Example dialogue lines (3-5 examples)
+
+4. **Interaction Patterns**
+   - How they address the player
+   - How they react to different situations (success, failure, danger)
+   - Relationship dynamics with other characters
+
+Be creative and make each character distinct and memorable.`;
+
+        try {
+          const result = await generateText({
+            model: google("gemini-2.0-flash"),
+            prompt: characterPrompt,
+          });
+
+          const characterDesign = result.text;
+
+          await ensureNewVersion();
+          await writeFileStep(projectId, workingVersion, ".mimo/character-design.md", characterDesign);
+
+          return {
+            success: true,
+            message: "Character design document created",
+            characterDesign: characterDesign,
+            savedTo: ".mimo/character-design.md"
+          };
+        } catch (error) {
+          return {
+            success: false,
+            error: `Failed to generate character design: ${error instanceof Error ? error.message : 'Unknown error'}`
+          };
+        }
+      },
+    },
+
+    prompt_engineering: {
+      description: "调用提示词工程师Agent，根据游戏设计、美术风格和角色设计，生成AI交互的提示词规范。确保游戏中AI的回复格式和风格一致。",
+      inputSchema: z.object({
+        gameDesign: z.string().describe("game_design工具的输出内容"),
+        artStyle: z.string().optional().describe("art_design工具的输出内容"),
+        characterDesign: z.string().optional().describe("character_design工具的输出内容"),
+      }),
+      execute: async ({ gameDesign, artStyle, characterDesign }: { gameDesign: string; artStyle?: string; characterDesign?: string }) => {
+        const promptEngPrompt = `You are a prompt engineering expert for AI-powered games. Create comprehensive prompt guidelines.
+
+Game Design:
+${gameDesign}
+
+${artStyle ? `Art Style:\n${artStyle}\n` : ''}
+${characterDesign ? `Character Design:\n${characterDesign}\n` : ''}
+
+Create a detailed prompt engineering guide covering:
+
+1. **Response Format Standards**
+   - JSON schema for structured responses (if applicable)
+   - Text formatting rules (markdown, plain text, etc.)
+   - Length guidelines for different response types
+
+2. **Tone and Voice Guidelines**
+   - Overall narrative tone for the game
+   - How to maintain consistency across interactions
+   - Language style (formal, casual, dramatic, etc.)
+
+3. **Character Voice Templates**
+   - System prompt template for each character
+   - Example prompts and expected responses
+   - How characters should address the player
+
+4. **Context Management**
+   - What context to include in prompts
+   - How to handle game state in prompts
+   - Memory and continuity guidelines
+
+5. **Edge Case Handling**
+   - How to handle unexpected player input
+   - Fallback responses
+   - Error recovery patterns
+
+6. **Example Prompts**
+   - 3-5 complete prompt examples for common scenarios
+   - Expected output format for each
+
+Make it practical and directly usable for implementation.`;
+
+        try {
+          const result = await generateText({
+            model: google("gemini-2.0-flash"),
+            prompt: promptEngPrompt,
+          });
+
+          const promptGuide = result.text;
+
+          await ensureNewVersion();
+          await writeFileStep(projectId, workingVersion, ".mimo/prompt-engineering.md", promptGuide);
+
+          return {
+            success: true,
+            message: "Prompt engineering guide created",
+            promptGuide: promptGuide,
+            savedTo: ".mimo/prompt-engineering.md"
+          };
+        } catch (error) {
+          return {
+            success: false,
+            error: `Failed to generate prompt engineering guide: ${error instanceof Error ? error.message : 'Unknown error'}`
+          };
+        }
+      },
+    },
   };
 
   // Use streamText to generate response

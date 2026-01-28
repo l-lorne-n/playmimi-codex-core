@@ -165,7 +165,9 @@
       "generateImage": "制作视觉",
       "game_design": "设计玩法",
       "architect": "设计架构",
-      "art_design": "设计风格"
+      "art_design": "设计风格",
+      "character_design": "设计角色",
+      "prompt_engineering": "设计提示词"
     },
     "plan": {
       "approve": "批准",
