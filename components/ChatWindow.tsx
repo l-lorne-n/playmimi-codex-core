@@ -29,6 +29,7 @@ import {
   CommitFileStatus,
 } from '@/components/ai-elements/commit';
 import { MessageResponse } from '@/components/ai-elements/message';
+import { Shimmer } from '@/components/ai-elements/shimmer';
 import { cn } from '@/lib/utils';
 import { getStoredToken } from '@/lib/playkit/auth';
 import {
@@ -250,55 +251,67 @@ function VersionCard({
   };
 
   return (
-    <Commit defaultOpen={false}>
-      <CommitHeader>
-        <CommitInfo>
-          <CommitMessage>
-            {t('chat.generated')} {projectTitle || 'Game'}
-          </CommitMessage>
-          <CommitMetadata>
-            <span className="text-xs bg-green-100 text-green-700 px-2 py-0.5 rounded">
-              {displayVersion}
-            </span>
-            <span>{filesChanged.length} {t('chat.files')}</span>
-          </CommitMetadata>
-        </CommitInfo>
-        {canRestore && (
-          <Popover>
-            <PopoverTrigger asChild>
-              <Button variant="ghost" size="sm" className="h-6 w-6 p-0 ml-2">
-                <MoreHorizontal className="h-4 w-4" />
-              </Button>
-            </PopoverTrigger>
-            <PopoverContent className="w-40 p-1" align="end">
-              <Button
-                variant="ghost"
-                size="sm"
-                className="w-full justify-start text-sm"
-                onClick={handleRestore}
-                disabled={isRestoring}
-              >
-                <RotateCcw className="h-4 w-4 mr-2" />
-                {isRestoring ? t('chat.restoring') : t('chat.restore')}
-              </Button>
-            </PopoverContent>
-          </Popover>
-        )}
-      </CommitHeader>
-      <CommitContent>
-        <CommitFiles>
-          {filesChanged.map((file) => (
-            <CommitFile key={file.path}>
-              <CommitFileInfo>
-                <CommitFileStatus status={file.status} />
-                <CommitFileIcon />
-                <CommitFilePath>{file.path}</CommitFilePath>
-              </CommitFileInfo>
-            </CommitFile>
-          ))}
-        </CommitFiles>
-      </CommitContent>
-    </Commit>
+    <div className="relative">
+      <Commit defaultOpen={false}>
+        <CommitHeader>
+          <CommitInfo>
+            <CommitMessage>
+              {t('chat.generated')} {projectTitle || 'Game'}
+            </CommitMessage>
+            <CommitMetadata>
+              <span className="text-xs bg-green-100 text-green-700 px-2 py-0.5 rounded">
+                {displayVersion}
+              </span>
+              <span>{filesChanged.length} {t('chat.files')}</span>
+            </CommitMetadata>
+          </CommitInfo>
+          {canRestore && (
+            <Popover>
+              <PopoverTrigger asChild>
+                <Button variant="ghost" size="sm" className="h-6 w-6 p-0 ml-2">
+                  <MoreHorizontal className="h-4 w-4" />
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent className="w-40 p-1" align="end">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="w-full justify-start text-sm"
+                  onClick={handleRestore}
+                  disabled={isRestoring}
+                >
+                  <RotateCcw className="h-4 w-4 mr-2" />
+                  {isRestoring ? t('chat.restoring') : t('chat.restore')}
+                </Button>
+              </PopoverContent>
+            </Popover>
+          )}
+        </CommitHeader>
+        <CommitContent>
+          <CommitFiles>
+            {filesChanged.map((file) => (
+              <CommitFile key={file.path}>
+                <CommitFileInfo>
+                  <CommitFileStatus status={file.status} />
+                  <CommitFileIcon />
+                  <CommitFilePath>{file.path}</CommitFilePath>
+                </CommitFileInfo>
+              </CommitFile>
+            ))}
+          </CommitFiles>
+        </CommitContent>
+      </Commit>
+      {/* Mimo 吉祥物 */}
+      <div className="absolute right-4 bottom-2 pointer-events-none">
+        <NextImage
+          src="/mimos/mimo_design.png"
+          alt="Mimo"
+          width={48}
+          height={36}
+          className="object-contain"
+        />
+      </div>
+    </div>
   );
 }
 
@@ -322,9 +335,45 @@ function getActionIcon(action: PlanStep['action']) {
     case 'create': return <FilePlus className="h-4 w-4 text-green-600" />;
     case 'modify': return <FileCode className="h-4 w-4 text-blue-600" />;
     case 'delete': return <FileX className="h-4 w-4 text-red-600" />;
-    case 'generate_image': return <Image className="h-4 w-4 text-purple-600" />;
+    case 'generate_image': return <MoreHorizontal className="h-4 w-4 text-purple-600" />;
     default: return <MoreHorizontal className="h-4 w-4 text-zinc-600" />;
   }
+}
+
+// Mimo 工具项组件
+function MimoToolItem({
+  toolName,
+  title,
+  isRunning
+}: {
+  toolName: string;
+  title: string;
+  isRunning?: boolean;
+}) {
+  const mimoType = toolToMimoType[toolName] || 'logic';
+  const imageSrc = mimoImages[mimoType];
+
+  return (
+    <div className="flex flex-col items-center w-20">
+      <div className="relative w-16 h-12">
+        <NextImage
+          src={imageSrc}
+          alt={title}
+          fill
+          className="object-contain"
+        />
+      </div>
+      {isRunning ? (
+        <Shimmer className="text-xs text-center mt-1 truncate w-full" duration={2}>
+          {title}
+        </Shimmer>
+      ) : (
+        <span className="text-xs text-zinc-600 text-center mt-1 truncate w-full">
+          {title}
+        </span>
+      )}
+    </div>
+  );
 }
 
 // Plan Approval Card component
@@ -494,12 +543,15 @@ function AssistantMessage({
   // 只在流结束后且有文件变更时显示版本卡片
   const showVersionCard = !isStreaming && allToolsComplete && filesChanged.length > 0;
 
-  // 按顺序渲染文本和工具，文本有气泡包裹，工具无气泡
+  // 按顺序渲染文本和工具，文本有气泡包裹，工具以 Mimo 网格显示
   // 当文本和工具交错出现时，保持原有顺序
   const renderedBlocks = useMemo(() => {
     const blocks: React.ReactNode[] = [];
     let textBuffer = '';
     let keyIndex = 0;
+
+    // 收集连续的工具调用
+    const pendingTools: Array<{toolName: string; title: string; isRunning: boolean}> = [];
 
     // 将累积的文本输出为带气泡的块
     const flushTextBuffer = () => {
@@ -519,8 +571,30 @@ function AssistantMessage({
       textBuffer = '';
     };
 
+    // 将收集的工具以网格形式渲染
+    const flushToolsBuffer = () => {
+      if (pendingTools.length === 0) return;
+
+      blocks.push(
+        <div key={`tools-grid-${keyIndex}`} className="flex flex-wrap gap-3 my-3 ml-1">
+          {pendingTools.map((tool, idx) => (
+            <MimoToolItem
+              key={idx}
+              toolName={tool.toolName}
+              title={tool.title}
+              isRunning={tool.isRunning}
+            />
+          ))}
+        </div>
+      );
+      keyIndex++;
+      pendingTools.length = 0;
+    };
+
     for (const part of message.parts) {
       if (part.type === 'text') {
+        // 遇到文本，先输出累积的工具
+        flushToolsBuffer();
         // 累积文本内容
         textBuffer += part.text;
       } else if (isToolUIPart(part)) {
@@ -528,107 +602,22 @@ function AssistantMessage({
         flushTextBuffer();
 
         const toolName = getToolOrDynamicToolName(part);
-        const toolCallId = 'toolCallId' in part ? (part as { toolCallId: string }).toolCallId : '';
-
-        // Special handling for plan tool (Human-in-the-Loop)
-        if (toolName === 'plan') {
-          const planInput = part.input as PlanInput | undefined;
-          const isInputStreaming = part.state === 'input-streaming';
-          const isWaitingForApproval = part.state === 'input-available'; // No execute = waits for client
-          const hasResult = part.state === 'output-available';
-
-          // Check approval status from output
-          const outputStr = typeof part.output === 'string' ? part.output : '';
-          const isApproved = hasResult && outputStr.startsWith('APPROVED');
-          const isRejected = hasResult && outputStr.startsWith('REJECTED');
-
-          // Debug logging
-          console.log('[ChatWindow] Plan tool detected:', {
-            state: part.state,
-            input: planInput,
-            output: part.output,
-            toolCallId,
-            isWaitingForApproval,
-            isApproved,
-            isRejected
-          });
-
-          // If still streaming input, show generating state
-          if (isInputStreaming) {
-            blocks.push(
-              <div key={`plan-loading-${keyIndex}`} className="ml-1 p-4 border border-zinc-200 rounded-xl bg-zinc-50">
-                <div className="flex items-center gap-2 text-zinc-500">
-                  <div className="w-4 h-4 border-2 border-zinc-400 border-t-transparent rounded-full animate-spin" />
-                  <span>{t('chat.plan.generating')}</span>
-                </div>
-              </div>
-            );
-            keyIndex++;
-            continue;
-          }
-
-          // If input is available but data is incomplete, show error
-          if (isWaitingForApproval && !planInput?.title) {
-            console.error('[ChatWindow] Plan input incomplete:', planInput);
-            blocks.push(
-              <div key={`plan-error-${keyIndex}`} className="ml-1 p-4 border border-red-200 rounded-xl bg-red-50">
-                <div className="text-red-600 text-sm">
-                  {t('chat.plan.error')}
-                </div>
-              </div>
-            );
-            keyIndex++;
-            continue;
-          }
-
-          // Show plan approval card (planInput is guaranteed to have title at this point)
-          if (planInput?.title) {
-            blocks.push(
-              <div key={`plan-${keyIndex}`} className="ml-1">
-                <PlanApprovalCard
-                  plan={planInput}
-                  toolCallId={toolCallId}
-                  onApprove={() => onPlanApprove?.(toolCallId)}
-                  onReject={() => onPlanReject?.(toolCallId)}
-                  isApproved={isApproved}
-                  isRejected={isRejected}
-                />
-              </div>
-            );
-          }
-          keyIndex++;
-          continue;
-        }
 
         const translationKey = toolTranslationKeys[toolName];
         const title = translationKey ? t(translationKey) : toolName;
-        const isComplete = part.state === 'output-available';
-        const isError = part.state === 'output-error' || part.state === 'output-denied';
         const isRunning = part.state === 'input-available' || part.state === 'input-streaming';
 
-        blocks.push(
-          <div key={`tool-${keyIndex}`} className="ml-1">
-            <Task defaultOpen={false}>
-              <TaskTrigger title={title} />
-              <TaskContent>
-                <TaskItem>
-                  {isRunning && <span className="text-yellow-600">{t('chat.toolStatus.running')}</span>}
-                  {isComplete && <span className="text-green-600">{t('chat.toolStatus.completed')}</span>}
-                  {isError && <span className="text-red-600">{t('chat.toolStatus.failed')}</span>}
-                </TaskItem>
-              </TaskContent>
-            </Task>
-          </div>
-        );
-        keyIndex++;
+        // 收集工具到缓冲区
+        pendingTools.push({ toolName, title, isRunning });
       }
     }
 
-    // 输出剩余的文本
+    // 输出剩余的工具和文本
+    flushToolsBuffer();
     flushTextBuffer();
 
     return blocks;
-  }, [message.parts, t, onPlanApprove, onPlanReject]);
+  }, [message.parts, t]);
 
   return (
     <div className="flex flex-col gap-2">
