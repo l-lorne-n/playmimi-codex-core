@@ -18,4 +18,34 @@ function Input({ className, type, ...props }: React.ComponentProps<"input">) {
   )
 }
 
-export { Input }
+interface InputWithIconProps extends React.ComponentProps<"input"> {
+  icon?: React.ReactNode
+  actionIcon?: React.ReactNode
+}
+
+function InputWithIcon({ className, icon, actionIcon, ...props }: InputWithIconProps) {
+  return (
+    <div className="relative">
+      {icon && (
+        <div className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none">
+          {icon}
+        </div>
+      )}
+      <Input
+        className={cn(
+          icon && "pl-10",
+          actionIcon && "pr-12",
+          className
+        )}
+        {...props}
+      />
+      {actionIcon && (
+        <div className="absolute right-2 top-1/2 -translate-y-1/2">
+          {actionIcon}
+        </div>
+      )}
+    </div>
+  )
+}
+
+export { Input, InputWithIcon }

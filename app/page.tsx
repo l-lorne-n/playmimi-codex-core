@@ -2,7 +2,8 @@
 
 import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
-import { useUser, useAuth, SignInButton, UserButton, OrganizationSwitcher, useClerk } from '@clerk/nextjs';
+import { useUser, useAuth, UserButton, OrganizationSwitcher } from '@clerk/nextjs';
+import { LoginModal } from '@/components/auth/login-modal';
 import { useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
@@ -81,8 +82,8 @@ export default function HomePage() {
   const t = useTranslations();
   const { isSignedIn, isLoaded } = useUser();
   const { getToken } = useAuth();
-  const { openSignIn } = useClerk();
   const [description, setDescription] = useState('');
+  const [loginModalOpen, setLoginModalOpen] = useState(false);
   const [projects, setProjects] = useState<Project[]>([]);
   const [publishedGames, setPublishedGames] = useState<PublishedGame[]>([]);
   const [isCreating, setIsCreating] = useState(false);
@@ -265,7 +266,7 @@ export default function HomePage() {
     // 未登录时，保存内容并提示登录
     if (!isSignedIn) {
       localStorage.setItem(PENDING_PROMPT_KEY, description);
-      openSignIn();
+      setLoginModalOpen(true);
       return;
     }
 
@@ -319,7 +320,7 @@ export default function HomePage() {
 
     // 未登录时，提示登录
     if (!isSignedIn) {
-      openSignIn();
+      setLoginModalOpen(true);
       return;
     }
 
@@ -468,11 +469,14 @@ export default function HomePage() {
       {/* 底部用户区 - 仅未登录时显示 */}
       {!isSignedIn && (
         <div className="p-3 border-t border-zinc-200">
-          <SignInButton mode="modal">
-            <Button variant="outline" size="sm" className="w-full">
-              {t('common.signIn')}
-            </Button>
-          </SignInButton>
+          <Button
+            variant="outline"
+            size="sm"
+            className="w-full"
+            onClick={() => setLoginModalOpen(true)}
+          >
+            {t('common.signIn')}
+          </Button>
         </div>
       )}
     </>
@@ -725,6 +729,9 @@ export default function HomePage() {
           </div>
         </DialogContent>
       </Dialog>
+
+      {/* 登录 Modal */}
+      <LoginModal open={loginModalOpen} onOpenChange={setLoginModalOpen} />
     </div>
   );
 }

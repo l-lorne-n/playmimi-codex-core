@@ -81,8 +81,26 @@ function CardFooter({ className, ...props }: React.ComponentProps<"div">) {
   )
 }
 
+function CardAuth({ className, ...props }: React.ComponentProps<"div">) {
+  return (
+    <div
+      data-slot="card-auth"
+      className={cn(
+        "w-full max-w-[400px]",
+        "border border-border/80 bg-card/95 backdrop-blur-sm",
+        "shadow-xl shadow-black/5",
+        "text-card-foreground",
+        "rounded-xl",
+        className
+      )}
+      {...props}
+    />
+  )
+}
+
 export {
   Card,
+  CardAuth,
   CardHeader,
   CardFooter,
   CardTitle,
