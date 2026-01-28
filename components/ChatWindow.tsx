@@ -89,6 +89,9 @@ const toolTranslationKeys: Record<string, string> = {
   deleteFile: 'chat.tools.deleteFile',
   listFiles: 'chat.tools.listFiles',
   generateImage: 'chat.tools.generateImage',
+  game_design: 'chat.tools.game_design',
+  architect: 'chat.tools.architect',
+  art_design: 'chat.tools.art_design',
 };
 
 // Plan approval constants (shared with backend)

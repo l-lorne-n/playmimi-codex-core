@@ -326,6 +326,7 @@ export default function ProjectEditorPage({
 
       // 注入 shared_token 到 JS 代码中（Sandpack iframe 有独立的 localStorage）
       const sharedToken = getStoredToken();
+      console.log('[loadGameFiles] sharedToken:', sharedToken ? 'exists' : 'null', 'files.js:', !!files.js);
       if (files.js && sharedToken) {
         const tokenInjection = `// PlayKit Auth Token Injection
 if (typeof localStorage !== 'undefined') {
@@ -333,6 +334,9 @@ if (typeof localStorage !== 'undefined') {
 }
 `;
         files.js = tokenInjection + files.js;
+        console.log('[loadGameFiles] Token injected successfully');
+      } else if (files.js && !sharedToken) {
+        console.warn('[loadGameFiles] No token available for injection!');
       }
 
       setGameFiles(files);
@@ -524,26 +528,51 @@ if (typeof localStorage !== 'undefined') {
   // 获取 PlayKit token 和 balance（必须在加载项目之前完成）
   useEffect(() => {
     async function initPlayKit() {
+      console.log('[initPlayKit] Starting, isSignedIn:', isSignedIn, 'isLoaded:', isLoaded);
       if (!isSignedIn || !isLoaded) return;
 
-      // 如果之前已经获取过 token，直接标记为准备好
-      if (hasFetchedBalanceRef.current) {
+      // 检查是否已经有存储的 token
+      const existingToken = getStoredToken();
+      if (existingToken) {
+        console.log('[initPlayKit] Found existing token in localStorage');
+        const storedBalance = getStoredBalance();
+        if (storedBalance) {
+          setBalance(storedBalance);
+        }
         setTokenReady(true);
+        return;
+      }
+
+      // 没有存储的 token，需要获取
+      // 使用 ref 防止并发获取（StrictMode 可能触发两次）
+      if (hasFetchedBalanceRef.current) {
+        console.log('[initPlayKit] Fetch already in progress');
+        // 轮询等待 token 存储完成
+        const checkToken = setInterval(() => {
+          const token = getStoredToken();
+          if (token) {
+            console.log('[initPlayKit] Token now available');
+            clearInterval(checkToken);
+            setTokenReady(true);
+          }
+        }, 100);
+        // 最多等待 10 秒
+        setTimeout(() => {
+          clearInterval(checkToken);
+          console.log('[initPlayKit] Timeout waiting for token');
+          setTokenReady(true); // 即使没有 token 也允许继续
+        }, 10000);
         return;
       }
       hasFetchedBalanceRef.current = true;
 
-      // 先检查是否有缓存的 balance
-      const storedBalance = getStoredBalance();
-      if (storedBalance) {
-        setBalance(storedBalance);
-      }
-
       // 获取新的 token 和 balance
       try {
-        const token = await getToken();
-        if (token) {
-          const newBalance = await fetchAndStorePlayerToken(token);
+        console.log('[initPlayKit] Fetching new token...');
+        const clerkToken = await getToken();
+        if (clerkToken) {
+          const newBalance = await fetchAndStorePlayerToken(clerkToken);
+          console.log('[initPlayKit] Token stored, balance:', newBalance);
           if (newBalance) {
             setBalance(newBalance);
           }
@@ -551,7 +580,7 @@ if (typeof localStorage !== 'undefined') {
       } catch (err) {
         console.error('[PlayKit] Failed to fetch token:', err);
       } finally {
-        // 无论成功还是失败，都标记 token 准备完成
+        console.log('[initPlayKit] Setting tokenReady to true');
         setTokenReady(true);
       }
     }

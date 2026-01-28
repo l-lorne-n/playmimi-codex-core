@@ -194,6 +194,7 @@ export default function PlayPage({
 
     // 注入 shared_token 到 JS 代码中（Sandpack iframe 有独立的 localStorage）
     const sharedToken = getStoredToken();
+    console.log('[PlayPage] sharedToken:', sharedToken ? 'exists' : 'null', 'files.js:', !!files.js);
     if (files.js && sharedToken) {
       const tokenInjection = `// PlayKit Auth Token Injection
 if (typeof localStorage !== 'undefined') {
@@ -201,6 +202,9 @@ if (typeof localStorage !== 'undefined') {
 }
 `;
       files.js = tokenInjection + files.js;
+      console.log('[PlayPage] Token injected successfully');
+    } else if (files.js && !sharedToken) {
+      console.warn('[PlayPage] No token available for injection');
     }
 
     setGameFiles(files);
