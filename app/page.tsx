@@ -148,16 +148,29 @@ export default function HomePage() {
     // 首次访问不存在 savedModel，保持默认的 'gemini-3-flash-paid' (Mimo Tiny+)
   }, []);
 
-  // 初始化 Mimo：首次访问显示 design，后续随机
+  // 初始化 Mimo：首次访问显示 design，后续加权随机
   useEffect(() => {
     if (hasInitializedMimoRef.current) return;
     hasInitializedMimoRef.current = true;
 
     const hasVisited = localStorage.getItem(MIMO_VISITED_KEY);
     if (hasVisited) {
-      // 非首次访问，随机选择一个 mimo
-      const randomIndex = Math.floor(Math.random() * MIMO_IDS.length);
-      setCurrentMimo(MIMO_IDS[randomIndex]);
+      // 非首次访问，加权随机选择
+      // art, design, logic 各 30%，audit, pm 各 5%
+      const rand = Math.random() * 100;
+      let selected: MimoId;
+      if (rand < 30) {
+        selected = 'art';
+      } else if (rand < 60) {
+        selected = 'design';
+      } else if (rand < 90) {
+        selected = 'logic';
+      } else if (rand < 95) {
+        selected = 'audit';
+      } else {
+        selected = 'pm';
+      }
+      setCurrentMimo(selected);
     } else {
       // 首次访问，显示 design 并标记已访问
       setCurrentMimo('design');
