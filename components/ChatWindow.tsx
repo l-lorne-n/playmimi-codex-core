@@ -317,7 +317,7 @@ function MimoToolItem({
   const imageSrc = mimoImages[mimoType];
 
   return (
-    <div className="flex flex-col items-center w-20">
+    <div className="flex flex-col items-center w-20 animate-in fade-in slide-in-from-bottom-2 duration-300">
       <div className="relative w-16 h-12">
         <NextImage
           src={imageSrc}
