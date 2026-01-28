@@ -183,3 +183,13 @@
   writing-mode: vertical-rl;
   text-orientation: mixed;
 }
+
+/* Mimo 工作动画 */
+@keyframes mimo-working {
+  0%, 100% {
+    transform: scaleY(1) scaleX(1);
+  }
+  50% {
+    transform: scaleY(0.85) scaleX(1.08);
+  }
+}

@@ -322,7 +322,12 @@ function MimoToolItem({
 
   return (
     <div className="flex flex-col items-center w-20 animate-in fade-in slide-in-from-bottom-2 duration-300">
-      <div className="relative w-16 h-12">
+      <div
+        className="relative w-16 h-12 origin-bottom"
+        style={isRunning ? {
+          animation: 'mimo-working 1.2s ease-in-out infinite',
+        } : undefined}
+      >
         <NextImage
           src={imageSrc}
           alt={title}

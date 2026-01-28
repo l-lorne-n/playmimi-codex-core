@@ -929,7 +929,7 @@ if (typeof localStorage !== 'undefined') {
             </>
           )}
           <div className="flex items-center gap-2 md:gap-3 ml-2">
-            <CreditsDisplay balance={balance} />
+            <CreditsDisplay balance={balance} onBalanceUpdate={setBalance} />
             <div className="hidden md:block">
               <OrganizationSwitcher
                 appearance={{

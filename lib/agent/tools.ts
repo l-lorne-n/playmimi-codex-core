@@ -93,8 +93,11 @@ export function createAgentTools(projectId: string, currentVersion: number) {
       }),
       execute: async ({ prompt, path, size, transparent }: { prompt: string; path: string; size?: '256x256' | '512x512' | '1024x1024'; transparent?: boolean }) => {
         try {
+          // Auto-detect transparent from prompt if not explicitly set
+          const shouldBeTransparent = transparent ?? /transparent/i.test(prompt);
+
           // Generate image, returns base64 and mimeType
-          const imageResult = await aiGenerateImage(prompt, size, transparent);
+          const imageResult = await aiGenerateImage(prompt, size, shouldBeTransparent);
 
           // Upload to specified path
           const url = await blob.writeBinaryFile(
@@ -110,7 +113,7 @@ export function createAgentTools(projectId: string, currentVersion: number) {
             path,
             url,
             prompt,
-            transparent: transparent ?? false,
+            transparent: shouldBeTransparent,
           };
         } catch (error) {
           return {

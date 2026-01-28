@@ -119,6 +119,21 @@
         "Data doesn't lie.",
         "Technically speaking, it's not impossible...",
         "I'm tired..."
+      ],
+      "audit": [
+        "Let me check one more time... one more...",
+        "I'm not picky, I'm just... okay fine, I'm picky.",
+        "Thought of a bug before bed. Now I can't sleep.",
+        "Just looking, won't change it... okay maybe a little.",
+        "These two colors are different, right? (they're not)"
+      ],
+      "pm": [
+        "Food first.",
+        "Tomorrow.",
+        "Good enough.",
+        "Rushing won't help.",
+        "Don't text me on weekends.",
+        "After the holidays."
       ]
     }
   },
@@ -183,7 +198,7 @@
       "completed": "Completed",
       "failed": "Failed"
     },
-    "generated": "Generated",
+    "generated": "Made",
     "files": "files",
     "restore": "Restore this version",
     "restoring": "Restoring...",

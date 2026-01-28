@@ -43,13 +43,15 @@ const MODEL_SELECTED_KEY = 'mimo_model_selected';
 const MIMO_VISITED_KEY = 'mimo_has_visited';
 
 // Mimo 角色配置
-const MIMO_IDS = ['art', 'design', 'logic'] as const;
+const MIMO_IDS = ['art', 'design', 'logic', 'audit', 'pm'] as const;
 type MimoId = typeof MIMO_IDS[number];
 
 const MIMO_SRCS: Record<MimoId, string> = {
   art: '/mimos/mimo_art.png',
   design: '/mimos/mimo_design.png',
   logic: '/mimos/mimo_logic.png',
+  audit: '/image/mimo_audit.png',
+  pm: '/image/mimo_pm.png',
 };
 
 interface Project {
