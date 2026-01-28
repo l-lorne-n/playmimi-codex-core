@@ -101,7 +101,10 @@
       "searchCode": "Searching code",
       "deleteFile": "Removing logics",
       "listFiles": "Understanding game",
-      "generateImage": "Making visuals"
+      "generateImage": "Making visuals",
+      "game_design": "Designing gameplay",
+      "architect": "Designing structure",
+      "art_design": "Designing style"
     },
     "plan": {
       "approve": "Approve",

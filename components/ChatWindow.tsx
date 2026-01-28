@@ -411,20 +411,25 @@ function AssistantMessage({
   // 只在流结束后且有文件变更时显示版本卡片
   const showVersionCard = !isStreaming && allToolsComplete && filesChanged.length > 0;
 
-  // 将文本和工具调用分离渲染
-  const { textParts, toolParts } = useMemo(() => {
-    const textResult: React.ReactNode[] = [];
-    const toolResult: React.ReactNode[] = [];
+  // 按顺序渲染文本和工具，文本有气泡包裹，工具无气泡
+  // 当文本和工具交错出现时，保持原有顺序
+  const renderedBlocks = useMemo(() => {
+    const blocks: React.ReactNode[] = [];
     let textBuffer = '';
     let keyIndex = 0;
 
+    // 将累积的文本输出为带气泡的块
     const flushTextBuffer = () => {
       const trimmed = textBuffer.trim();
       if (trimmed) {
-        textResult.push(
-          <MessageResponse key={`text-${keyIndex}`} className="text-sm leading-relaxed">
-            {trimmed}
-          </MessageResponse>
+        blocks.push(
+          <div key={`text-block-${keyIndex}`} className="flex gap-3 justify-start">
+            <div className="max-w-[85%] rounded-2xl px-4 py-3 bg-zinc-100 text-zinc-900">
+              <MessageResponse className="text-sm leading-relaxed">
+                {trimmed}
+              </MessageResponse>
+            </div>
+          </div>
         );
         keyIndex++;
       }
@@ -467,8 +472,8 @@ function AssistantMessage({
 
           // If still streaming input, show generating state
           if (isInputStreaming) {
-            toolResult.push(
-              <div key={`plan-loading-${keyIndex}`} className="p-4 border border-zinc-200 rounded-xl bg-zinc-50">
+            blocks.push(
+              <div key={`plan-loading-${keyIndex}`} className="ml-1 p-4 border border-zinc-200 rounded-xl bg-zinc-50">
                 <div className="flex items-center gap-2 text-zinc-500">
                   <div className="w-4 h-4 border-2 border-zinc-400 border-t-transparent rounded-full animate-spin" />
                   <span>{t('chat.plan.generating')}</span>
@@ -482,8 +487,8 @@ function AssistantMessage({
           // If input is available but data is incomplete, show error
           if (isWaitingForApproval && !planInput?.title) {
             console.error('[ChatWindow] Plan input incomplete:', planInput);
-            toolResult.push(
-              <div key={`plan-error-${keyIndex}`} className="p-4 border border-red-200 rounded-xl bg-red-50">
+            blocks.push(
+              <div key={`plan-error-${keyIndex}`} className="ml-1 p-4 border border-red-200 rounded-xl bg-red-50">
                 <div className="text-red-600 text-sm">
                   {t('chat.plan.error')}
                 </div>
@@ -495,8 +500,8 @@ function AssistantMessage({
 
           // Show plan approval card (planInput is guaranteed to have title at this point)
           if (planInput?.title) {
-            toolResult.push(
-              <div key={`plan-${keyIndex}`}>
+            blocks.push(
+              <div key={`plan-${keyIndex}`} className="ml-1">
                 <PlanApprovalCard
                   plan={planInput}
                   toolCallId={toolCallId}
@@ -518,17 +523,19 @@ function AssistantMessage({
         const isError = part.state === 'output-error' || part.state === 'output-denied';
         const isRunning = part.state === 'input-available' || part.state === 'input-streaming';
 
-        toolResult.push(
-          <Task key={`tool-${keyIndex}`} defaultOpen={false}>
-            <TaskTrigger title={title} />
-            <TaskContent>
-              <TaskItem>
-                {isRunning && <span className="text-yellow-600">{t('chat.toolStatus.running')}</span>}
-                {isComplete && <span className="text-green-600">{t('chat.toolStatus.completed')}</span>}
-                {isError && <span className="text-red-600">{t('chat.toolStatus.failed')}</span>}
-              </TaskItem>
-            </TaskContent>
-          </Task>
+        blocks.push(
+          <div key={`tool-${keyIndex}`} className="ml-1">
+            <Task defaultOpen={false}>
+              <TaskTrigger title={title} />
+              <TaskContent>
+                <TaskItem>
+                  {isRunning && <span className="text-yellow-600">{t('chat.toolStatus.running')}</span>}
+                  {isComplete && <span className="text-green-600">{t('chat.toolStatus.completed')}</span>}
+                  {isError && <span className="text-red-600">{t('chat.toolStatus.failed')}</span>}
+                </TaskItem>
+              </TaskContent>
+            </Task>
+          </div>
         );
         keyIndex++;
       }
@@ -537,26 +544,13 @@ function AssistantMessage({
     // 输出剩余的文本
     flushTextBuffer();
 
-    return { textParts: textResult, toolParts: toolResult };
+    return blocks;
   }, [message.parts, t, onPlanApprove, onPlanReject]);
 
   return (
     <div className="flex flex-col gap-2">
-      {/* 文本消息气泡 */}
-      {textParts.length > 0 && (
-        <div className="flex gap-3 justify-start">
-          <div className="max-w-[85%] rounded-2xl px-4 py-3 bg-zinc-100 text-zinc-900 space-y-2">
-            {textParts}
-          </div>
-        </div>
-      )}
-
-      {/* 工具调用（在气泡外，紧邻气泡下方） */}
-      {toolParts.length > 0 && (
-        <div className="flex flex-col gap-2 ml-1">
-          {toolParts}
-        </div>
-      )}
+      {/* 按顺序渲染所有块（文本气泡和工具调用交错） */}
+      {renderedBlocks}
 
       {/* 版本卡片 - 放在消息下方，流结束后显示 */}
       {showVersionCard && (

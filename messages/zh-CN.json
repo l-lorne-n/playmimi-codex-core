@@ -101,7 +101,10 @@
       "searchCode": "搜索代码",
       "deleteFile": "移除逻辑",
       "listFiles": "理解游戏",
-      "generateImage": "制作视觉"
+      "generateImage": "制作视觉",
+      "game_design": "设计玩法",
+      "architect": "设计架构",
+      "art_design": "设计风格"
     },
     "plan": {
       "approve": "批准",
