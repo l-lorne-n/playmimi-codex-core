@@ -679,7 +679,7 @@ if (typeof localStorage !== 'undefined') {
               <div
                 key={proj.id}
                 className={cn(
-                  "group flex items-center gap-1 px-2 py-1 rounded-md min-w-0",
+                  "group flex items-center gap-1 px-2 py-1 rounded-md overflow-hidden",
                   proj.id === id
                     ? "bg-zinc-200"
                     : "hover:bg-zinc-100"
@@ -691,7 +691,7 @@ if (typeof localStorage !== 'undefined') {
                     setMobileMenuOpen(false);
                   }}
                   className={cn(
-                    "flex-1 flex items-center gap-2 py-2 md:py-1 text-sm text-left min-w-0 overflow-hidden",
+                    "flex-1 flex items-center gap-2 py-2 md:py-1 text-sm text-left min-w-0",
                     proj.id === id
                       ? "text-zinc-900"
                       : "text-zinc-700"
@@ -832,23 +832,21 @@ if (typeof localStorage !== 'undefined') {
               </Popover>
             </>
           )}
-          <div className="hidden md:flex items-center gap-3 ml-2">
+          <div className="flex items-center gap-2 md:gap-3 ml-2">
             <CreditsDisplay balance={balance} />
-            <OrganizationSwitcher
-              appearance={{
-                elements: {
-                  rootBox: '',
-                  organizationSwitcherTrigger: 'px-3 py-1.5 rounded-md border border-zinc-200 hover:bg-zinc-100',
-                },
-              }}
-              hidePersonal={false}
-              afterCreateOrganizationUrl="/"
-              afterSelectOrganizationUrl="/"
-            />
-            <UserButton afterSignOutUrl="/" />
-          </div>
-          {/* 移动端 - 仅显示用户头像 */}
-          <div className="md:hidden">
+            <div className="hidden md:block">
+              <OrganizationSwitcher
+                appearance={{
+                  elements: {
+                    rootBox: '',
+                    organizationSwitcherTrigger: 'px-3 py-1.5 rounded-md border border-zinc-200 hover:bg-zinc-100',
+                  },
+                }}
+                hidePersonal={false}
+                afterCreateOrganizationUrl="/"
+                afterSelectOrganizationUrl="/"
+              />
+            </div>
             <UserButton afterSignOutUrl="/" />
           </div>
         </header>
@@ -876,8 +874,8 @@ if (typeof localStorage !== 'undefined') {
           {/* ChatWindow - 单一实例，响应式布局 */}
           <div className={cn(
             "flex flex-col min-h-0 transition-all duration-300",
-            // 移动端：根据 tab 显示/隐藏
-            mobileTab === 'chat' ? 'flex' : 'hidden',
+            // 移动端：根据 tab 显示/隐藏，占满宽度
+            mobileTab === 'chat' ? 'flex flex-1' : 'hidden',
             // 桌面端：始终显示，宽度根据预览状态调整
             "md:flex",
             showPreview && hasFiles && !isStreaming ? "md:w-1/2" : "md:w-full"
