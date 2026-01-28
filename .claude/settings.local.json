@@ -26,7 +26,8 @@
       "WebFetch(domain:app.unpkg.com)",
       "WebFetch(domain:ai.google.dev)",
       "Bash(pnpm exec tsc:*)",
-      "Bash(grep:*)"
+      "Bash(grep:*)",
+      "WebFetch(domain:docs.stripe.com)"
     ]
   }
 }

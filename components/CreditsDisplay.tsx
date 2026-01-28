@@ -10,6 +10,7 @@ import {
 } from '@/components/ui/popover';
 import { Gift, Coins } from 'lucide-react';
 import { getStoredBalance, fetchPlayerInfo, updateStoredBalance } from '@/lib/playkit/auth';
+import { RechargeModal } from './RechargeModal';
 
 const RECHARGE_URL = 'https://api.playkit.ai/recharge';
 const POLL_INTERVAL = 60 * 1000; // 1 minute
@@ -23,6 +24,7 @@ export function CreditsDisplay({ balance: propBalance, onBalanceUpdate }: Credit
   const t = useTranslations();
   const [balance, setBalance] = useState<number | null>(propBalance ?? null);
   const [open, setOpen] = useState(false);
+  const [rechargeOpen, setRechargeOpen] = useState(false);
 
   // Sync with prop
   useEffect(() => {
@@ -130,13 +132,23 @@ export function CreditsDisplay({ balance: propBalance, onBalanceUpdate }: Credit
             <Button
               size="sm"
               className="w-full bg-zinc-900 hover:bg-zinc-800"
-              onClick={() => window.open(RECHARGE_URL, '_blank')}
+              onClick={() => {
+                setOpen(false);
+                setRechargeOpen(true);
+              }}
             >
               {t('credits.buyCredits')}
             </Button>
           </div>
         </PopoverContent>
       </Popover>
+
+      {/* Recharge Modal */}
+      <RechargeModal
+        open={rechargeOpen}
+        onOpenChange={setRechargeOpen}
+        onSuccess={refreshBalance}
+      />
     </div>
   );
 }

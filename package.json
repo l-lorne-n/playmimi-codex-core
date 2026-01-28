@@ -46,6 +46,8 @@
     "@streamdown/code": "^1.0.1",
     "@streamdown/math": "^1.0.1",
     "@streamdown/mermaid": "^1.0.1",
+    "@stripe/react-stripe-js": "^5.5.0",
+    "@stripe/stripe-js": "^8.6.4",
     "@vercel/blob": "^2.0.1",
     "@vercel/otel": "^2.1.0",
     "@workflow/ai": "4.0.1-beta.51",
