@@ -258,7 +258,10 @@
       "generateError": "生成封面失败",
       "generating": "生成中...",
       "generate": "生成封面",
-      "priceNote": "AI 提示词建议和图片生成将消耗积分"
+      "priceNote": "AI 提示词建议和图片生成将消耗积分",
+      "oldCover": "当前",
+      "newCover": "新",
+      "replace": "替换"
     }
   },
   "gamePreview": {

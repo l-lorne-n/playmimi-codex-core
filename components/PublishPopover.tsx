@@ -546,6 +546,7 @@ export function PublishPopover({
         onOpenChange={setShowRegenerateModal}
         projectId={project.id}
         projectTitle={project.title}
+        currentCoverUrl={project.coverUrl || ''}
         onCoverGenerated={handleCoverRegenerated}
       />
     </Popover>

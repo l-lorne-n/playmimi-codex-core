@@ -13,7 +13,8 @@ import {
   PopoverTrigger,
 } from '@/components/ui/popover';
 import { ArrowLeft, Maximize2, X, ThumbsUp, MessageSquare, Check, GitFork } from 'lucide-react';
-import { getStoredToken, normalizePlaykitUrl } from '@/lib/playkit/auth';
+import { getStoredToken, fetchAndStorePlayerToken, normalizePlaykitUrl } from '@/lib/playkit/auth';
+import { useUser, useAuth } from '@clerk/nextjs';
 
 interface GameFiles {
   html?: string;
@@ -40,6 +41,8 @@ export default function PlayPage({
   const { id } = use(params);
   const router = useRouter();
   const t = useTranslations();
+  const { isSignedIn, isLoaded } = useUser();
+  const { getToken } = useAuth();
   const [game, setGame] = useState<Game | null>(null);
   const [gameFiles, setGameFiles] = useState<GameFiles>({});
   const [isLoading, setIsLoading] = useState(true);
@@ -52,12 +55,56 @@ export default function PlayPage({
   const [feedbackText, setFeedbackText] = useState('');
   const [feedbackSubmitted, setFeedbackSubmitted] = useState(false);
   const [isRemixing, setIsRemixing] = useState(false);
+  const [tokenReady, setTokenReady] = useState(false);
   const hasRecordedView = useRef(false);
   const hasRecordedPlay = useRef(false);
+  const hasFetchedTokenRef = useRef(false);
 
+  // 获取 PlayKit token（如果用户已登录）
   useEffect(() => {
-    loadGame();
-  }, [id]);
+    async function initToken() {
+      // 未登录用户直接标记 ready
+      if (!isLoaded) return;
+      if (!isSignedIn) {
+        setTokenReady(true);
+        return;
+      }
+
+      // 检查是否已有 token
+      const existingToken = getStoredToken();
+      if (existingToken) {
+        setTokenReady(true);
+        return;
+      }
+
+      // 防止重复获取
+      if (hasFetchedTokenRef.current) {
+        setTokenReady(true);
+        return;
+      }
+      hasFetchedTokenRef.current = true;
+
+      // 获取新 token
+      try {
+        const clerkToken = await getToken();
+        if (clerkToken) {
+          await fetchAndStorePlayerToken(clerkToken);
+        }
+      } catch (err) {
+        console.error('[PlayPage] Failed to fetch token:', err);
+      } finally {
+        setTokenReady(true);
+      }
+    }
+    initToken();
+  }, [isLoaded, isSignedIn, getToken]);
+
+  // 等待 token 准备好后再加载游戏
+  useEffect(() => {
+    if (tokenReady) {
+      loadGame();
+    }
+  }, [id, tokenReady]);
 
   // 记录游玩次数（当游戏文件加载完成时）
   useEffect(() => {

@@ -258,7 +258,10 @@
       "generateError": "Failed to generate cover",
       "generating": "Generating...",
       "generate": "Generate Cover",
-      "priceNote": "AI prompt suggestion and image generation will consume credits"
+      "priceNote": "AI prompt suggestion and image generation will consume credits",
+      "oldCover": "Current",
+      "newCover": "New",
+      "replace": "Replace"
     }
   },
   "gamePreview": {

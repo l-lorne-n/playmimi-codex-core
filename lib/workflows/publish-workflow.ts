@@ -43,17 +43,18 @@ async function generateCoverStep(
 
     console.log(`[generateCoverStep] Cover saved: ${coverUrl}`);
     await writer.write(`data: ${JSON.stringify({ step: "cover", status: "done", coverUrl })}\n\n`);
-    
+
+    // 释放 writer 但不关闭流（后续步骤还需要写入）
+    writer.releaseLock();
     return { success: true, coverUrl };
   } catch (error) {
     console.error(`[generateCoverStep] Error:`, error);
     await writer.write(`data: ${JSON.stringify({ step: "cover", status: "failed", error: error instanceof Error ? error.message : "封面生成失败" })}\n\n`);
+    writer.releaseLock();
     return {
       success: false,
       error: error instanceof Error ? error.message : "封面生成失败",
     };
-  } finally {
-    await writer.close();
   }
 }
 
@@ -84,6 +85,8 @@ async function moderateContentStep(
     console.log(`[moderateContentStep] Moderation complete: shouldFlag=${result.shouldFlag}, manual=${result.manualExaminationRequired}`);
     await writer.write(`data: ${JSON.stringify({ step: "moderation", status: "done", ...result })}\n\n`);
 
+    // 释放 writer 但不关闭流（后续步骤还需要写入）
+    writer.releaseLock();
     return {
       success: true,
       ...result,
@@ -91,6 +94,7 @@ async function moderateContentStep(
   } catch (error) {
     console.error(`[moderateContentStep] Error:`, error);
     await writer.write(`data: ${JSON.stringify({ step: "moderation", status: "failed", error: error instanceof Error ? error.message : "审核失败" })}\n\n`);
+    writer.releaseLock();
     // On error, mark for manual examination
     return {
       success: false,
@@ -98,8 +102,6 @@ async function moderateContentStep(
       manualExaminationRequired: true,
       reason: "Automated moderation failed",
     };
-  } finally {
-    await writer.close();
   }
 }
 
