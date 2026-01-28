@@ -36,10 +36,25 @@ import {
   getStaticToolName,
   getToolOrDynamicToolName,
   type UIMessage,
+  type DynamicToolUIPart,
 } from 'ai';
 import { Send, Pencil, X, Check, Square, CheckCircle2, XCircle, FileCode, FilePlus, FileX, Image, MoreHorizontal } from 'lucide-react';
 import type { ToolCall } from '@/lib/db/schema';
 import { DEFAULT_MODEL, type ModelId } from '@/lib/models/config';
+
+// 将数据库中的 toolCalls 转换为 AI SDK 的 DynamicToolUIPart
+function convertToolCallsToUIParts(toolCalls?: ToolCall[]): DynamicToolUIPart[] {
+  if (!toolCalls || toolCalls.length === 0) return [];
+
+  return toolCalls.map(tc => ({
+    type: 'dynamic-tool' as const,
+    toolCallId: tc.id,
+    toolName: tc.toolName,
+    input: tc.input,
+    state: 'output-available' as const,  // 历史消息的工具调用都已完成
+    output: tc.output ?? { success: true },
+  }));
+}
 
 interface ChatWindowProps {
   projectId: string;
@@ -396,16 +411,17 @@ function AssistantMessage({
   // 只在流结束后且有文件变更时显示版本卡片
   const showVersionCard = !isStreaming && allToolsComplete && filesChanged.length > 0;
 
-  // 将连续的 text parts 合并，保持工具调用分开显示
-  const renderedParts = useMemo(() => {
-    const result: React.ReactNode[] = [];
+  // 将文本和工具调用分离渲染
+  const { textParts, toolParts } = useMemo(() => {
+    const textResult: React.ReactNode[] = [];
+    const toolResult: React.ReactNode[] = [];
     let textBuffer = '';
     let keyIndex = 0;
 
     const flushTextBuffer = () => {
       const trimmed = textBuffer.trim();
       if (trimmed) {
-        result.push(
+        textResult.push(
           <MessageResponse key={`text-${keyIndex}`} className="text-sm leading-relaxed">
             {trimmed}
           </MessageResponse>
@@ -451,8 +467,8 @@ function AssistantMessage({
 
           // If still streaming input, show generating state
           if (isInputStreaming) {
-            result.push(
-              <div key={`plan-loading-${keyIndex}`} className="my-2 p-4 border border-zinc-200 rounded-xl bg-zinc-50">
+            toolResult.push(
+              <div key={`plan-loading-${keyIndex}`} className="p-4 border border-zinc-200 rounded-xl bg-zinc-50">
                 <div className="flex items-center gap-2 text-zinc-500">
                   <div className="w-4 h-4 border-2 border-zinc-400 border-t-transparent rounded-full animate-spin" />
                   <span>{t('chat.plan.generating')}</span>
@@ -466,8 +482,8 @@ function AssistantMessage({
           // If input is available but data is incomplete, show error
           if (isWaitingForApproval && !planInput?.title) {
             console.error('[ChatWindow] Plan input incomplete:', planInput);
-            result.push(
-              <div key={`plan-error-${keyIndex}`} className="my-2 p-4 border border-red-200 rounded-xl bg-red-50">
+            toolResult.push(
+              <div key={`plan-error-${keyIndex}`} className="p-4 border border-red-200 rounded-xl bg-red-50">
                 <div className="text-red-600 text-sm">
                   {t('chat.plan.error')}
                 </div>
@@ -479,8 +495,8 @@ function AssistantMessage({
 
           // Show plan approval card (planInput is guaranteed to have title at this point)
           if (planInput?.title) {
-            result.push(
-              <div key={`plan-${keyIndex}`} className="my-2">
+            toolResult.push(
+              <div key={`plan-${keyIndex}`}>
                 <PlanApprovalCard
                   plan={planInput}
                   toolCallId={toolCallId}
@@ -502,7 +518,7 @@ function AssistantMessage({
         const isError = part.state === 'output-error' || part.state === 'output-denied';
         const isRunning = part.state === 'input-available' || part.state === 'input-streaming';
 
-        result.push(
+        toolResult.push(
           <Task key={`tool-${keyIndex}`} defaultOpen={false}>
             <TaskTrigger title={title} />
             <TaskContent>
@@ -521,17 +537,26 @@ function AssistantMessage({
     // 输出剩余的文本
     flushTextBuffer();
 
-    return result;
+    return { textParts: textResult, toolParts: toolResult };
   }, [message.parts, t, onPlanApprove, onPlanReject]);
 
   return (
-    <div className="flex flex-col gap-3">
-      {/* 消息内容 */}
-      <div className="flex gap-3 justify-start">
-        <div className="max-w-[85%] rounded-2xl px-4 py-3 bg-zinc-100 text-zinc-900 space-y-2">
-          {renderedParts}
+    <div className="flex flex-col gap-2">
+      {/* 文本消息气泡 */}
+      {textParts.length > 0 && (
+        <div className="flex gap-3 justify-start">
+          <div className="max-w-[85%] rounded-2xl px-4 py-3 bg-zinc-100 text-zinc-900 space-y-2">
+            {textParts}
+          </div>
         </div>
-      </div>
+      )}
+
+      {/* 工具调用（在气泡外，紧邻气泡下方） */}
+      {toolParts.length > 0 && (
+        <div className="flex flex-col gap-2 ml-1">
+          {toolParts}
+        </div>
+      )}
 
       {/* 版本卡片 - 放在消息下方，流结束后显示 */}
       {showVersionCard && (
@@ -634,12 +659,27 @@ export function ChatWindow({
   useEffect(() => {
     if (initialMessages.length > 0 && !hasLoadedInitial) {
       setHasLoadedInitial(true);
-      const uiMessages: UIMessage[] = initialMessages.map((m) => ({
-        id: m.id,
-        role: m.role,
-        parts: [{ type: 'text' as const, text: m.content }],
-        createdAt: new Date(),
-      }));
+      const uiMessages: UIMessage[] = initialMessages.map((m) => {
+        const parts: UIMessage['parts'] = [];
+
+        // 添加文本 part
+        if (m.content) {
+          parts.push({ type: 'text' as const, text: m.content });
+        }
+
+        // 添加 tool UI parts（仅 assistant 消息）
+        if (m.role === 'assistant' && m.toolCalls && m.toolCalls.length > 0) {
+          const toolParts = convertToolCallsToUIParts(m.toolCalls);
+          parts.push(...toolParts);
+        }
+
+        return {
+          id: m.id,
+          role: m.role,
+          parts,
+          createdAt: new Date(),
+        };
+      });
       setMessages(uiMessages);
     }
   }, [initialMessages, hasLoadedInitial, setMessages]);
@@ -663,14 +703,33 @@ export function ChatWindow({
 
       // 如果 useChat 的消息为空但 initialMessages 有数据，说明消息丢失了，需要恢复
       // 但如果正在编辑消息，则不恢复（编辑时会清空消息并发送新的）
-      if (messages.length === 0 && initialMessages.length > 0 && !isEditingRef.current) {
+      // 添加时间检查：如果流刚结束（2秒内），不要恢复消息，避免状态竞争
+      const timeSinceStreamFinished = Date.now() - streamFinishedAtRef.current;
+      const recentlyFinishedStreaming = timeSinceStreamFinished < 2000;
+
+      if (messages.length === 0 && initialMessages.length > 0 && !isEditingRef.current && !recentlyFinishedStreaming) {
         console.log('[ChatWindow] Messages lost, restoring from initialMessages');
-        const uiMessages: UIMessage[] = initialMessages.map((m) => ({
-          id: m.id,
-          role: m.role,
-          parts: [{ type: 'text' as const, text: m.content }],
-          createdAt: new Date(),
-        }));
+        const uiMessages: UIMessage[] = initialMessages.map((m) => {
+          const parts: UIMessage['parts'] = [];
+
+          // 添加文本 part
+          if (m.content) {
+            parts.push({ type: 'text' as const, text: m.content });
+          }
+
+          // 添加 tool UI parts（仅 assistant 消息）
+          if (m.role === 'assistant' && m.toolCalls && m.toolCalls.length > 0) {
+            const toolParts = convertToolCallsToUIParts(m.toolCalls);
+            parts.push(...toolParts);
+          }
+
+          return {
+            id: m.id,
+            role: m.role,
+            parts,
+            createdAt: new Date(),
+          };
+        });
         setMessages(uiMessages);
       }
     }
@@ -686,11 +745,15 @@ export function ChatWindow({
   // 追踪上一次的状态，用于检测流完成
   const prevStatusRef = useRef(status);
 
+  // 追踪流完成时间，避免在短时间内恢复消息导致闪烁
+  const streamFinishedAtRef = useRef<number>(0);
+
   // 监听流完成事件
   useEffect(() => {
     // 当状态从 streaming 变为 ready 时，触发 onFinish
     if (prevStatusRef.current === 'streaming' && status === 'ready') {
       console.log('[ChatWindow] Stream finished');
+      streamFinishedAtRef.current = Date.now();  // 记录流完成时间
       // 获取第一条用户消息，传递给父组件用于标题生成
       const firstUserMessage = messages.find(m => m.role === 'user');
       const userText = firstUserMessage ? getMessageText(firstUserMessage) : undefined;
