@@ -585,8 +585,29 @@ export function ChatWindow({
   const scrollRef = useRef<HTMLDivElement>(null);
   const [input, setInput] = useState('');
 
-  // 使用 ref 追踪已发送的初始 prompt，避免 React 严格模式下重复发送
-  const hasAutoSentRef = useRef(false);
+  // 使用 sessionStorage 追踪已发送的初始 prompt，避免 React 严格模式下重复发送
+  // ref 在 StrictMode remount 时会被重置，所以需要用 sessionStorage
+  const getAutoSentKey = () => `mimo_prompt_sent_${projectId}`;
+  const hasAutoSentRef = useRef(() => {
+    if (typeof window === 'undefined') return false;
+    return sessionStorage.getItem(getAutoSentKey()) === 'true';
+  });
+  const markAutoSent = () => {
+    if (typeof window !== 'undefined') {
+      sessionStorage.setItem(getAutoSentKey(), 'true');
+    }
+  };
+  // 组件卸载时清除标记（正常导航离开时）
+  useEffect(() => {
+    return () => {
+      // 延迟清除，避免 StrictMode 的快速 unmount/remount 误删
+      setTimeout(() => {
+        if (typeof window !== 'undefined') {
+          sessionStorage.removeItem(getAutoSentKey());
+        }
+      }, 1000);
+    };
+  }, [projectId]);
 
 
   // 存储初始消息的元数据（toolCalls, versionCreated等）
@@ -659,7 +680,7 @@ export function ChatWindow({
   useEffect(() => {
     // 如果有 initialPrompt 且还没发送过，跳过加载初始消息
     // 因为 initialPrompt 会通过 sendMessage 发送，避免重复
-    if (initialPrompt && !hasAutoSentRef.current) {
+    if (initialPrompt && !hasAutoSentRef.current()) {
       return;
     }
 
@@ -793,10 +814,10 @@ export function ChatWindow({
     }
   }, [messages]);
 
-  // 自动发送初始 prompt（使用 ref 避免 React 严格模式下重复发送）
+  // 自动发送初始 prompt（使用 sessionStorage 避免 React 严格模式下重复发送）
   useEffect(() => {
-    if (initialPrompt && !hasAutoSentRef.current && messages.length === 0) {
-      hasAutoSentRef.current = true;
+    if (initialPrompt && !hasAutoSentRef.current() && messages.length === 0) {
+      markAutoSent();
       sendMessage({ text: initialPrompt });
     }
   }, [initialPrompt, messages.length, sendMessage]);

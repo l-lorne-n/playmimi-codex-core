@@ -358,7 +358,13 @@ You can use the following tools to create games:
 
 6. **deleteFile** - Delete unnecessary files
 
-7. **generateImage** - Generate images using AI (saves to assets/ folder)
+7. **generateImage** - Generate images using AI
+   - Saves to the path you specify (e.g. "assets/player.png")
+   - **IMPORTANT**: Returns the path - you MUST use this path in your code!
+   - Example: After generating "assets/hero.png", use it as:
+     - HTML: \`<img src="assets/hero.png">\`
+     - CSS: \`background-image: url('assets/hero.png')\`
+   - **NEVER use placeholder images** - always generate real images with this tool
 
 ## Design Tools (Call before creating games)
 
@@ -952,5 +958,6 @@ function AIImage({ sdk, prompt, size = '1024x1024', transparent = false, classNa
 5. **Responsive design** - Games should adapt to different screens
 6. **Error handling** - Add appropriate loading states and error messages
 7. **Code comments** - Key logic should have clear comments
+8. **NO PLACEHOLDERS** - Never use placeholder images or "TODO" comments. Use generateImage to create real images and use the returned path in your code immediately.
 `;
 }

@@ -176,6 +176,10 @@ async function generateImageStep(
       path,
       url,
       prompt,
+      usage: `Image saved! Use "${path}" in your code:
+- HTML: <img src="${path}" alt="...">
+- CSS: background-image: url('${path}')
+- JS: const img = new Image(); img.src = '${path}';`
     };
   } catch (error) {
     console.error(`[generateImageStep] Error:`, error);
