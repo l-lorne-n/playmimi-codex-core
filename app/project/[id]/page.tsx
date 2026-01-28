@@ -626,7 +626,7 @@ if (typeof localStorage !== 'undefined') {
               <div
                 key={proj.id}
                 className={cn(
-                  "group flex items-center gap-1 px-2 py-1 rounded-md",
+                  "group flex items-center gap-1 px-2 py-1 rounded-md min-w-0",
                   proj.id === id
                     ? "bg-zinc-200"
                     : "hover:bg-zinc-100"

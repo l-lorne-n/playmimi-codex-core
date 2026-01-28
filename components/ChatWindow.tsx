@@ -597,6 +597,9 @@ export function ChatWindow({
   // 追踪是否正在编辑消息（用于跳过消息恢复逻辑）
   const isEditingRef = useRef(false);
 
+  // 追踪流完成时间，避免在短时间内恢复消息导致闪烁
+  const streamFinishedAtRef = useRef<number>(0);
+
   // 初始化消息元数据
   useEffect(() => {
     const metaMap = new Map<
@@ -651,6 +654,12 @@ export function ChatWindow({
   // 加载初始消息
   const [hasLoadedInitial, setHasLoadedInitial] = useState(false);
   useEffect(() => {
+    // 如果有 initialPrompt 且还没发送过，跳过加载初始消息
+    // 因为 initialPrompt 会通过 sendMessage 发送，避免重复
+    if (initialPrompt && !hasAutoSentRef.current) {
+      return;
+    }
+
     if (initialMessages.length > 0 && !hasLoadedInitial) {
       setHasLoadedInitial(true);
       const uiMessages: UIMessage[] = initialMessages.map((m) => {
@@ -676,7 +685,7 @@ export function ChatWindow({
       });
       setMessages(uiMessages);
     }
-  }, [initialMessages, hasLoadedInitial, setMessages]);
+  }, [initialMessages, hasLoadedInitial, setMessages, initialPrompt]);
 
   // 在初始消息加载后，同步新的元数据到 ref（处理 onFinish 后 loadProject 带来的更新）
   // 同时检查是否需要恢复丢失的消息
@@ -738,9 +747,6 @@ export function ChatWindow({
 
   // 追踪上一次的状态，用于检测流完成
   const prevStatusRef = useRef(status);
-
-  // 追踪流完成时间，避免在短时间内恢复消息导致闪烁
-  const streamFinishedAtRef = useRef<number>(0);
 
   // 监听流完成事件
   useEffect(() => {
