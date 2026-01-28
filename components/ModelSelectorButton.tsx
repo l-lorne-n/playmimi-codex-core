@@ -1,13 +1,14 @@
 'use client';
 
 import { useState, useMemo } from 'react';
+import { useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
 import {
   Popover,
   PopoverContent,
   PopoverTrigger,
 } from '@/components/ui/popover';
-import { MODELS, type ModelId, type ModelConfig, getAvailableModels } from '@/lib/models/config';
+import { MODELS, type ModelId, type ModelConfig, getAvailableModels, isModelFree } from '@/lib/models/config';
 import { Check, ChevronDown } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -46,30 +47,46 @@ export function ModelSelectorButton({
   isGatewayMode = true, // 默认为 true (GATEWAY 模式)
 }: ModelSelectorButtonProps) {
   const [open, setOpen] = useState(false);
+  const t = useTranslations();
   const currentModel = MODELS[selectedModel];
+  const isFreeModel = isModelFree(selectedModel);
 
   // 根据 gateway 模式过滤可用模型
   const availableModels = useMemo(() => {
     return getAvailableModels(isGatewayMode);
   }, [isGatewayMode]);
 
+  // 找到第一个付费模型作为升级目标
+  const paidModel = availableModels.find(m => m.isPaid);
+
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <Button
-          variant="ghost"
-          size="sm"
+    <div className="flex items-center gap-2">
+      {isFreeModel && paidModel && (
+        <button
+          onClick={() => onModelChange(paidModel.id as ModelId)}
           disabled={disabled}
-          className={cn(
-            'h-8 px-2 gap-1.5 text-zinc-600 hover:text-zinc-900',
-            className
-          )}
+          className="text-[11px] text-zinc-500 hover:text-zinc-700 transition-colors"
         >
-          <span className="text-xs font-medium">{currentModel.displayName}</span>
-          <ModelLabel labelType={currentModel.labelType} />
-          <ChevronDown className="h-3 w-3 opacity-50" />
-        </Button>
-      </PopoverTrigger>
+          {t('chat.noImageGeneration')}，
+          <span className="text-blue-600 hover:underline">{t('chat.upgradeToPaid')}</span>
+        </button>
+      )}
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger asChild>
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={disabled}
+            className={cn(
+              'h-8 px-2 gap-1.5 text-zinc-600 hover:text-zinc-900',
+              className
+            )}
+          >
+            <span className="text-xs font-medium">{currentModel.displayName}</span>
+            <ModelLabel labelType={currentModel.labelType} />
+            <ChevronDown className="h-3 w-3 opacity-50" />
+          </Button>
+        </PopoverTrigger>
       <PopoverContent align="start" className="w-[280px] p-1">
         <div className="space-y-0.5">
           {availableModels.map((model) => (
@@ -96,5 +113,6 @@ export function ModelSelectorButton({
         </div>
       </PopoverContent>
     </Popover>
+    </div>
   );
 }

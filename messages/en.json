@@ -159,7 +159,11 @@
       "failed": "Failed"
     },
     "generated": "Generated",
-    "files": "files"
+    "files": "files",
+    "restore": "Restore this version",
+    "restoring": "Restoring...",
+    "noImageGeneration": "No image generation",
+    "upgradeToPaid": "Use Tiny+"
   },
   "publish": {
     "publish": "Publish",

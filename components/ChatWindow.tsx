@@ -30,6 +30,7 @@ import {
 } from '@/components/ai-elements/commit';
 import { MessageResponse } from '@/components/ai-elements/message';
 import { cn } from '@/lib/utils';
+import { getStoredToken } from '@/lib/playkit/auth';
 import {
   isStaticToolUIPart,
   isToolUIPart,
@@ -38,7 +39,8 @@ import {
   type UIMessage,
   type DynamicToolUIPart,
 } from 'ai';
-import { Send, Pencil, X, Check, Square, CheckCircle2, XCircle, FileCode, FilePlus, FileX, Image, MoreHorizontal } from 'lucide-react';
+import { Send, Pencil, X, Check, Square, CheckCircle2, XCircle, FileCode, FilePlus, FileX, Image, MoreHorizontal, RotateCcw } from 'lucide-react';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import type { ToolCall } from '@/lib/db/schema';
 import { DEFAULT_MODEL, type ModelId, isModelFree } from '@/lib/models/config';
 
@@ -83,6 +85,10 @@ interface ChatWindowProps {
   cooldownSeconds?: number;
   /** Callback when cooldown ends */
   onCooldownEnd?: () => void;
+  /** Current project version */
+  currentVersion?: number;
+  /** Callback when user wants to restore a version */
+  onRestore?: (version: number) => void;
 }
 
 // 工具名称到翻译 key 的映射
@@ -192,15 +198,34 @@ function VersionCard({
   version,
   projectTitle,
   filesChanged,
+  projectId,
+  currentVersion,
+  onRestore,
 }: {
   version: number;
   projectTitle?: string;
   filesChanged: Array<{ path: string; status: 'added' | 'modified' | 'deleted' }>;
+  projectId?: string;
+  currentVersion?: number;
+  onRestore?: (version: number) => void;
 }) {
   const t = useTranslations();
+  const [isRestoring, setIsRestoring] = useState(false);
+
   if (filesChanged.length === 0) return null;
 
   const displayVersion = version > 0 ? `v${version}` : 'New';
+  const canRestore = projectId && currentVersion && version < currentVersion && onRestore;
+
+  const handleRestore = async () => {
+    if (!canRestore) return;
+    setIsRestoring(true);
+    try {
+      await onRestore(version);
+    } finally {
+      setIsRestoring(false);
+    }
+  };
 
   return (
     <Commit defaultOpen={false}>
@@ -216,6 +241,27 @@ function VersionCard({
             <span>{filesChanged.length} {t('chat.files')}</span>
           </CommitMetadata>
         </CommitInfo>
+        {canRestore && (
+          <Popover>
+            <PopoverTrigger asChild>
+              <Button variant="ghost" size="sm" className="h-6 w-6 p-0 ml-2">
+                <MoreHorizontal className="h-4 w-4" />
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent className="w-40 p-1" align="end">
+              <Button
+                variant="ghost"
+                size="sm"
+                className="w-full justify-start text-sm"
+                onClick={handleRestore}
+                disabled={isRestoring}
+              >
+                <RotateCcw className="h-4 w-4 mr-2" />
+                {isRestoring ? t('chat.restoring') : t('chat.restore')}
+              </Button>
+            </PopoverContent>
+          </Popover>
+        )}
       </CommitHeader>
       <CommitContent>
         <CommitFiles>
@@ -378,6 +424,9 @@ function AssistantMessage({
   isStreaming,
   onPlanApprove,
   onPlanReject,
+  projectId,
+  currentVersion,
+  onRestore,
 }: {
   message: UIMessage;
   versionCreated?: number;
@@ -386,6 +435,9 @@ function AssistantMessage({
   isStreaming?: boolean;
   onPlanApprove?: (toolCallId: string) => void;
   onPlanReject?: (toolCallId: string) => void;
+  projectId?: string;
+  currentVersion?: number;
+  onRestore?: (version: number) => void;
 }) {
   const t = useTranslations();
 
@@ -567,6 +619,9 @@ function AssistantMessage({
           version={versionCreated || 0}
           projectTitle={projectTitle}
           filesChanged={filesChanged}
+          projectId={projectId}
+          currentVersion={currentVersion}
+          onRestore={onRestore}
         />
       )}
     </div>
@@ -589,6 +644,8 @@ export function ChatWindow({
   balance,
   cooldownSeconds = 0,
   onCooldownEnd,
+  currentVersion,
+  onRestore,
 }: ChatWindowProps) {
   const t = useTranslations();
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -652,10 +709,23 @@ export function ChatWindow({
   }, [initialMessages]);
 
   // 使用 WorkflowChatTransport 实现可恢复流
+  // 通过 prepareSendMessagesRequest 添加 X-Player-Token header，避免服务器端调用 get-player-global-token 造成竞态
   const transport = useMemo(
     () =>
       new WorkflowChatTransport({
         api: `/api/chat?projectId=${encodeURIComponent(projectId)}&model=${encodeURIComponent(selectedModel)}`,
+        prepareSendMessagesRequest: ({ api, body, headers }) => {
+          const playerToken = getStoredToken();
+          const newHeaders = new Headers(headers);
+          if (playerToken) {
+            newHeaders.set('X-Player-Token', playerToken);
+          }
+          return {
+            api,
+            headers: newHeaders,
+            body: body ?? {},
+          };
+        },
       }),
     [projectId, selectedModel]
   );
@@ -871,7 +941,7 @@ export function ChatWindow({
       }
 
       const editResult = await res.json();
-      console.log('[ChatWindow] Edit API response:', editResult);
+      console.log('[ChatWindow] Edit API response, rolling back to version:', editResult.rollbackVersion);
 
       // 清空本地消息和元数据
       setMessages([]);
@@ -879,7 +949,8 @@ export function ChatWindow({
       processedToolCallsRef.current.clear();
 
       // 发送编辑后的消息（这会开始新的对话流程）
-      // 新版本号会在 workflow 中的 ensureNewVersion 创建
+      // Agent 将从 rollbackVersion 开始工作，新版本号会在 workflow 中的 ensureNewVersion 创建
+      console.log('[ChatWindow] Sending edited message, agent will start from version:', editResult.rollbackVersion);
       sendMessage({ text: newContent });
 
       // 通知父组件刷新项目数据
@@ -938,6 +1009,9 @@ export function ChatWindow({
                 isStreaming={isCurrentlyStreaming}
                 onPlanApprove={handlePlanApprove}
                 onPlanReject={handlePlanReject}
+                projectId={projectId}
+                currentVersion={currentVersion}
+                onRestore={onRestore}
               />
             );
           })}

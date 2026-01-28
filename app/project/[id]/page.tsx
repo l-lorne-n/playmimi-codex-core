@@ -387,6 +387,31 @@ if (typeof localStorage !== 'undefined') {
     }
   }
 
+  // 处理版本恢复
+  async function handleRestore(version: number) {
+    if (!project) return;
+
+    try {
+      const res = await fetch(`/api/projects/${project.id}/restore`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ version }),
+      });
+
+      if (res.ok) {
+        const data = await res.json();
+        console.log('[handleRestore] Restored to version:', data.newVersion);
+        // 重新加载项目和文件
+        await loadProject();
+      } else {
+        const error = await res.json();
+        console.error('[handleRestore] Failed:', error);
+      }
+    } catch (err) {
+      console.error('[handleRestore] Error:', err);
+    }
+  }
+
   // 处理发布状态变化
   function handlePublishChange(
     isPublished: boolean,
@@ -930,6 +955,8 @@ if (typeof localStorage !== 'undefined') {
               balance={balance}
               cooldownSeconds={cooldownSeconds}
               onCooldownEnd={() => setCooldownSeconds(0)}
+              currentVersion={project?.currentVersion}
+              onRestore={handleRestore}
               inputSlot={
                 <ModelSelectorButton
                   selectedModel={selectedModel}

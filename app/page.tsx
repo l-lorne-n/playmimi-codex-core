@@ -575,6 +575,15 @@ export default function HomePage() {
           <div className="flex flex-col items-center justify-center px-3 md:px-4 py-8 md:py-16 min-h-[40vh] md:min-h-[60vh]">
             <div className="w-full max-w-2xl">
               <div className="text-center mb-6 md:mb-8">
+                <div className="flex justify-center mb-4">
+                  <Image
+                    src="/Mimo.png"
+                    alt="Mimo"
+                    width={80}
+                    height={80}
+                    className="h-16 md:h-20 w-auto"
+                  />
+                </div>
                 <h1 className="text-2xl md:text-3xl font-semibold text-zinc-900 mb-2 font-title">
                 {t('home.title')}
                 </h1>

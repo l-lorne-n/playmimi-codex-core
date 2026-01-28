@@ -88,12 +88,18 @@ export async function generateImage(
         let cleanBase64 = stripDataUrlPrefix(file.base64);
         let mimeType = file.mediaType;
 
-        // If transparent mode, remove background
+        // If transparent mode, remove background (non-blocking on failure)
         if (transparent) {
           console.log(`[generateImage] Removing background...`);
-          cleanBase64 = await removeBackground(cleanBase64);
-          // After rembg, the image is always PNG with transparency
-          mimeType = 'image/png';
+          try {
+            cleanBase64 = await removeBackground(cleanBase64);
+            // After rembg, the image is always PNG with transparency
+            mimeType = 'image/png';
+            console.log(`[generateImage] Background removed successfully`);
+          } catch (rembgError) {
+            // Log error but continue with original image
+            console.error(`[generateImage] Failed to remove background, using original image:`, rembgError);
+          }
         }
 
         console.log(`[generateImage] Image generated, mimeType: ${mimeType}, size: ${cleanBase64.length} chars`);

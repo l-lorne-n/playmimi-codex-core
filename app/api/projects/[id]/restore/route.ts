@@ -1,0 +1,108 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { auth } from '@clerk/nextjs/server';
+import { db, projects } from '@/lib/db';
+import { eq, and, isNull } from 'drizzle-orm';
+import * as blob from '@/lib/blob';
+
+/**
+ * POST /api/projects/[id]/restore
+ * Restore a previous version by copying it to a new version
+ */
+export async function POST(
+  request: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  const { userId } = await auth();
+  if (!userId) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
+
+  const { id: projectId } = await params;
+  const body = await request.json();
+  const { version: targetVersion } = body;
+
+  if (typeof targetVersion !== 'number' || targetVersion < 1) {
+    return NextResponse.json(
+      { error: 'Invalid version number' },
+      { status: 400 }
+    );
+  }
+
+  try {
+    // Get the project (must be owned by user and not deleted)
+    const project = await db.query.projects.findFirst({
+      where: and(eq(projects.id, projectId), isNull(projects.deletedAt)),
+    });
+
+    if (!project) {
+      return NextResponse.json(
+        { error: 'Project not found' },
+        { status: 404 }
+      );
+    }
+
+    // Verify ownership
+    if (project.userId !== userId) {
+      return NextResponse.json(
+        { error: 'You can only restore your own projects' },
+        { status: 403 }
+      );
+    }
+
+    // Cannot restore to current or future version
+    if (targetVersion >= project.currentVersion) {
+      return NextResponse.json(
+        { error: 'Can only restore to previous versions' },
+        { status: 400 }
+      );
+    }
+
+    // Get files from target version
+    const targetFiles = await blob.listFiles(projectId, targetVersion);
+
+    if (targetFiles.length === 0) {
+      return NextResponse.json(
+        { error: 'Target version has no files' },
+        { status: 400 }
+      );
+    }
+
+    // Create new version
+    const newVersion = project.currentVersion + 1;
+
+    // Copy files from target version to new version
+    await Promise.all(
+      targetFiles.map(async (file) => {
+        const response = await fetch(file.url);
+        const contentType = response.headers.get('content-type') || '';
+
+        if (contentType.startsWith('image/') || contentType.startsWith('audio/') || contentType.startsWith('video/')) {
+          const arrayBuffer = await response.arrayBuffer();
+          const base64 = Buffer.from(arrayBuffer).toString('base64');
+          await blob.writeBinaryFile(projectId, newVersion, file.path, base64, contentType);
+        } else {
+          const content = await response.text();
+          await blob.writeFile(projectId, newVersion, file.path, content);
+        }
+      })
+    );
+
+    // Update database version
+    await db.update(projects).set({
+      currentVersion: newVersion,
+      updatedAt: new Date(),
+    }).where(eq(projects.id, projectId));
+
+    return NextResponse.json({
+      success: true,
+      newVersion,
+      restoredFrom: targetVersion,
+    });
+  } catch (error) {
+    console.error('Failed to restore version:', error);
+    return NextResponse.json(
+      { error: 'Failed to restore version' },
+      { status: 500 }
+    );
+  }
+}

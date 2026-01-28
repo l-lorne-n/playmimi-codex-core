@@ -191,6 +191,56 @@ async function generateImageStep(
 }
 
 /**
+ * Image billing step - charge user wallet for image generation
+ * Fixed cost: 0.05 USD per image
+ */
+async function chargeImageBillingStep(
+  userId: string,
+  gameId: string,
+) {
+  "use step";
+
+  const PLAYKIT_API = process.env.NEXT_PUBLIC_ENVIRONMENT === 'STAGING'
+    ? 'https://lab-staging.playkit.ai'
+    : 'https://api.playkit.ai';
+
+  const billingPayload = {
+    userId,
+    gameId,
+    billingMode: 'call',
+    amountUsd: 0.05,
+    callCount: 1,
+    description: 'Mimo AI: Image Generation',
+  };
+
+  console.log("[chargeImageBillingStep] Charging wallet:", billingPayload);
+
+  try {
+    const response = await fetch(`${PLAYKIT_API}/api/service/charge-wallet`, {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${process.env.MACHINE_VERIFICATION_TOKEN}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(billingPayload),
+    });
+
+    if (!response.ok) {
+      const errorText = await response.text();
+      console.error("[chargeImageBillingStep] Failed to charge wallet:", response.status, errorText);
+      return { success: false, error: errorText };
+    }
+
+    const result = await response.json();
+    console.log("[chargeImageBillingStep] Wallet charged successfully:", result);
+    return { success: true, result };
+  } catch (error) {
+    console.error("[chargeImageBillingStep] Error charging wallet:", error);
+    return { success: false, error: error instanceof Error ? error.message : "Unknown error" };
+  }
+}
+
+/**
  * Billing step - charge user wallet for paid models
  */
 async function chargeBillingStep(
@@ -262,7 +312,8 @@ async function generateStep(
   messages: ModelMessage[],
   projectId: string,
   version: number,
-  modelConfig: ModelConfig
+  modelConfig: ModelConfig,
+  userId: string
 ): Promise<{
   text: string;
   toolCalls: Array<{ toolCallId: string; toolName: string; args: Record<string, unknown> }>;
@@ -272,6 +323,8 @@ async function generateStep(
   responseMessages?: ModelMessage[];
 }> {
   "use step";
+
+  console.log('[generateStep] Starting with version:', version, 'projectId:', projectId);
 
   // Get writable stream (writes SSE format strings)
   const writable = getWritable<string>();
@@ -605,7 +658,14 @@ async function generateStep(
         size?: "256x256" | "512x512" | "1024x1024";
       }) => {
         await ensureNewVersion();
-        return generateImageStep(projectId, workingVersion, prompt, path, size);
+        const result = await generateImageStep(projectId, workingVersion, prompt, path, size);
+
+        // Charge for image generation if successful
+        if (result.success) {
+          await chargeImageBillingStep(userId, projectId);
+        }
+
+        return result;
       },
     },
 
@@ -771,11 +831,18 @@ Be creative and specific. This will guide all visual assets for the game.`;
 
   console.log("[generateStep] Using model:", modelConfig.id, "isPaid:", modelConfig.isPaid);
 
+  // Remove generateImage tool for free models
+  const availableTools = modelConfig.isPaid
+    ? tools
+    : Object.fromEntries(
+        Object.entries(tools).filter(([key]) => key !== 'generateImage')
+      );
+
   const result = streamText({
     model,
     system: systemPrompt,
     messages,
-    tools,
+    tools: availableTools,
     stopWhen: stepCountIs(10),
     experimental_telemetry: {
       isEnabled: true,
@@ -894,7 +961,7 @@ export async function chatWorkflow(
   console.log("[chatWorkflow] Starting workflow for project:", projectId, "version:", version, "model:", modelConfig.id);
 
   // 1. Execute LLM generation step
-  const result = await generateStep(systemPrompt, messages, projectId, version, modelConfig);
+  const result = await generateStep(systemPrompt, messages, projectId, version, modelConfig, userId);
 
   console.log("[chatWorkflow] LLM generation completed:", {
     textLength: result.text?.length,

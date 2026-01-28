@@ -57,16 +57,20 @@ export async function POST(request: Request) {
     return new Response("Message not found", { status: 404 });
   }
 
-  // 获取回滚版本号
+  // 获取回滚版本号（消息发送时的版本，即 agent 将从此版本开始工作）
   const rollbackVersion = editedMessage.versionBefore ?? 0;
 
+  console.log('[chat/edit] Rolling back from message:', editedMessage.id, 'to version:', rollbackVersion);
+
   // 删除该消息及其之后的所有消息
-  await db.delete(messages).where(
+  const deleteResult = await db.delete(messages).where(
     and(
       eq(messages.projectId, projectId),
       gte(messages.createdAt, editedMessage.createdAt)
     )
   );
+
+  console.log('[chat/edit] Deleted messages from edit point onwards');
 
   // 更新项目版本号到回滚版本
   await db
@@ -76,6 +80,8 @@ export async function POST(request: Request) {
       updatedAt: new Date(),
     })
     .where(eq(projects.id, projectId));
+
+  console.log('[chat/edit] Updated project.currentVersion to:', rollbackVersion);
 
   return NextResponse.json({
     success: true,

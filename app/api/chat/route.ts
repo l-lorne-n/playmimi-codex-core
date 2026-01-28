@@ -17,21 +17,19 @@ const PLAYKIT_API = isProduction ? PLAYKIT_PRODUCTION : PLAYKIT_STAGING;
 // Cooldown period: 5 minutes (300 seconds)
 const COOLDOWN_MS = 5 * 60 * 1000;
 
-// Fetch balance from PlayKit API using clerk token
-async function fetchBalanceFromPlayKit(clerkToken: string): Promise<number | null> {
+// Fetch balance from PlayKit API using player token (read-only API, no token rotation)
+async function fetchBalanceFromPlayKit(playerToken: string): Promise<number | null> {
   try {
-    const response = await fetch(`${PLAYKIT_API}/api/auth/get-player-global-token`, {
-      method: 'POST',
+    const response = await fetch(`${PLAYKIT_API}/api/external/player-info`, {
       headers: {
-        'Authorization': `Bearer ${clerkToken}`,
-        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${playerToken}`,
       },
     });
 
     if (!response.ok) return null;
 
     const data = await response.json();
-    return data.balance ?? null;
+    return data.credits ?? null;
   } catch (err) {
     console.error('[fetchBalanceFromPlayKit] Error:', err);
     return null;
@@ -50,7 +48,7 @@ export const maxDuration = 600;
 
 export async function POST(request: Request) {
   // 验证用户身份
-  const { userId, getToken } = await auth();
+  const { userId } = await auth();
   if (!userId) {
     return new Response("Unauthorized", { status: 401 });
   }
@@ -139,12 +137,13 @@ export async function POST(request: Request) {
   }
 
   // Rate limiting check
-  // Fetch balance server-side from PlayKit for security
-  const clerkToken = await getToken();
+  // Fetch balance server-side from PlayKit using player token (read-only, no token rotation)
+  // The player token is passed from the frontend via X-Player-Token header
+  const playerToken = request.headers.get('X-Player-Token');
   let balance: number | null = null;
 
-  if (clerkToken) {
-    balance = await fetchBalanceFromPlayKit(clerkToken);
+  if (playerToken) {
+    balance = await fetchBalanceFromPlayKit(playerToken);
   }
 
   // Check if using a paid model with zero balance
@@ -236,6 +235,8 @@ export async function POST(request: Request) {
   // 启动 Workflow（可恢复的长流程）
   // 注意：数据库写入（保存 assistant 消息、更新版本号）现在在 workflow 内部完成
   // 使用 "use step" 指令确保这些操作具有持久性和自动重试能力
+  console.log("[chat] Starting workflow with version:", project.currentVersion, "fileCount:", fileList.length);
+
   const run = await start(chatWorkflow, [{
     messages: coreMessages,
     systemPrompt,
@@ -245,7 +246,7 @@ export async function POST(request: Request) {
     selectedModel,
   }]);
 
-  console.log("[chat] Workflow started, runId:", run.runId);
+  console.log("[chat] Workflow started, runId:", run.runId, "startingVersion:", project.currentVersion);
 
   // 返回可恢复的流式响应
   // x-workflow-run-id 允许客户端断线后恢复流
