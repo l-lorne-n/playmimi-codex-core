@@ -40,6 +40,7 @@ import { fetchAndStorePlayerToken, getStoredBalance } from '@/lib/playkit/auth';
 
 const PENDING_PROMPT_KEY = 'mimo_pending_prompt';
 const MODEL_SELECTED_KEY = 'mimo_model_selected';
+const MIMO_VISITED_KEY = 'mimo_has_visited';
 
 // Mimo 角色配置
 const MIMO_IDS = ['art', 'design', 'logic'] as const;
@@ -127,9 +128,11 @@ export default function HomePage() {
   const [rateLimitError, setRateLimitError] = useState<string | null>(null);
 
   // Mimo 互动状态
+  const [currentMimo, setCurrentMimo] = useState<MimoId>('design'); // 默认 design
   const [mimoClickCounts, setMimoClickCounts] = useState<Record<string, number>>({});
   const [mimoSquished, setMimoSquished] = useState<Record<string, boolean>>({});
   const [mimoSpeech, setMimoSpeech] = useState<{ id: string; text: string } | null>(null);
+  const hasInitializedMimoRef = useRef(false);
 
   // 初始化模型选择：首次访问默认 Mimo Tiny+，后续使用用户选择
   useEffect(() => {
@@ -141,6 +144,23 @@ export default function HomePage() {
       setSelectedModel(savedModel as ModelId);
     }
     // 首次访问不存在 savedModel，保持默认的 'gemini-3-flash-paid' (Mimo Tiny+)
+  }, []);
+
+  // 初始化 Mimo：首次访问显示 design，后续随机
+  useEffect(() => {
+    if (hasInitializedMimoRef.current) return;
+    hasInitializedMimoRef.current = true;
+
+    const hasVisited = localStorage.getItem(MIMO_VISITED_KEY);
+    if (hasVisited) {
+      // 非首次访问，随机选择一个 mimo
+      const randomIndex = Math.floor(Math.random() * MIMO_IDS.length);
+      setCurrentMimo(MIMO_IDS[randomIndex]);
+    } else {
+      // 首次访问，显示 design 并标记已访问
+      setCurrentMimo('design');
+      localStorage.setItem(MIMO_VISITED_KEY, 'true');
+    }
   }, []);
 
   // 循环切换游戏创意
@@ -630,34 +650,32 @@ export default function HomePage() {
           <div className="flex flex-col items-center justify-center px-3 md:px-4 py-8 md:py-16 min-h-[40vh] md:min-h-[60vh]">
             <div className="w-full max-w-2xl">
               <div className="text-center mb-6 md:mb-8">
-                <div className="flex justify-center items-end gap-2 md:gap-4 mb-4">
-                  {MIMO_IDS.map((mimoId) => (
-                    <div key={mimoId} className="relative">
-                      {/* 气泡对话框 */}
-                      {mimoSpeech?.id === mimoId && (
-                        <div className="absolute -top-12 left-1/2 -translate-x-1/2 bg-white border border-zinc-200 rounded-lg px-3 py-1.5 shadow-md whitespace-nowrap text-sm text-zinc-700 animate-in fade-in zoom-in-95 duration-200">
-                          {mimoSpeech.text}
-                          <div className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-2 h-2 bg-white border-r border-b border-zinc-200 rotate-45" />
-                        </div>
-                      )}
-                      <button
-                        onClick={() => handleMimoClick(mimoId)}
-                        className="focus:outline-none transition-transform duration-200 origin-bottom"
-                        style={{
-                          transform: mimoSquished[mimoId] ? 'scaleY(0.7) scaleX(1.15)' : 'scaleY(1) scaleX(1)',
-                        }}
-                      >
-                        <Image
-                          src={MIMO_SRCS[mimoId]}
-                          alt={`Mimo ${mimoId}`}
-                          width={80}
-                          height={80}
-                          className="h-12 md:h-16 w-auto select-none"
-                          draggable={false}
-                        />
-                      </button>
-                    </div>
-                  ))}
+                <div className="flex justify-center items-end mb-4">
+                  <div className="relative">
+                    {/* 气泡对话框 */}
+                    {mimoSpeech?.id === currentMimo && (
+                      <div className="absolute -top-12 left-1/2 -translate-x-1/2 bg-white border border-zinc-200 rounded-lg px-3 py-1.5 shadow-md whitespace-nowrap text-sm text-zinc-700 animate-in fade-in zoom-in-95 duration-200">
+                        {mimoSpeech.text}
+                        <div className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-2 h-2 bg-white border-r border-b border-zinc-200 rotate-45" />
+                      </div>
+                    )}
+                    <button
+                      onClick={() => handleMimoClick(currentMimo)}
+                      className="focus:outline-none transition-transform duration-200 origin-bottom"
+                      style={{
+                        transform: mimoSquished[currentMimo] ? 'scaleY(0.7) scaleX(1.15)' : 'scaleY(1) scaleX(1)',
+                      }}
+                    >
+                      <Image
+                        src={MIMO_SRCS[currentMimo]}
+                        alt={`Mimo ${currentMimo}`}
+                        width={80}
+                        height={80}
+                        className="h-16 md:h-20 w-auto select-none"
+                        draggable={false}
+                      />
+                    </button>
+                  </div>
                 </div>
                 <h1 className="text-2xl md:text-3xl font-semibold text-zinc-900 mb-2 font-title">
                 {t('home.title')}

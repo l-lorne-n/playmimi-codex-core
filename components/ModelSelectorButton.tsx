@@ -9,7 +9,13 @@ import {
   PopoverTrigger,
 } from '@/components/ui/popover';
 import { MODELS, type ModelId, type ModelConfig, getAvailableModels, isModelFree } from '@/lib/models/config';
-import { Check, ChevronDown } from 'lucide-react';
+import { Check, ChevronDown, AlertCircle } from 'lucide-react';
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 
 // 模型标签组件
@@ -62,14 +68,36 @@ export function ModelSelectorButton({
   return (
     <div className="flex items-center gap-2">
       {isFreeModel && paidModel && (
-        <button
-          onClick={() => onModelChange(paidModel.id as ModelId)}
-          disabled={disabled}
-          className="text-[11px] text-zinc-500 hover:text-zinc-700 transition-colors"
-        >
-          {t('chat.noImageGeneration')}，
-          <span className="text-blue-600 hover:underline">{t('chat.upgradeToPaid')}</span>
-        </button>
+        <>
+          {/* 宽屏显示完整文字 */}
+          <button
+            onClick={() => onModelChange(paidModel.id as ModelId)}
+            disabled={disabled}
+            className="hidden sm:block text-[11px] text-zinc-500 hover:text-zinc-700 transition-colors"
+          >
+            {t('chat.noImageGeneration')}，
+            <span className="text-blue-600 hover:underline">{t('chat.upgradeToPaid')}</span>
+          </button>
+          {/* 窄屏显示图标 + tooltip */}
+          <TooltipProvider delayDuration={0}>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  onClick={() => onModelChange(paidModel.id as ModelId)}
+                  disabled={disabled}
+                  className="sm:hidden p-1 text-amber-500 hover:text-amber-600 transition-colors"
+                >
+                  <AlertCircle className="h-4 w-4" />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent side="top" className="max-w-[200px] text-center">
+                <p className="text-xs">
+                  {t('chat.noImageGeneration')}，{t('chat.upgradeToPaid')}
+                </p>
+              </TooltipContent>
+            </Tooltip>
+          </TooltipProvider>
+        </>
       )}
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
