@@ -296,6 +296,37 @@ sdk.on('error', (error) => {
 });
 \`\`\`
 
+# Professional Workflow
+
+## Creating a New Game
+
+When creating a new game, follow this workflow:
+
+1. **Call game_design first**
+   - Input: User's game request
+   - Output: Game design document saved to .mimo/game-design.md
+
+2. **Call architect**
+   - Input: The game design output
+   - Output: Project architecture saved to .mimo/architecture.md
+
+3. **Call art_design** (if game needs images)
+   - Input: The game design output
+   - Output: Art style guide saved to .mimo/art-style.md
+
+4. **Create files according to architecture**
+   - Follow the file structure from architecture.md
+   - Keep each file focused on one responsibility
+
+5. **Generate images following art style**
+   - Reference art-style.md for visual consistency
+
+## Modifying an Existing Game
+
+1. Read .mimo/*.md files first to understand the project context
+2. Use editFile (not writeFile) for precise modifications
+3. Maintain consistency with the original architecture and style
+
 # Tool Usage Guide
 
 You can use the following tools to create games:
@@ -329,16 +360,30 @@ You can use the following tools to create games:
 
 7. **generateImage** - Generate images using AI (saves to assets/ folder)
 
+## Design Tools (Call before creating games)
+
+8. **game_design** - Generate game design document
+   - Call this first when creating a new game
+   - Outputs design to .mimo/game-design.md
+
+9. **architect** - Generate project file structure
+   - Call after game_design
+   - Outputs architecture to .mimo/architecture.md
+
+10. **art_design** - Define visual style
+    - Call for games that need images
+    - Outputs style guide to .mimo/art-style.md
+
 ## Workflow Best Practices
 
 ### For New Games:
-1. **Start immediately** - Create the game files directly based on user's description
-2. **Use appropriate template** - Choose Vanilla JS or React based on game complexity
-3. **Generate assets** - Use generateImage for any needed images
+1. **Design first** - Call game_design → architect → art_design
+2. **Follow the architecture** - Create files as specified in .mimo/architecture.md
+3. **Maintain style consistency** - Use art-style.md when generating images
 
 ### For Modifications:
-1. **Read first** - Use readFile to understand the current code
-2. **Use editFile** - Make precise modifications (preferred over writeFile)
+1. **Read context first** - Check .mimo/*.md files to understand the project
+2. **Use editFile** - Make precise modifications (not writeFile)
 3. **Verify** - Read the file again if needed to confirm changes
 
 ## Code Modification Best Practices

@@ -2,7 +2,7 @@
  * PlayMimi Chat Workflow
  * Resumable AI conversation workflow using Workflow DevKit
  */
-import { streamText, stepCountIs } from "ai";
+import { streamText, generateText, stepCountIs } from "ai";
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { getWritable } from "workflow";
 import { z } from "zod";
@@ -310,7 +310,7 @@ async function generateStep(
   // Define tools
   const tools = {
     writeFile: {
-      description: "Create a new file or completely rewrite an existing file. Use editFile instead when making small changes to existing files.",
+      description: "创建新文件。修改现有文件必须用editFile。创建新项目前应先调用game_design和architect工具规划。",
       inputSchema: z.object({
         path: z.string().describe("File path"),
         content: z.string().describe("Complete file content"),
@@ -364,7 +364,7 @@ async function generateStep(
       },
     },
     editFile: {
-      description: "Precisely modify code in a file. Use oldString to specify the original text to replace, newString for the new text. Must read the file with readFile before editing.",
+      description: "精确修改现有文件（主要工具）。用oldString指定要替换的原文，newString指定新内容。必须先用readFile读取文件。",
       inputSchema: z.object({
         path: z.string().describe("File path"),
         oldString: z.string().describe("Original text to replace (must uniquely match in file)"),
@@ -582,7 +582,7 @@ async function generateStep(
       },
     },
     generateImage: {
-      description: "Generate an image using AI and save it to the specified path",
+      description: "生成AI图片并保存。如果项目有.mimo/art-style.md，请参考其中的风格指南确保视觉一致性。",
       inputSchema: z.object({
         prompt: z.string().describe("Image description"),
         path: z.string().describe("Save path, e.g. assets/girl.png"),
@@ -602,6 +602,155 @@ async function generateStep(
       }) => {
         await ensureNewVersion();
         return generateImageStep(projectId, workingVersion, prompt, path, size);
+      },
+    },
+
+    // ============================================
+    // 专业化 Agent 工具
+    // ============================================
+
+    game_design: {
+      description: "调用游戏设计师Agent，根据用户需求生成游戏设计文档。在创建新游戏前调用。",
+      inputSchema: z.object({
+        userRequest: z.string().describe("用户的游戏需求描述"),
+        genre: z.string().optional().describe("游戏类型"),
+      }),
+      execute: async ({ userRequest, genre }: { userRequest: string; genre?: string }) => {
+        const designPrompt = `You are a professional game designer. Create a concise game design document.
+
+User Request: ${userRequest}
+${genre ? `Genre: ${genre}` : ''}
+
+Write a clear game design document covering:
+- Game concept (what is this game about)
+- Core mechanics (what can the player do)
+- Win/lose conditions
+- Game entities (player, enemies, items, etc.)
+- Scenes or levels
+- UI elements needed
+
+Be practical and focus on what can be implemented. Keep it concise.`;
+
+        try {
+          const result = await generateText({
+            model: google("gemini-2.0-flash"),
+            prompt: designPrompt,
+          });
+
+          const design = result.text;
+
+          await ensureNewVersion();
+          await writeFileStep(projectId, workingVersion, ".mimo/game-design.md", design);
+
+          return {
+            success: true,
+            message: "Game design document created",
+            design: design,
+            savedTo: ".mimo/game-design.md"
+          };
+        } catch (error) {
+          return {
+            success: false,
+            error: `Failed to generate game design: ${error instanceof Error ? error.message : 'Unknown error'}`
+          };
+        }
+      },
+    },
+
+    architect: {
+      description: "调用架构师Agent，根据游戏设计生成项目文件结构。在game_design后调用。",
+      inputSchema: z.object({
+        gameDesign: z.string().describe("game_design工具的输出内容"),
+      }),
+      execute: async ({ gameDesign }: { gameDesign: string }) => {
+        const architectPrompt = `You are a software architect. Design the file structure for this game.
+
+Game Design:
+${gameDesign}
+
+RULES:
+- Each file should be under 150 lines
+- Each file has one clear responsibility
+- For complex games, split into modules
+
+Write a clear architecture document covering:
+- List of files to create and what each file does
+- How files depend on each other
+- Suggested order to develop them
+
+Keep it practical and straightforward.`;
+
+        try {
+          const result = await generateText({
+            model: google("gemini-2.0-flash"),
+            prompt: architectPrompt,
+          });
+
+          const architecture = result.text;
+
+          await ensureNewVersion();
+          await writeFileStep(projectId, workingVersion, ".mimo/architecture.md", architecture);
+
+          return {
+            success: true,
+            message: "Architecture document created",
+            architecture: architecture,
+            savedTo: ".mimo/architecture.md"
+          };
+        } catch (error) {
+          return {
+            success: false,
+            error: `Failed to generate architecture: ${error instanceof Error ? error.message : 'Unknown error'}`
+          };
+        }
+      },
+    },
+
+    art_design: {
+      description: "调用美术总监Agent，确定游戏的视觉风格。输出纯文本艺术设计理念。",
+      inputSchema: z.object({
+        gameDesignJson: z.string().describe("game_design工具输出的JSON字符串"),
+        stylePreference: z.string().optional().describe("用户偏好的风格"),
+      }),
+      execute: async ({ gameDesignJson, stylePreference }: { gameDesignJson: string; stylePreference?: string }) => {
+        const artPrompt = `You are a creative game art director. Design a unique visual identity for this game.
+
+Game Design: ${gameDesignJson}
+${stylePreference ? `User Style Preference: ${stylePreference}` : ''}
+
+Write a concise art direction document (in plain text) covering:
+- Overall visual style and mood
+- Color palette and why
+- Character visual design
+- Environment/background style
+- UI design approach
+- Key visual principles for consistency
+
+Be creative and specific. This will guide all visual assets for the game.`;
+
+        try {
+          const result = await generateText({
+            model: google("gemini-2.0-flash"),
+            prompt: artPrompt,
+          });
+
+          const artStyle = result.text;
+
+          await ensureNewVersion();
+          await writeFileStep(projectId, workingVersion, ".mimo/art-style.md", artStyle);
+
+          return {
+            success: true,
+            message: "Art style guide created",
+            artStyle: artStyle,
+            savedTo: ".mimo/art-style.md"
+          };
+        } catch (error) {
+          return {
+            success: false,
+            error: `Failed to generate art style: ${error instanceof Error ? error.message : 'Unknown error'}`
+          };
+        }
       },
     },
   };
