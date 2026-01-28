@@ -37,6 +37,18 @@ export async function writeFile(
 }
 
 /**
+ * Strip data URL prefix from base64 string if present
+ * e.g., "data:image/png;base64,iVBOR..." -> "iVBOR..."
+ */
+function stripDataUrlPrefix(base64: string): string {
+  const dataUrlMatch = base64.match(/^data:[^;]+;base64,(.+)$/);
+  if (dataUrlMatch) {
+    return dataUrlMatch[1];
+  }
+  return base64;
+}
+
+/**
  * 上传二进制文件到 Blob（从 base64 数据）
  * @param filePath 完整文件路径，由调用者决定（如 "assets/girl.png" 或 "images/bg.jpg"）
  * @returns 公开 URL
@@ -48,8 +60,25 @@ export async function writeBinaryFile(
   base64Data: string,
   mimeType: string
 ): Promise<string> {
+  // Strip data URL prefix if present (safety measure)
+  const cleanBase64 = stripDataUrlPrefix(base64Data);
+
+  // Remove any whitespace/newlines from base64 string
+  const trimmedBase64 = cleanBase64.replace(/\s/g, '');
+
+  // Validate base64 format (basic check)
+  if (trimmedBase64.length === 0) {
+    console.error(`[blob] Empty base64 data for ${filePath}`);
+    throw new Error('Empty base64 data');
+  }
+
   // 转换 base64 为 Buffer
-  const buffer = Buffer.from(base64Data, 'base64');
+  const buffer = Buffer.from(trimmedBase64, 'base64');
+
+  // Validate buffer is not empty
+  if (buffer.length === 0) {
+    throw new Error('Empty image data');
+  }
 
   // 检查文件大小 (最大 10MB)
   const maxSize = 10 * 1024 * 1024;
@@ -66,7 +95,7 @@ export async function writeBinaryFile(
     allowOverwrite: true,
   });
 
-  console.log(`[blob] Binary file uploaded: ${filePath} -> ${blob.url}`);
+  console.log(`[blob] Binary file uploaded: ${filePath} -> ${blob.url}, size: ${buffer.length} bytes`);
 
   return blob.url;
 }

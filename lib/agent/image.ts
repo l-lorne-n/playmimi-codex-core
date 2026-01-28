@@ -7,6 +7,18 @@ const google = createGoogleGenerativeAI({
   apiKey: process.env.GOOGLE_AI_API_KEY,
 });
 
+/**
+ * Strip data URL prefix from base64 string if present
+ * e.g., "data:image/png;base64,iVBOR..." -> "iVBOR..."
+ */
+function stripDataUrlPrefix(base64: string): string {
+  const dataUrlMatch = base64.match(/^data:[^;]+;base64,(.+)$/);
+  if (dataUrlMatch) {
+    return dataUrlMatch[1];
+  }
+  return base64;
+}
+
 // Supported aspect ratio types
 type AspectRatio = '1:1' | '16:9' | '9:16' | '3:4' | '4:3' | '2:3' | '3:2' | '4:5' | '5:4' | '21:9';
 
@@ -69,9 +81,11 @@ export async function generateImage(
   if (result.files && result.files.length > 0) {
     for (const file of result.files) {
       if (file.mediaType.startsWith('image/')) {
-        console.log(`[generateImage] Image generated, mimeType: ${file.mediaType}, size: ${file.base64.length} chars`);
+        // Strip data URL prefix if present (e.g., "data:image/png;base64,...")
+        const cleanBase64 = stripDataUrlPrefix(file.base64);
+        console.log(`[generateImage] Image generated, mimeType: ${file.mediaType}, size: ${cleanBase64.length} chars`);
         return {
-          base64: file.base64,
+          base64: cleanBase64,
           mimeType: file.mediaType,
         };
       }
@@ -116,9 +130,11 @@ Style: modern, playful, game-like aesthetic. No text in the image.`;
   if (result.files && result.files.length > 0) {
     for (const file of result.files) {
       if (file.mediaType.startsWith('image/')) {
+        // Strip data URL prefix if present
+        const cleanBase64 = stripDataUrlPrefix(file.base64);
         console.log(`[generateCoverImage] Cover generated, mimeType: ${file.mediaType}`);
         return {
-          base64: file.base64,
+          base64: cleanBase64,
           mimeType: file.mediaType,
         };
       }
