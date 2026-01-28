@@ -974,17 +974,20 @@ export function ChatWindow({
       <div className="border-t border-zinc-200 p-4">
         <div className="max-w-3xl mx-auto">
           {/* Balance/Cooldown warning message */}
-          {balance !== undefined && balance !== null && balance <= 0 && (
+          {/* Show insufficient balance for paid models when balance <= 0 */}
+          {balance !== undefined && balance !== null && balance <= 0 && !isModelFree(selectedModel) && (
             <div className="mb-3">
-              {!isModelFree(selectedModel) ? (
-                <div className="text-sm text-amber-600 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
-                  {t('chat.insufficientBalance')}
-                </div>
-              ) : countdown > 0 ? (
-                <div className="text-sm text-blue-600 bg-blue-50 border border-blue-200 rounded-lg px-3 py-2">
-                  {t('chat.cooldownMessage', { seconds: countdown })}
-                </div>
-              ) : null}
+              <div className="text-sm text-amber-600 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+                {t('chat.insufficientBalance')}
+              </div>
+            </div>
+          )}
+          {/* Show cooldown for free models (regardless of balance) */}
+          {isModelFree(selectedModel) && countdown > 0 && (
+            <div className="mb-3">
+              <div className="text-sm text-blue-600 bg-blue-50 border border-blue-200 rounded-lg px-3 py-2">
+                {t('chat.cooldownMessage', { seconds: countdown })}
+              </div>
             </div>
           )}
           <div className="relative border border-zinc-200 rounded-xl focus-within:border-zinc-400 focus-within:ring-1 focus-within:ring-zinc-400">
@@ -999,7 +1002,7 @@ export function ChatWindow({
               }}
               placeholder={t('chat.inputPlaceholder')}
               className="min-h-[80px] resize-none border-0 focus-visible:ring-0 rounded-xl pr-4 pb-14"
-              disabled={isLoading || (balance !== undefined && balance !== null && balance <= 0 && (!isModelFree(selectedModel) || countdown > 0))}
+              disabled={isLoading || (balance !== undefined && balance !== null && balance <= 0 && !isModelFree(selectedModel)) || (isModelFree(selectedModel) && countdown > 0)}
             />
             <div className="absolute bottom-3 right-3 flex items-center gap-2">
               {inputSlot}
@@ -1017,7 +1020,7 @@ export function ChatWindow({
                 <Button
                   size="icon"
                   onClick={handleSend}
-                  disabled={!input.trim() || (balance !== undefined && balance !== null && balance <= 0 && (!isModelFree(selectedModel) || countdown > 0))}
+                  disabled={!input.trim() || (balance !== undefined && balance !== null && balance <= 0 && !isModelFree(selectedModel)) || (isModelFree(selectedModel) && countdown > 0)}
                   className="h-8 w-8 rounded-lg"
                 >
                   <Send className="h-4 w-4" />

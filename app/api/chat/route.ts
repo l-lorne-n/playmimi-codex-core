@@ -14,8 +14,8 @@ const PLAYKIT_STAGING = 'https://lab-staging.playkit.ai';
 const isProduction = process.env.NEXT_PUBLIC_ENVIRONMENT !== 'STAGING';
 const PLAYKIT_API = isProduction ? PLAYKIT_PRODUCTION : PLAYKIT_STAGING;
 
-// Cooldown period: 5 minutes (300 seconds)
-const COOLDOWN_MS = 5 * 60 * 1000;
+// Cooldown period: 3 minutes (180 seconds)
+const COOLDOWN_MS = 3 * 60 * 1000;
 
 // Fetch balance from PlayKit API using clerk token
 async function fetchBalanceFromPlayKit(clerkToken: string): Promise<number | null> {
@@ -138,7 +138,7 @@ export async function POST(request: Request) {
     return new Response("Forbidden", { status: 403 });
   }
 
-  // Rate limiting check for zero-balance users
+  // Rate limiting check
   // Fetch balance server-side from PlayKit for security
   const clerkToken = await getToken();
   let balance: number | null = null;
@@ -147,17 +147,16 @@ export async function POST(request: Request) {
     balance = await fetchBalanceFromPlayKit(clerkToken);
   }
 
-  // If balance is 0 or below, apply rate limiting
-  if (balance !== null && balance <= 0) {
-    // Check if selected model is a paid model
-    if (!isModelFree(selectedModel)) {
-      return Response.json(
-        { error: 'insufficient_balance', message: 'Please top up or switch to a free model' },
-        { status: 402 }
-      );
-    }
+  // Check if using a paid model with zero balance
+  if (balance !== null && balance <= 0 && !isModelFree(selectedModel)) {
+    return Response.json(
+      { error: 'insufficient_balance', message: 'Please top up or switch to a free model' },
+      { status: 402 }
+    );
+  }
 
-    // For free models, check cooldown
+  // For free models, always apply cooldown (regardless of balance)
+  if (isModelFree(selectedModel)) {
     const rateLimit = await db.query.userRateLimits.findFirst({
       where: eq(userRateLimits.userId, userId),
     });

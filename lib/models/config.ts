@@ -17,6 +17,19 @@ export const MODELS = {
     gatewayOnly: false,
     hidden: false,
   },
+  'gemini-3-flash-paid': {
+    id: 'gemini-3-flash-paid',
+    displayName: 'Mimo Tiny+',
+    provider: 'google',
+    gatewayId: 'google/gemini-3-flash',
+    googleSdkId: 'gemini-3-flash-preview',
+    isPaid: true,
+    labelType: 'paid' as const, // 付费
+    inputCostUsdPerMtok: 0.50,
+    outputCostUsdPerMtok: 3.00,
+    gatewayOnly: false,
+    hidden: false,
+  },
   'gemini-3-pro': {
     id: 'gemini-3-pro',
     displayName: 'Mimo Neo',

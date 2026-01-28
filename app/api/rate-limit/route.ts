@@ -3,8 +3,8 @@ import { auth } from '@clerk/nextjs/server';
 import { db, userRateLimits } from '@/lib/db';
 import { eq } from 'drizzle-orm';
 
-// Cooldown period: 5 minutes (300 seconds)
-const COOLDOWN_MS = 5 * 60 * 1000;
+// Cooldown period: 3 minutes (180 seconds)
+const COOLDOWN_MS = 3 * 60 * 1000;
 
 export async function GET(request: NextRequest) {
   const { userId } = await auth();

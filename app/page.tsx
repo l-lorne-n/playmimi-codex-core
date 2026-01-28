@@ -251,14 +251,14 @@ export default function HomePage() {
   async function submitProject(prompt: string, model: ModelId = selectedModel) {
     if (!prompt.trim() || isCreating) return;
 
-    // Check rate limiting for zero-balance users
-    if (balance !== null && balance <= 0) {
-      if (!isModelFree(model)) {
-        setRateLimitError(t('chat.insufficientBalance'));
-        return;
-      }
+    // Check if using paid model with zero balance
+    if (balance !== null && balance <= 0 && !isModelFree(model)) {
+      setRateLimitError(t('chat.insufficientBalance'));
+      return;
+    }
 
-      // Check cooldown for free models
+    // Check cooldown for free models (regardless of balance)
+    if (isModelFree(model)) {
       const remaining = await fetchCooldownState();
       if (remaining > 0) {
         setCooldownSeconds(remaining);

@@ -39,7 +39,7 @@ import { getStoredToken, getStoredBalance, fetchAndStorePlayerToken, normalizePl
 import { PublishPopover } from '@/components/PublishPopover';
 import Image from 'next/image';
 import { ModelSelectorButton } from '@/components/ModelSelectorButton';
-import { DEFAULT_MODEL, type ModelId } from '@/lib/models/config';
+import { DEFAULT_MODEL, type ModelId, isModelFree } from '@/lib/models/config';
 import { AnimatePresence, motion } from 'motion/react';
 
 interface Project {
@@ -601,12 +601,8 @@ if (typeof localStorage !== 'undefined') {
     initPlayKit();
   }, [isSignedIn, isLoaded, getToken]);
 
-  // Fetch cooldown state when balance is 0 or below
+  // Fetch cooldown state for free models (applies regardless of balance)
   const fetchCooldownState = useCallback(async () => {
-    if (balance === null || balance > 0) {
-      setCooldownSeconds(0);
-      return;
-    }
     try {
       const res = await fetch('/api/rate-limit');
       if (res.ok) {
@@ -616,13 +612,16 @@ if (typeof localStorage !== 'undefined') {
     } catch (err) {
       console.error('[fetchCooldownState] Failed:', err);
     }
-  }, [balance]);
+  }, []);
 
+  // Fetch cooldown when using free model
   useEffect(() => {
-    if (balance !== null && balance <= 0) {
+    if (isModelFree(selectedModel)) {
       fetchCooldownState();
+    } else {
+      setCooldownSeconds(0);
     }
-  }, [balance, fetchCooldownState]);
+  }, [selectedModel, fetchCooldownState]);
 
   // 未登录
   if (isLoaded && !isSignedIn) {
@@ -918,8 +917,8 @@ if (typeof localStorage !== 'undefined') {
                 if (firstUserMessage && !hasTitleGeneratedRef.current) {
                   generateTitle(firstUserMessage);
                 }
-                // Refresh cooldown state after message is sent
-                if (balance !== null && balance <= 0) {
+                // Refresh cooldown state after message is sent (for free models)
+                if (isModelFree(selectedModel)) {
                   fetchCooldownState();
                 }
                 setTimeout(async () => {
