@@ -1,16 +1,17 @@
 'use client';
 
-import { useMemo, useState, useEffect } from 'react';
+import { useMemo, useState, useEffect, useCallback } from 'react';
 import { useTranslations } from 'next-intl';
 import {
   SandpackProvider,
   SandpackPreview,
   SandpackConsole,
   useSandpackConsole,
+  useSandpack,
 } from '@codesandbox/sandpack-react';
 import { motion, AnimatePresence } from '@/components/ui/motion';
 import { Skeleton } from '@/components/ui/skeleton';
-import { AlertCircle } from 'lucide-react';
+import { AlertCircle, Download } from 'lucide-react';
 
 interface GamePreviewProps {
   files: {
@@ -24,6 +25,49 @@ interface GamePreviewProps {
   className?: string;
   isUpdating?: boolean;
   showConsole?: boolean;
+  showDownload?: boolean;
+  projectTitle?: string;
+}
+
+// 内部组件：下载按钮（必须在 SandpackProvider 内部）
+function DownloadButton({ projectTitle }: { projectTitle: string }) {
+  const { sandpack } = useSandpack();
+  const t = useTranslations();
+  const [isDownloading, setIsDownloading] = useState(false);
+
+  const handleDownload = useCallback(async () => {
+    setIsDownloading(true);
+    try {
+      const JSZip = (await import('jszip')).default;
+      const { saveAs } = await import('file-saver');
+
+      const zip = new JSZip();
+
+      Object.entries(sandpack.files).forEach(([filePath, file]) => {
+        const relativePath = filePath.startsWith('/') ? filePath.slice(1) : filePath;
+        zip.file(relativePath, file.code);
+      });
+
+      const blob = await zip.generateAsync({ type: 'blob' });
+      const safeName = projectTitle.replace(/[^a-zA-Z0-9\u4e00-\u9fff_-]/g, '_').slice(0, 50) || 'project';
+      saveAs(blob, `${safeName}.zip`);
+    } catch (err) {
+      console.error('Failed to download project:', err);
+    } finally {
+      setIsDownloading(false);
+    }
+  }, [sandpack.files, projectTitle]);
+
+  return (
+    <button
+      onClick={handleDownload}
+      disabled={isDownloading}
+      className="p-1.5 rounded text-zinc-400 hover:text-white hover:bg-zinc-700 transition-colors disabled:opacity-50"
+      title={t('common.download')}
+    >
+      <Download className="h-4 w-4" />
+    </button>
+  );
 }
 
 // 内部组件：使用 useSandpackConsole hook 监听错误
@@ -34,6 +78,8 @@ function SandpackContent({
   setIsLoaded,
   isUpdating,
   showConsole,
+  showDownload,
+  projectTitle,
 }: {
   activeTab: 'preview' | 'console';
   setActiveTab: (tab: 'preview' | 'console') => void;
@@ -41,6 +87,8 @@ function SandpackContent({
   setIsLoaded: (loaded: boolean) => void;
   isUpdating?: boolean;
   showConsole: boolean;
+  showDownload?: boolean;
+  projectTitle?: string;
 }) {
   const t = useTranslations();
   const { logs } = useSandpackConsole({ resetOnPreviewRestart: true });
@@ -133,24 +181,29 @@ function SandpackContent({
           )}
         </motion.button>
 
-        {/* 更新指示器 */}
-        <AnimatePresence>
-          {isUpdating && (
-            <motion.div
-              initial={{ opacity: 0, scale: 0.8 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.8 }}
-              className="ml-auto mr-2 flex items-center gap-2 text-xs text-blue-400"
-            >
+        {/* 右侧：更新指示器 + 下载按钮 */}
+        <div className="ml-auto flex items-center gap-1 mr-1">
+          <AnimatePresence>
+            {isUpdating && (
               <motion.div
-                className="w-2 h-2 bg-blue-400 rounded-full"
-                animate={{ opacity: [1, 0.3, 1] }}
-                transition={{ duration: 1, repeat: Infinity }}
-              />
-              {t('gamePreview.updating')}
-            </motion.div>
+                initial={{ opacity: 0, scale: 0.8 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.8 }}
+                className="flex items-center gap-2 text-xs text-blue-400 mr-1"
+              >
+                <motion.div
+                  className="w-2 h-2 bg-blue-400 rounded-full"
+                  animate={{ opacity: [1, 0.3, 1] }}
+                  transition={{ duration: 1, repeat: Infinity }}
+                />
+                {t('gamePreview.updating')}
+              </motion.div>
+            )}
+          </AnimatePresence>
+          {showDownload && projectTitle && (
+            <DownloadButton projectTitle={projectTitle} />
           )}
-        </AnimatePresence>
+        </div>
       </div>
 
       {/* 内容区 */}
@@ -196,7 +249,7 @@ function SandpackContent({
   );
 }
 
-export function GamePreview({ files, className, isUpdating, showConsole = true }: GamePreviewProps) {
+export function GamePreview({ files, className, isUpdating, showConsole = true, showDownload, projectTitle }: GamePreviewProps) {
   const t = useTranslations();
   const [isLoaded, setIsLoaded] = useState(false);
   const [activeTab, setActiveTab] = useState<'preview' | 'console'>('preview');
@@ -364,6 +417,8 @@ console.log('🎮 Mimo - Waiting for game generation...');`,
             setIsLoaded={setIsLoaded}
             isUpdating={isUpdating}
             showConsole={showConsole}
+            showDownload={showDownload}
+            projectTitle={projectTitle}
           />
         </div>
       </SandpackProvider>

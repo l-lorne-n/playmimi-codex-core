@@ -61,7 +61,8 @@
     "confirm": "Confirm",
     "rename": "Rename",
     "renameDescription": "Enter a new project name",
-    "projectName": "Project name"
+    "projectName": "Project name",
+    "download": "Download Project"
   },
   "home": {
     "title": "What AI game do you want to make?",

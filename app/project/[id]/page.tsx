@@ -1069,6 +1069,8 @@ if (typeof localStorage !== 'undefined') {
                   files={gameFiles}
                   isUpdating={isUpdatingPreview}
                   className="flex-1 min-h-0"
+                  showDownload
+                  projectTitle={project?.title}
                 />
               </>
             ) : (
@@ -1125,6 +1127,8 @@ if (typeof localStorage !== 'undefined') {
                   files={gameFiles}
                   isUpdating={isUpdatingPreview}
                   className="h-full"
+                  showDownload
+                  projectTitle={project?.title}
                 />
               </div>
             </div>
@@ -1173,6 +1177,8 @@ if (typeof localStorage !== 'undefined') {
               files={gameFiles}
               isUpdating={isUpdatingPreview}
               className="h-full"
+              showDownload
+              projectTitle={project?.title}
             />
           </div>
         </div>
