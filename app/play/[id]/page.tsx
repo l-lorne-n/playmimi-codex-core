@@ -77,9 +77,24 @@ export default function PlayPage({
         return;
       }
 
-      // 防止重复获取
+      // 防止重复获取（StrictMode 可能触发两次）
       if (hasFetchedTokenRef.current) {
-        setTokenReady(true);
+        console.log('[PlayPage] Fetch already in progress, polling for token');
+        // 轮询等待 token 存储完成
+        const checkToken = setInterval(() => {
+          const token = getStoredToken();
+          if (token) {
+            console.log('[PlayPage] Token now available');
+            clearInterval(checkToken);
+            setTokenReady(true);
+          }
+        }, 100);
+        // 最多等待 10 秒
+        setTimeout(() => {
+          clearInterval(checkToken);
+          console.log('[PlayPage] Timeout waiting for token');
+          setTokenReady(true);
+        }, 10000);
         return;
       }
       hasFetchedTokenRef.current = true;
@@ -90,10 +105,9 @@ export default function PlayPage({
         if (clerkToken) {
           await fetchAndStorePlayerToken(clerkToken);
         }
+        setTokenReady(true);
       } catch (err) {
         console.error('[PlayPage] Failed to fetch token:', err);
-      } finally {
-        setTokenReady(true);
       }
     }
     initToken();
@@ -241,16 +255,25 @@ export default function PlayPage({
 
     // 注入 shared_token 到 JS 代码中（Sandpack iframe 有独立的 localStorage）
     const sharedToken = getStoredToken();
-    console.log('[PlayPage] sharedToken:', sharedToken ? 'exists' : 'null', 'files.js:', !!files.js);
-    if (files.js && sharedToken) {
+    console.log('[PlayPage] sharedToken:', sharedToken ? 'exists' : 'null', 'files.js:', !!files.js, 'files[App.js]:', !!files['App.js']);
+
+    if (sharedToken) {
       const tokenInjection = `// PlayKit Auth Token Injection
 if (typeof localStorage !== 'undefined') {
   localStorage.setItem('shared_token', ${JSON.stringify(sharedToken)});
 }
 `;
-      files.js = tokenInjection + files.js;
-      console.log('[PlayPage] Token injected successfully');
-    } else if (files.js && !sharedToken) {
+      // 注入到普通 JS 游戏
+      if (files.js) {
+        files.js = tokenInjection + files.js;
+        console.log('[PlayPage] Token injected to script.js');
+      }
+      // 注入到 React 游戏
+      if (files['App.js']) {
+        files['App.js'] = tokenInjection + files['App.js'];
+        console.log('[PlayPage] Token injected to App.js');
+      }
+    } else if (files.js || files['App.js']) {
       console.warn('[PlayPage] No token available for injection');
     }
 
