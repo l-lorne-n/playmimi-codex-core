@@ -2,7 +2,7 @@
 
 import { useTheme } from 'next-themes';
 import { useEffect, useState } from 'react';
-import { Sun, Moon, Monitor } from 'lucide-react';
+import { Sun, Moon, SunMoon } from 'lucide-react';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -22,7 +22,7 @@ export function ThemeToggle() {
   if (!mounted) {
     return (
       <Button variant="ghost" size="sm" className="gap-2" disabled>
-        <Monitor className="h-4 w-4" />
+        <SunMoon className="h-4 w-4" />
       </Button>
     );
   }
@@ -36,7 +36,7 @@ export function ThemeToggle() {
           ) : theme === 'light' ? (
             <Sun className="h-4 w-4" />
           ) : (
-            <Monitor className="h-4 w-4" />
+            <SunMoon className="h-4 w-4" />
           )}
         </Button>
       </DropdownMenuTrigger>
@@ -59,7 +59,7 @@ export function ThemeToggle() {
           onClick={() => setTheme('system')}
           className={theme === 'system' ? 'bg-accent' : ''}
         >
-          <Monitor className="h-4 w-4 mr-2" />
+          <SunMoon className="h-4 w-4 mr-2" />
           System
         </DropdownMenuItem>
       </DropdownMenuContent>

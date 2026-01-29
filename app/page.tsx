@@ -664,7 +664,7 @@ export default function HomePage() {
         {/* 内容区 - 可滚动 */}
         <div className="flex-1 overflow-y-auto">
           {/* 居中的输入框 */}
-          <div className="flex flex-col items-center justify-center px-3 md:px-4 py-8 md:py-16 min-h-[40vh] md:min-h-[60vh]">
+          <div className="flex flex-col items-center justify-center px-3 md:px-4 pt-14 pb-8 md:py-16 min-h-[40vh] md:min-h-[60vh]">
             <div className="w-full max-w-2xl">
               <div className="text-center mb-6 md:mb-8">
                 <div className="flex justify-center items-end mb-4">
