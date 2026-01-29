@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { auth } from '@clerk/nextjs/server';
 import { db, projects } from '@/lib/db';
 import { eq, and, isNull } from 'drizzle-orm';
+import { getUserRole, isMaintainerOrAbove } from '@/lib/auth';
 
 /**
  * PATCH /api/projects/[id]/settings
@@ -11,11 +11,12 @@ export async function PATCH(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const { userId } = await auth();
-  if (!userId) {
+  const userInfo = await getUserRole();
+  if (!userInfo) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
+  const { userId, role } = userInfo;
   const { id: projectId } = await params;
 
   try {
@@ -28,8 +29,8 @@ export async function PATCH(
       return NextResponse.json({ error: 'Project not found' }, { status: 404 });
     }
 
-    // 验证所有权
-    if (project.userId !== userId) {
+    // 验证所有权（maintainer 及以上可操作任意项目）
+    if (project.userId !== userId && !isMaintainerOrAbove(role)) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 

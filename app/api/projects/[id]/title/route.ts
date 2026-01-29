@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { auth } from '@clerk/nextjs/server';
 import { db, projects } from '@/lib/db';
 import { eq, and, isNull } from 'drizzle-orm';
 import { generateText } from 'ai';
 import { createGoogleGenerativeAI } from '@ai-sdk/google';
+import { getUserRole, isMaintainerOrAbove } from '@/lib/auth';
 
 // 初始化 Google AI
 const google = createGoogleGenerativeAI({
@@ -15,17 +15,22 @@ export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const { userId } = await auth();
-  if (!userId) {
+  const userInfo = await getUserRole();
+  if (!userInfo) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
+  const { userId, role } = userInfo;
   const { id } = await params;
 
-  // 验证项目所有权（排除已删除的项目）
-  const project = await db.query.projects.findFirst({
-    where: and(eq(projects.id, id), eq(projects.userId, userId), isNull(projects.deletedAt)),
-  });
+  // 验证项目所有权（排除已删除的项目），maintainer 及以上可操作任意项目
+  const project = isMaintainerOrAbove(role)
+    ? await db.query.projects.findFirst({
+        where: and(eq(projects.id, id), isNull(projects.deletedAt)),
+      })
+    : await db.query.projects.findFirst({
+        where: and(eq(projects.id, id), eq(projects.userId, userId), isNull(projects.deletedAt)),
+      });
 
   if (!project) {
     return NextResponse.json({ error: 'Project not found' }, { status: 404 });

@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { auth } from '@clerk/nextjs/server';
 import { db, projects } from '@/lib/db';
 import { eq, and, isNull } from 'drizzle-orm';
 import { generateCoverPrompt } from '@/lib/agent/image';
 import * as blob from '@/lib/blob';
+import { getUserRole, isMaintainerOrAbove } from '@/lib/auth';
 
 /**
  * POST /api/projects/[id]/cover-prompt
@@ -13,11 +13,12 @@ export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const { userId } = await auth();
-  if (!userId) {
+  const userInfo = await getUserRole();
+  if (!userInfo) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
+  const { userId, role } = userInfo;
   const { id: projectId } = await params;
 
   // 获取项目（排除已删除的项目）
@@ -29,8 +30,8 @@ export async function POST(
     return NextResponse.json({ error: 'Project not found' }, { status: 404 });
   }
 
-  // 验证所有权
-  if (project.userId !== userId) {
+  // 验证所有权（maintainer 及以上可操作任意项目）
+  if (project.userId !== userId && !isMaintainerOrAbove(role)) {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
   }
 

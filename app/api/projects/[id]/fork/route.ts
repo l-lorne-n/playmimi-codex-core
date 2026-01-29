@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { auth } from '@clerk/nextjs/server';
 import { db, projects } from '@/lib/db';
 import { eq, and, isNull } from 'drizzle-orm';
 import * as blob from '@/lib/blob';
 import { trackUser } from '@/lib/db/user-tracking';
+import { getUserRole, isMaintainerOrAbove } from '@/lib/auth';
 
 /**
  * POST /api/projects/[id]/fork
@@ -13,15 +13,16 @@ export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const { userId } = await auth();
-  if (!userId) {
+  const userInfo = await getUserRole();
+  if (!userInfo) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
+  const { userId, role } = userInfo;
   const { id: sourceProjectId } = await params;
 
   try {
-    // 获取源项目（必须是自己的项目，且未删除）
+    // 获取源项目（未删除）
     const sourceProject = await db.query.projects.findFirst({
       where: and(eq(projects.id, sourceProjectId), isNull(projects.deletedAt)),
     });
@@ -33,8 +34,8 @@ export async function POST(
       );
     }
 
-    // 验证是项目所有者
-    if (sourceProject.userId !== userId) {
+    // 验证是项目所有者（maintainer 及以上可 fork 任意项目）
+    if (sourceProject.userId !== userId && !isMaintainerOrAbove(role)) {
       return NextResponse.json(
         { error: 'You can only fork your own projects' },
         { status: 403 }

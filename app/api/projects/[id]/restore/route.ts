@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { auth } from '@clerk/nextjs/server';
 import { db, projects } from '@/lib/db';
 import { eq, and, isNull } from 'drizzle-orm';
 import * as blob from '@/lib/blob';
+import { getUserRole, isMaintainerOrAbove } from '@/lib/auth';
 
 /**
  * POST /api/projects/[id]/restore
@@ -12,11 +12,12 @@ export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const { userId } = await auth();
-  if (!userId) {
+  const userInfo = await getUserRole();
+  if (!userInfo) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
+  const { userId, role } = userInfo;
   const { id: projectId } = await params;
   const body = await request.json();
   const { version: targetVersion } = body;
@@ -29,7 +30,7 @@ export async function POST(
   }
 
   try {
-    // Get the project (must be owned by user and not deleted)
+    // Get the project (not deleted)
     const project = await db.query.projects.findFirst({
       where: and(eq(projects.id, projectId), isNull(projects.deletedAt)),
     });
@@ -41,10 +42,10 @@ export async function POST(
       );
     }
 
-    // Verify ownership
-    if (project.userId !== userId) {
+    // Verify ownership（maintainer 及以上可操作任意项目）
+    if (project.userId !== userId && !isMaintainerOrAbove(role)) {
       return NextResponse.json(
-        { error: 'You can only restore your own projects' },
+        { error: 'Forbidden' },
         { status: 403 }
       );
     }
