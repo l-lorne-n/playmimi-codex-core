@@ -11,7 +11,7 @@ import {
 } from '@/components/ui/popover';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Loader } from '@/components/ai-elements/loader';
-import { Globe, GlobeLock, Eye, Gamepad2, Copy, Check, ExternalLink, ThumbsUp, MessageSquare, ImagePlus, GitFork, RefreshCw } from 'lucide-react';
+import { Globe, GlobeLock, Link2, Eye, Gamepad2, Copy, Check, ExternalLink, ThumbsUp, MessageSquare, ImagePlus, GitFork, RefreshCw } from 'lucide-react';
 import { RegenerateCoverModal } from './RegenerateCoverModal';
 import { Switch } from '@/components/ui/switch';
 import { cn } from '@/lib/utils';
@@ -29,13 +29,14 @@ interface PublishPopoverProps {
     currentVersion: number;
     publishedVersion?: number | null;
     isPublished?: boolean;
+    isPublicListed?: boolean;
     publishedAt?: string;
     viewCount?: number;
     playCount?: number;
     coverUrl?: string | null;
     allowRemix?: boolean;
   };
-  onPublishChange: (isPublished: boolean, stats?: { viewCount: number; playCount: number; publishedAt?: string; coverUrl?: string; publishedVersion?: number }) => void;
+  onPublishChange: (isPublished: boolean, stats?: { viewCount: number; playCount: number; publishedAt?: string; coverUrl?: string; publishedVersion?: number; isPublicListed?: boolean }) => void;
   onAllowRemixChange?: (allowRemix: boolean) => void;
   onMakeCover?: () => void;
   isMakingCover?: boolean;
@@ -93,16 +94,22 @@ export function PublishPopover({
     }
   }
 
-  async function handlePublish() {
+  async function handlePublish(options?: { publish?: boolean; isPublicListed?: boolean }) {
     setIsPublishing(true);
     setPublishStep('');
+
+    const shouldPublish = options?.publish ?? !project.isPublished;
+    const publicListed = options?.isPublicListed;
 
     try {
       // 执行发布/取消发布 Workflow（SSE 流式响应）
       const res = await fetch(`/api/projects/${project.id}/publish`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ publish: !project.isPublished }),
+        body: JSON.stringify({
+          publish: shouldPublish,
+          ...(publicListed !== undefined && { isPublicListed: publicListed }),
+        }),
       });
 
       if (!res.ok) {
@@ -164,6 +171,7 @@ export function PublishPopover({
                     publishedAt: event.publishedAt,
                     coverUrl: event.coverUrl,
                     publishedVersion: event.publishedVersion,
+                    isPublicListed: event.isPublicListed,
                   });
                 }
               } else if (event.step === 'complete') {
@@ -187,6 +195,52 @@ export function PublishPopover({
     navigator.clipboard.writeText(playUrl);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
+  }
+
+  // Share → Publish (升级为公开)
+  async function handleMakePublic() {
+    setIsPublishing(true);
+    try {
+      const res = await fetch(`/api/projects/${project.id}/settings`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ isPublicListed: true }),
+      });
+      if (res.ok) {
+        onPublishChange(true, {
+          viewCount: project.viewCount || 0,
+          playCount: project.playCount || 0,
+          isPublicListed: true,
+        });
+      }
+    } catch (err) {
+      console.error('Failed to make public:', err);
+    } finally {
+      setIsPublishing(false);
+    }
+  }
+
+  // Publish → Share (降级为仅链接)
+  async function handleMakePrivate() {
+    setIsPublishing(true);
+    try {
+      const res = await fetch(`/api/projects/${project.id}/settings`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ isPublicListed: false }),
+      });
+      if (res.ok) {
+        onPublishChange(true, {
+          viewCount: project.viewCount || 0,
+          playCount: project.playCount || 0,
+          isPublicListed: false,
+        });
+      }
+    } catch (err) {
+      console.error('Failed to make private:', err);
+    } finally {
+      setIsPublishing(false);
+    }
   }
 
   async function handleAllowRemixChange(checked: boolean) {
@@ -245,26 +299,44 @@ export function PublishPopover({
           variant={project?.isPublished ? "default" : "outline"}
           size="sm"
           className={cn(
-            project?.isPublished
+            project?.isPublished && project?.isPublicListed !== false
               ? "bg-green-600 hover:bg-green-700 text-white"
-              : ""
+              : project?.isPublished
+                ? "bg-blue-600 hover:bg-blue-700 text-white"
+                : ""
           )}
         >
-          <Globe className="h-4 w-4 mr-1" />
-          {project?.isPublished ? t('publish.published') : t('publish.publish')}
+          {project?.isPublished && project?.isPublicListed !== false ? (
+            <Globe className="h-4 w-4 mr-1" />
+          ) : project?.isPublished ? (
+            <Link2 className="h-4 w-4 mr-1" />
+          ) : (
+            <Globe className="h-4 w-4 mr-1" />
+          )}
+          {project?.isPublished && project?.isPublicListed !== false
+            ? t('publish.published')
+            : project?.isPublished
+              ? t('publish.sharedViaLink')
+              : t('publish.publish')}
         </Button>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-80 p-0">
         <div className="p-4 space-y-4">
           {/* Header */}
           <div className="flex items-center gap-2">
-            {project.isPublished ? (
+            {project.isPublished && project.isPublicListed !== false ? (
               <Globe className="h-5 w-5 text-green-600" />
+            ) : project.isPublished ? (
+              <Link2 className="h-5 w-5 text-blue-600" />
             ) : (
               <GlobeLock className="h-5 w-5 text-zinc-500" />
             )}
             <span className="font-medium">
-              {project.isPublished ? t('publish.publishedToMimo') : t('publish.publishToMimo')}
+              {project.isPublished && project.isPublicListed !== false
+                ? t('publish.publishedToMimo')
+                : project.isPublished
+                  ? t('publish.sharedViaLink')
+                  : t('publish.publishToMimo')}
             </span>
           </div>
 
@@ -283,6 +355,13 @@ export function PublishPopover({
               </>
             )}
           </p>
+
+          {/* Share Status Description */}
+          {project.isPublished && project.isPublicListed === false && (
+            <div className="p-2 bg-blue-50 rounded-lg text-blue-700 text-sm">
+              {t('publish.shareDescription')}
+            </div>
+          )}
 
           {/* Update Version Banner - 当有新版本时显示 */}
           {hasNewVersion && (
@@ -493,47 +572,97 @@ export function PublishPopover({
         )}
 
         {/* Action Buttons */}
-        <div className="p-4 pt-0">
-          {project.isPublished && !project.coverUrl ? (
+        <div className="p-4 pt-0 space-y-2">
+          {/* Publishing in progress indicator */}
+          {isPublishing && (
+            <Button
+              className="w-full bg-zinc-900 hover:bg-zinc-800"
+              disabled
+            >
+              <span className="flex items-center gap-2">
+                <Loader className="h-4 w-4" />
+                {publishStep || t('publish.processing')}
+              </span>
+            </Button>
+          )}
+
+          {/* Not published: show Share and Publish buttons */}
+          {!isPublishing && !project.isPublished && (
             <div className="flex gap-2">
               <Button
-                className="flex-1 bg-zinc-900 hover:bg-zinc-800"
-                onClick={handlePublish}
-                disabled={isPublishing}
+                className="flex-1 bg-blue-600 hover:bg-blue-700"
+                onClick={() => handlePublish({ publish: true, isPublicListed: false })}
+                disabled={isMakingCover}
               >
-                {isPublishing ? <Loader className="h-4 w-4" /> : t('publish.unpublish')}
+                <Link2 className="h-4 w-4 mr-1" />
+                {t('publish.shareWithFriends')}
+              </Button>
+              <Button
+                className="flex-1 bg-green-600 hover:bg-green-700"
+                onClick={() => handlePublish({ publish: true, isPublicListed: true })}
+                disabled={isMakingCover}
+              >
+                <Globe className="h-4 w-4 mr-1" />
+                {t('publish.publishToCommunity')}
+              </Button>
+            </div>
+          )}
+
+          {/* Shared (published but not public listed): show Publish to Community and Stop Sharing */}
+          {!isPublishing && project.isPublished && project.isPublicListed === false && (
+            <div className="flex gap-2">
+              <Button
+                className="flex-1 bg-green-600 hover:bg-green-700"
+                onClick={handleMakePublic}
+              >
+                <Globe className="h-4 w-4 mr-1" />
+                {t('publish.makePublic')}
               </Button>
               <Button
                 variant="outline"
                 className="flex-1"
-                onClick={onMakeCover}
-                disabled={isMakingCover}
+                onClick={() => handlePublish({ publish: false })}
               >
-                {isMakingCover ? (
-                  <Loader className="h-4 w-4" />
-                ) : (
-                  <>
-                    <ImagePlus className="h-4 w-4 mr-1" />
-                    {t('publish.makeCover')}
-                  </>
-                )}
+                {t('publish.stopSharing')}
               </Button>
             </div>
-          ) : (
+          )}
+
+          {/* Published (public listed): show Make Link-Only and Unpublish */}
+          {!isPublishing && project.isPublished && project.isPublicListed !== false && (
+            <div className="flex gap-2">
+              <Button
+                className="flex-1 bg-blue-600 hover:bg-blue-700"
+                onClick={handleMakePrivate}
+              >
+                <Link2 className="h-4 w-4 mr-1" />
+                {t('publish.makeShareOnly')}
+              </Button>
+              <Button
+                variant="outline"
+                className="flex-1"
+                onClick={() => handlePublish({ publish: false })}
+              >
+                {t('publish.unpublish')}
+              </Button>
+            </div>
+          )}
+
+          {/* Make Cover button when published but no cover */}
+          {!isPublishing && project.isPublished && !project.coverUrl && (
             <Button
-              className="w-full bg-zinc-900 hover:bg-zinc-800"
-              onClick={handlePublish}
-              disabled={isPublishing || isMakingCover}
+              variant="outline"
+              className="w-full"
+              onClick={onMakeCover}
+              disabled={isMakingCover}
             >
-              {isPublishing ? (
-                <span className="flex items-center gap-2">
-                  <Loader className="h-4 w-4" />
-                  {publishStep || t('publish.processing')}
-                </span>
-              ) : project.isPublished ? (
-                t('publish.unpublish')
+              {isMakingCover ? (
+                <Loader className="h-4 w-4" />
               ) : (
-                t('publish.publishToProduction')
+                <>
+                  <ImagePlus className="h-4 w-4 mr-1" />
+                  {t('publish.makeCover')}
+                </>
               )}
             </Button>
           )}

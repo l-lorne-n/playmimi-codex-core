@@ -117,10 +117,12 @@ async function updatePublishStatusStep(
     shouldFlag: boolean;
     manualExaminationRequired: boolean;
     reason: string | null;
-  }
+  },
+  isPublicListed?: boolean
 ): Promise<{
   success: boolean;
   isPublished: boolean;
+  isPublicListed: boolean;
   publishedAt?: string;
   viewCount: number;
   playCount: number;
@@ -143,6 +145,10 @@ async function updatePublishStatusStep(
       isPublished,
       updatedAt: new Date(),
     };
+
+    if (isPublicListed !== undefined) {
+      updateData.isPublicListed = isPublicListed;
+    }
 
     if (isPublished) {
       updateData.publishedAt = new Date();
@@ -176,6 +182,7 @@ async function updatePublishStatusStep(
     const result = {
       success: true,
       isPublished: project?.isPublished ?? false,
+      isPublicListed: project?.isPublicListed ?? true,
       publishedAt: project?.publishedAt?.toISOString(),
       viewCount: project?.viewCount ?? 0,
       playCount: project?.playCount ?? 0,
@@ -206,6 +213,7 @@ export interface PublishWorkflowInput {
   projectId: string;
   projectTitle: string;
   publish: boolean;
+  isPublicListed?: boolean;
   currentCoverUrl?: string | null;
   currentVersion?: number;
 }
@@ -213,6 +221,7 @@ export interface PublishWorkflowInput {
 export interface PublishWorkflowResult {
   success: boolean;
   isPublished: boolean;
+  isPublicListed: boolean;
   publishedAt?: string;
   viewCount: number;
   playCount: number;
@@ -231,7 +240,7 @@ export async function publishWorkflow(
 ): Promise<PublishWorkflowResult> {
   "use workflow";
 
-  const { projectId, projectTitle, publish, currentCoverUrl, currentVersion } = input;
+  const { projectId, projectTitle, publish, isPublicListed, currentCoverUrl, currentVersion } = input;
 
   try {
     let coverUrl = currentCoverUrl ?? undefined;
@@ -263,7 +272,7 @@ export async function publishWorkflow(
     }
 
     // 更新发布状态
-    const result = await updatePublishStatusStep(projectId, publish, coverUrl, currentVersion, moderation);
+    const result = await updatePublishStatusStep(projectId, publish, coverUrl, currentVersion, moderation, isPublicListed);
 
     return result;
   } catch (error) {
@@ -271,6 +280,7 @@ export async function publishWorkflow(
     return {
       success: false,
       isPublished: false,
+      isPublicListed: true,
       viewCount: 0,
       playCount: 0,
       error: error instanceof Error ? error.message : "发布失败",

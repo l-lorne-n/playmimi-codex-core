@@ -8,7 +8,7 @@ export function Skeleton({ className }: SkeletonProps) {
   return (
     <div
       className={cn(
-        'animate-pulse rounded-md bg-zinc-200 dark:bg-zinc-800',
+        'animate-pulse rounded-md bg-muted',
         className
       )}
     />
@@ -18,7 +18,7 @@ export function Skeleton({ className }: SkeletonProps) {
 // 项目卡片骨架屏
 export function ProjectCardSkeleton() {
   return (
-    <div className="rounded-lg border border-zinc-200 dark:border-zinc-800 p-4 space-y-3">
+    <div className="rounded-lg border border-border p-4 space-y-3">
       <Skeleton className="h-5 w-3/4" />
       <Skeleton className="h-4 w-1/2" />
     </div>
@@ -34,7 +34,7 @@ export function MessageSkeleton({ isUser = false }: { isUser?: boolean }) {
           'max-w-[80%] rounded-lg px-4 py-3 space-y-2',
           isUser
             ? 'bg-blue-600/20'
-            : 'bg-zinc-100 dark:bg-zinc-800'
+            : 'bg-muted'
         )}
       >
         <Skeleton className="h-4 w-48" />
@@ -47,9 +47,9 @@ export function MessageSkeleton({ isUser = false }: { isUser?: boolean }) {
 // 页面加载骨架屏
 export function PageSkeleton() {
   return (
-    <div className="min-h-screen bg-zinc-50 dark:bg-zinc-950 animate-pulse">
+    <div className="min-h-screen bg-muted animate-pulse">
       {/* 导航栏骨架 */}
-      <div className="border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900">
+      <div className="border-b border-border bg-background">
         <div className="max-w-6xl mx-auto px-4 py-4 flex items-center justify-between">
           <Skeleton className="h-6 w-24" />
           <Skeleton className="h-8 w-8 rounded-full" />

@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
-import { ClerkProvider } from "@clerk/nextjs";
 import { PlayKitAuthProvider } from "@/components/PlayKitAuthProvider";
+import { ThemeProvider } from "@/components/ThemeProvider";
+import { ClerkThemeWrapper } from "@/components/ClerkThemeWrapper";
 import { NextIntlClientProvider } from 'next-intl';
 import { getLocale, getMessages } from 'next-intl/server';
 import Script from "next/script";
@@ -63,23 +64,25 @@ export default async function RootLayout({
   const messages = await getMessages();
 
   return (
-    <ClerkProvider>
-      <html lang={locale}>
-        <body
-          className={`${geistSans.variable} ${geistMono.variable} antialiased`}
-        >
-          <NextIntlClientProvider messages={messages}>
-            <PlayKitAuthProvider>
-              {children}
-            </PlayKitAuthProvider>
-          </NextIntlClientProvider>
-          <Script
-            defer
-            src="https://cloud.umami.is/script.js"
-            data-website-id="05ab6448-28bc-44cd-a846-221800d6ecf5"
-          />
-        </body>
-      </html>
-    </ClerkProvider>
+    <html lang={locale} suppressHydrationWarning>
+      <body
+        className={`${geistSans.variable} ${geistMono.variable} antialiased`}
+      >
+        <ThemeProvider>
+          <ClerkThemeWrapper>
+            <NextIntlClientProvider messages={messages}>
+              <PlayKitAuthProvider>
+                {children}
+              </PlayKitAuthProvider>
+            </NextIntlClientProvider>
+          </ClerkThemeWrapper>
+        </ThemeProvider>
+        <Script
+          defer
+          src="https://cloud.umami.is/script.js"
+          data-website-id="05ab6448-28bc-44cd-a846-221800d6ecf5"
+        />
+      </body>
+    </html>
   );
 }

@@ -40,7 +40,7 @@ export function LanguageSwitcher() {
           <DropdownMenuItem
             key={loc}
             onClick={() => handleLocaleChange(loc)}
-            className={currentLocale === loc ? 'bg-zinc-100' : ''}
+            className={currentLocale === loc ? 'bg-accent' : ''}
           >
             {localeNames[loc]}
           </DropdownMenuItem>

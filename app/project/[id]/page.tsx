@@ -10,6 +10,7 @@ import { GamePreview } from '@/components/GamePreview';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Loader } from '@/components/ai-elements/loader';
 import { CreditsDisplay } from '@/components/CreditsDisplay';
+import { ThemeToggle } from '@/components/ThemeToggle';
 import { cn } from '@/lib/utils';
 import { Plus, MessageSquare, PanelRightClose, PanelLeftClose, MoreHorizontal, Trash2, Maximize2, X, PanelRight, PanelLeft, Menu, GitFork, Pencil, GripVertical } from 'lucide-react';
 import {
@@ -51,6 +52,7 @@ interface Project {
   playkitGameId: string;
   selectedModel?: string;
   isPublished?: boolean;
+  isPublicListed?: boolean;
   publishedAt?: string;
   viewCount?: number;
   playCount?: number;
@@ -422,12 +424,13 @@ if (typeof localStorage !== 'undefined') {
   // 处理发布状态变化
   function handlePublishChange(
     isPublished: boolean,
-    stats?: { viewCount: number; playCount: number; publishedAt?: string; coverUrl?: string; publishedVersion?: number }
+    stats?: { viewCount: number; playCount: number; publishedAt?: string; coverUrl?: string; publishedVersion?: number; isPublicListed?: boolean }
   ) {
     if (project) {
       setProject({
         ...project,
         isPublished,
+        isPublicListed: stats?.isPublicListed ?? project.isPublicListed,
         publishedAt: stats?.publishedAt || (isPublished ? new Date().toISOString() : undefined),
         viewCount: stats?.viewCount ?? project.viewCount,
         playCount: stats?.playCount ?? project.playCount,
@@ -704,7 +707,7 @@ if (typeof localStorage !== 'undefined') {
   // 加载中
   if (!isLoaded || isLoadingProject) {
     return (
-      <div className="flex h-screen items-center justify-center bg-white">
+      <div className="flex h-screen items-center justify-center bg-background">
         <Loader className="h-8 w-8" />
       </div>
     );
@@ -713,9 +716,9 @@ if (typeof localStorage !== 'undefined') {
   // 错误状态
   if (error) {
     return (
-      <div className="flex h-screen flex-col items-center justify-center bg-white">
+      <div className="flex h-screen flex-col items-center justify-center bg-background">
         <div className="text-center">
-          <p className="text-lg mb-6 text-zinc-600">{error}</p>
+          <p className="text-lg mb-6 text-muted-foreground">{error}</p>
           <Button onClick={() => router.push('/')}>
             {t('common.backToHome')}
           </Button>
@@ -728,7 +731,7 @@ if (typeof localStorage !== 'undefined') {
   const sidebarContent = (
     <>
       {/* Logo */}
-      <div className="h-12 border-b border-zinc-200 flex items-center px-3">
+      <div className="h-12 border-b border-border flex items-center px-3">
         <a
           href="/"
           onClick={(e) => {
@@ -766,7 +769,7 @@ if (typeof localStorage !== 'undefined') {
       {/* 项目列表 */}
       <div className="flex-1 flex flex-col min-h-0">
         <div className="px-3 py-2">
-          <span className="text-xs font-medium text-zinc-500">{t('common.recents')}</span>
+          <span className="text-xs font-medium text-muted-foreground">{t('common.recents')}</span>
         </div>
         <ScrollArea className="flex-1 px-1">
           <div className="space-y-0.5">
@@ -776,8 +779,8 @@ if (typeof localStorage !== 'undefined') {
                 className={cn(
                   "group flex items-center gap-1 px-2 py-1 rounded-md overflow-hidden",
                   proj.id === id
-                    ? "bg-zinc-200"
-                    : "hover:bg-zinc-100"
+                    ? "bg-accent"
+                    : "hover:bg-accent/50"
                 )}
               >
                 <button
@@ -788,8 +791,8 @@ if (typeof localStorage !== 'undefined') {
                   className={cn(
                     "flex-1 flex items-center gap-2 py-2 md:py-1 text-sm text-left min-w-0",
                     proj.id === id
-                      ? "text-zinc-900"
-                      : "text-zinc-700"
+                      ? "text-foreground"
+                      : "text-foreground/80"
                   )}
                 >
                   <MessageSquare className="h-4 w-4 flex-shrink-0 opacity-50" />
@@ -797,8 +800,8 @@ if (typeof localStorage !== 'undefined') {
                 </button>
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
-                    <button className="flex-shrink-0 p-2 md:p-1 rounded opacity-100 md:opacity-0 group-hover:opacity-100 hover:bg-zinc-200 transition-opacity">
-                      <MoreHorizontal className="h-4 w-4 text-zinc-500" />
+                    <button className="flex-shrink-0 p-2 md:p-1 rounded opacity-100 md:opacity-0 group-hover:opacity-100 hover:bg-accent transition-opacity">
+                      <MoreHorizontal className="h-4 w-4 text-muted-foreground" />
                     </button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end" className="w-40">
@@ -829,7 +832,7 @@ if (typeof localStorage !== 'undefined') {
   );
 
   return (
-    <div className="flex h-screen bg-white">
+    <div className="flex h-screen bg-background">
       {/* 移动端侧边栏 Sheet */}
       <Sheet open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
         <SheetContent side="left" className="w-64 p-0 flex flex-col" showCloseButton={false}>
@@ -838,14 +841,14 @@ if (typeof localStorage !== 'undefined') {
       </Sheet>
 
       {/* 桌面端侧边栏 */}
-      <aside className="hidden md:flex w-56 border-r border-zinc-200 flex-col bg-zinc-50">
+      <aside className="hidden md:flex w-56 border-r border-border flex-col bg-muted">
         {sidebarContent}
       </aside>
 
       {/* 主内容区 */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* 顶部导航 */}
-        <header className="h-12 border-b border-zinc-200 flex items-center px-3 md:px-4 gap-2 md:gap-4">
+        <header className="h-12 border-b border-border flex items-center px-3 md:px-4 gap-2 md:gap-4">
           {/* 汉堡菜单按钮 - 仅移动端显示 */}
           <Button
             variant="ghost"
@@ -862,13 +865,13 @@ if (typeof localStorage !== 'undefined') {
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               transition={{ duration: 0.2 }}
-              className="text-sm font-medium text-zinc-900 truncate font-title flex-1 md:flex-none"
+              className="text-sm font-medium text-foreground truncate font-title flex-1 md:flex-none"
             >
               {project?.title}
             </motion.h1>
           </AnimatePresence>
           {project && project.currentVersion > 0 && (
-            <span className="hidden sm:inline text-xs text-zinc-500 bg-zinc-100 px-2 py-0.5 rounded">
+            <span className="hidden sm:inline text-xs text-muted-foreground bg-muted px-2 py-0.5 rounded">
               v{project.currentVersion}
             </span>
           )}
@@ -903,7 +906,7 @@ if (typeof localStorage !== 'undefined') {
                   <div className="space-y-3">
                     <div className="space-y-1">
                       <h4 className="font-medium text-sm">{t('common.fork')}</h4>
-                      <p className="text-sm text-zinc-500">{t('project.forkConfirm')}</p>
+                      <p className="text-sm text-muted-foreground">{t('project.forkConfirm')}</p>
                     </div>
                     <div className="flex gap-2 justify-end">
                       <Button
@@ -929,13 +932,14 @@ if (typeof localStorage !== 'undefined') {
             </>
           )}
           <div className="flex items-center gap-2 md:gap-3 ml-2">
+            <ThemeToggle />
             <CreditsDisplay balance={balance} onBalanceUpdate={setBalance} />
             <div className="hidden md:block">
               <OrganizationSwitcher
                 appearance={{
                   elements: {
                     rootBox: '',
-                    organizationSwitcherTrigger: 'px-3 py-1.5 rounded-md border border-zinc-200 hover:bg-zinc-100',
+                    organizationSwitcherTrigger: 'px-3 py-1.5 rounded-md border border-border hover:bg-accent',
                   },
                 }}
                 hidePersonal={false}
@@ -949,9 +953,9 @@ if (typeof localStorage !== 'undefined') {
 
         {/* 移动端标签栏 - 仅在有文件时显示 */}
         {hasFiles && (
-          <div className="md:hidden border-b border-zinc-200">
+          <div className="md:hidden border-b border-border">
             <Tabs value={mobileTab} onValueChange={(v) => setMobileTab(v as 'chat' | 'preview')}>
-              <TabsList className="w-full rounded-none h-10 bg-zinc-50">
+              <TabsList className="w-full rounded-none h-10 bg-muted">
                 <TabsTrigger value="chat" className="flex-1 h-9 rounded-md">
                   <MessageSquare className="h-4 w-4 mr-2" />
                   {t('common.chat')}
@@ -979,7 +983,7 @@ if (typeof localStorage !== 'undefined') {
                 variant="outline"
                 size="sm"
                 onClick={expandChat}
-                className="rounded-r-lg rounded-l-none border-l-0 bg-white shadow-lg h-auto py-3 px-2 flex flex-col gap-1 hover:bg-zinc-50"
+                className="rounded-r-lg rounded-l-none border-l-0 bg-card shadow-lg h-auto py-3 px-2 flex flex-col gap-1 hover:bg-accent"
               >
                 <PanelLeft className="h-4 w-4" />
                 <span className="text-[10px] writing-mode-vertical">{t('common.chat')}</span>
@@ -1050,12 +1054,12 @@ if (typeof localStorage !== 'undefined') {
           )}>
             {hasFiles ? (
               <>
-                <div className="h-10 border-b border-zinc-200 flex items-center justify-end px-3 bg-zinc-50">
+                <div className="h-10 border-b border-border flex items-center justify-end px-3 bg-muted">
                   <Button
                     variant="ghost"
                     size="sm"
                     onClick={() => setIsFullscreen(true)}
-                    className="h-9 w-9 p-0 text-zinc-500 hover:text-zinc-900"
+                    className="h-9 w-9 p-0 text-muted-foreground hover:text-foreground"
                     title="Fullscreen"
                   >
                     <Maximize2 className="h-4 w-4" />
@@ -1068,7 +1072,7 @@ if (typeof localStorage !== 'undefined') {
                 />
               </>
             ) : (
-              <div className="flex-1 flex items-center justify-center text-zinc-400">
+              <div className="flex-1 flex items-center justify-center text-muted-foreground">
                 {t('project.noPreview')}
               </div>
             )}
@@ -1093,14 +1097,14 @@ if (typeof localStorage !== 'undefined') {
                 </div>
               </div>
               {/* 预览头部 */}
-              <div className="h-10 border-b border-zinc-200 border-l flex items-center justify-between px-3 bg-zinc-50">
-                <span className="text-xs text-zinc-500 font-medium">{t('common.preview')}</span>
+              <div className="h-10 border-b border-border border-l flex items-center justify-between px-3 bg-muted">
+                <span className="text-xs text-muted-foreground font-medium">{t('common.preview')}</span>
                 <div className="flex items-center gap-1">
                   <Button
                     variant="ghost"
                     size="sm"
                     onClick={() => setShowPreview(false)}
-                    className="h-7 w-7 p-0 text-zinc-500 hover:text-zinc-900"
+                    className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground"
                     title="Hide Preview"
                   >
                     <PanelRightClose className="h-4 w-4" />
@@ -1109,14 +1113,14 @@ if (typeof localStorage !== 'undefined') {
                     variant="ghost"
                     size="sm"
                     onClick={() => setIsFullscreen(true)}
-                    className="h-7 w-7 p-0 text-zinc-500 hover:text-zinc-900"
+                    className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground"
                     title="Fullscreen"
                   >
                     <Maximize2 className="h-4 w-4" />
                   </Button>
                 </div>
               </div>
-              <div className="flex-1 min-h-0 border-l border-zinc-200">
+              <div className="flex-1 min-h-0 border-l border-border">
                 <GamePreview
                   files={gameFiles}
                   isUpdating={isUpdatingPreview}
@@ -1138,7 +1142,7 @@ if (typeof localStorage !== 'undefined') {
                 variant="outline"
                 size="sm"
                 onClick={() => setShowPreview(true)}
-                className="rounded-l-lg rounded-r-none border-r-0 bg-white shadow-lg h-auto py-3 px-2 flex flex-col gap-1 hover:bg-zinc-50"
+                className="rounded-l-lg rounded-r-none border-r-0 bg-card shadow-lg h-auto py-3 px-2 flex flex-col gap-1 hover:bg-accent"
               >
                 <PanelRight className="h-4 w-4" />
                 <span className="text-[10px] writing-mode-vertical">{t('common.preview')}</span>
@@ -1152,13 +1156,13 @@ if (typeof localStorage !== 'undefined') {
       {isFullscreen && hasFiles && (
         <div className="fixed inset-0 z-50 bg-black">
           {/* 全屏头部 */}
-          <div className="absolute top-0 left-0 right-0 h-12 bg-zinc-900 border-b border-zinc-800 flex items-center justify-between px-3 md:px-4 z-10">
-            <span className="text-sm text-white font-medium font-title truncate">{project?.title}</span>
+          <div className="absolute top-0 left-0 right-0 h-12 bg-card border-b border-border flex items-center justify-between px-3 md:px-4 z-10">
+            <span className="text-sm text-foreground font-medium font-title truncate">{project?.title}</span>
             <Button
               variant="ghost"
               size="sm"
               onClick={() => setIsFullscreen(false)}
-              className="h-11 w-11 md:h-8 md:w-8 p-0 text-zinc-400 hover:text-white hover:bg-zinc-800 flex-shrink-0"
+              className="h-11 w-11 md:h-8 md:w-8 p-0 text-muted-foreground hover:text-foreground hover:bg-accent flex-shrink-0"
             >
               <X className="h-5 w-5" />
             </Button>
@@ -1186,7 +1190,7 @@ if (typeof localStorage !== 'undefined') {
               type="text"
               value={renameValue}
               onChange={(e) => setRenameValue(e.target.value)}
-              className="w-full px-3 py-2 border border-zinc-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-zinc-400"
+              className="w-full px-3 py-2 border border-border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-ring"
               placeholder={t('common.projectName')}
               autoFocus
               onKeyDown={(e) => {

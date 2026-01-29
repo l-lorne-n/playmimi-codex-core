@@ -116,11 +116,11 @@ export function CreditsDisplay({ balance: propBalance, onBalanceUpdate }: Credit
         </PopoverTrigger>
         <PopoverContent align="end" className="w-56 p-0">
           <div className="p-4 space-y-2">
-            <h3 className="font-medium text-sm text-zinc-500">{t('credits.creditBalance')}</h3>
+            <h3 className="font-medium text-sm text-muted-foreground">{t('credits.creditBalance')}</h3>
             <p className="text-2xl font-semibold">{displayBalance.toFixed(2)}</p>
           </div>
 
-          <div className="border-t border-zinc-200 p-2 space-y-2">
+          <div className="border-t border-border p-2 space-y-2">
             <Button
               variant="outline"
               size="sm"
@@ -131,7 +131,7 @@ export function CreditsDisplay({ balance: propBalance, onBalanceUpdate }: Credit
             </Button>
             <Button
               size="sm"
-              className="w-full bg-zinc-900 hover:bg-zinc-800"
+              className="w-full bg-primary hover:bg-primary/90"
               onClick={() => {
                 setOpen(false);
                 setRechargeOpen(true);

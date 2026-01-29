@@ -49,12 +49,14 @@ export async function POST(
   try {
     const body = await request.json();
     const shouldPublish = body.publish !== false; // 默认为发布
+    const isPublicListed = typeof body.isPublicListed === 'boolean' ? body.isPublicListed : undefined;
 
     // 启动发布 Workflow
     const run = await start(publishWorkflow, [{
       projectId,
       projectTitle: project.title,
       publish: shouldPublish,
+      isPublicListed,
       currentCoverUrl: project.coverUrl,
       currentVersion: project.currentVersion,
     }]);

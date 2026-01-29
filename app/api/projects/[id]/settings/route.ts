@@ -43,6 +43,11 @@ export async function PATCH(
       updateData.allowRemix = body.allowRemix;
     }
 
+    // 更新 isPublicListed 设置
+    if (typeof body.isPublicListed === 'boolean') {
+      updateData.isPublicListed = body.isPublicListed;
+    }
+
     // 更新 publishedVersion 设置
     if (typeof body.publishedVersion === 'number') {
       updateData.publishedVersion = body.publishedVersion;
@@ -56,6 +61,7 @@ export async function PATCH(
       columns: {
         id: true,
         allowRemix: true,
+        isPublicListed: true,
         publishedVersion: true,
       },
     });
@@ -63,6 +69,7 @@ export async function PATCH(
     return NextResponse.json({
       success: true,
       allowRemix: updatedProject?.allowRemix,
+      isPublicListed: updatedProject?.isPublicListed,
       publishedVersion: updatedProject?.publishedVersion,
     });
   } catch (error) {

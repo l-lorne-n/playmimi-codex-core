@@ -11,6 +11,7 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { Loader } from '@/components/ai-elements/loader';
 import { CreditsDisplay } from '@/components/CreditsDisplay';
 import { LanguageSwitcher } from '@/components/LanguageSwitcher';
+import { ThemeToggle } from '@/components/ThemeToggle';
 import { cn } from '@/lib/utils';
 import { Plus, MessageSquare, ChevronDown, MoreHorizontal, Trash2, Gamepad2, Menu, GitFork, HelpCircle, Pencil } from 'lucide-react';
 import Image from 'next/image';
@@ -469,7 +470,7 @@ export default function HomePage() {
 
   if (!isLoaded) {
     return (
-      <div className="flex h-screen items-center justify-center bg-white">
+      <div className="flex h-screen items-center justify-center bg-background">
         <Loader className="h-8 w-8" />
       </div>
     );
@@ -479,7 +480,7 @@ export default function HomePage() {
   const sidebarContent = (
     <>
       {/* Logo */}
-      <div className="h-12 border-b border-zinc-200 flex items-center px-3">
+      <div className="h-12 border-b border-border flex items-center px-3">
         <a
           href="/"
           onClick={(e) => {
@@ -522,7 +523,7 @@ export default function HomePage() {
       {isSignedIn && (
         <div className="flex-1 flex flex-col min-h-0">
           <div className="px-3 py-2">
-            <span className="text-xs font-medium text-zinc-500">{t('common.recents')}</span>
+            <span className="text-xs font-medium text-muted-foreground">{t('common.recents')}</span>
           </div>
           <ScrollArea className="flex-1 px-1">
             <div className="space-y-0.5">
@@ -535,22 +536,22 @@ export default function HomePage() {
                   {displayedProjects.map((project) => (
                     <div
                       key={project.id}
-                      className="group flex items-center gap-1 px-2 py-1 rounded-md hover:bg-zinc-100"
+                      className="group flex items-center gap-1 px-2 py-1 rounded-md hover:bg-accent"
                     >
                       <button
                         onClick={() => {
                           router.push(`/project/${project.id}`);
                           setMobileMenuOpen(false);
                         }}
-                        className="flex-1 flex items-center gap-2 py-2 md:py-1 text-sm text-zinc-700 text-left min-w-0 overflow-hidden"
+                        className="flex-1 flex items-center gap-2 py-2 md:py-1 text-sm text-foreground text-left min-w-0 overflow-hidden"
                       >
                         <MessageSquare className="h-4 w-4 flex-shrink-0 opacity-50" />
                         <span className="truncate">{project.title}</span>
                       </button>
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
-                          <button className="flex-shrink-0 p-2 md:p-1 rounded opacity-100 md:opacity-0 group-hover:opacity-100 hover:bg-zinc-200 transition-opacity">
-                            <MoreHorizontal className="h-4 w-4 text-zinc-500" />
+                          <button className="flex-shrink-0 p-2 md:p-1 rounded opacity-100 md:opacity-0 group-hover:opacity-100 hover:bg-accent transition-opacity">
+                            <MoreHorizontal className="h-4 w-4 text-muted-foreground" />
                           </button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end" className="w-40">
@@ -577,7 +578,7 @@ export default function HomePage() {
                   {projects.length > 8 && !showAllProjects && (
                     <button
                       onClick={() => setShowAllProjects(true)}
-                      className="w-full flex items-center gap-2 px-3 py-2 text-sm text-zinc-500 hover:bg-zinc-100 rounded-md"
+                      className="w-full flex items-center gap-2 px-3 py-2 text-sm text-muted-foreground hover:bg-accent rounded-md"
                     >
                       <span>{t('common.showMore')}</span>
                     </button>
@@ -591,7 +592,7 @@ export default function HomePage() {
 
       {/* 底部用户区 - 仅未登录时显示 */}
       {!isSignedIn && (
-        <div className="p-3 border-t border-zinc-200">
+        <div className="p-3 border-t border-border">
           <Button
             variant="outline"
             size="sm"
@@ -606,7 +607,7 @@ export default function HomePage() {
   );
 
   return (
-    <div className="flex h-screen bg-white">
+    <div className="flex h-screen bg-background">
       {/* 移动端侧边栏 Sheet */}
       <Sheet open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
         <SheetContent side="left" className="w-64 p-0 flex flex-col" showCloseButton={false}>
@@ -615,14 +616,14 @@ export default function HomePage() {
       </Sheet>
 
       {/* 桌面端侧边栏 */}
-      <aside className="hidden md:flex w-56 border-r border-zinc-200 flex-col bg-zinc-50">
+      <aside className="hidden md:flex w-56 border-r border-border flex-col bg-muted">
         {sidebarContent}
       </aside>
 
       {/* 主内容区 */}
       <main className="flex-1 flex flex-col">
         {/* 顶部导航 */}
-        <header className="h-12 border-b border-zinc-200 flex items-center px-3 md:px-4 gap-3">
+        <header className="h-12 border-b border-border flex items-center px-3 md:px-4 gap-3">
           {/* 汉堡菜单按钮 - 仅移动端显示 */}
           <Button
             variant="ghost"
@@ -634,6 +635,7 @@ export default function HomePage() {
           </Button>
           <div className="flex-1" />
           <div className="flex items-center gap-2 md:gap-3">
+            <ThemeToggle />
             <LanguageSwitcher />
             {isSignedIn && (
               <>
@@ -645,7 +647,7 @@ export default function HomePage() {
                     appearance={{
                       elements: {
                         rootBox: '',
-                        organizationSwitcherTrigger: 'px-3 py-1.5 rounded-md border border-zinc-200 hover:bg-zinc-100',
+                        organizationSwitcherTrigger: 'px-3 py-1.5 rounded-md border border-border hover:bg-accent',
                       },
                     }}
                     hidePersonal={false}
@@ -669,9 +671,9 @@ export default function HomePage() {
                   <div className="relative">
                     {/* 气泡对话框 */}
                     {mimoSpeech?.id === currentMimo && (
-                      <div className="absolute -top-12 left-1/2 -translate-x-1/2 z-50 bg-white border border-zinc-200 rounded-lg px-3 py-1.5 shadow-md whitespace-nowrap text-sm text-zinc-700 animate-in fade-in zoom-in-95 duration-200">
+                      <div className="absolute -top-12 left-1/2 -translate-x-1/2 z-50 bg-popover border border-border rounded-lg px-3 py-1.5 shadow-md whitespace-nowrap text-sm text-foreground animate-in fade-in zoom-in-95 duration-200">
                         {mimoSpeech.text}
-                        <div className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-2 h-2 bg-white border-r border-b border-zinc-200 rotate-45" />
+                        <div className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-2 h-2 bg-popover border-r border-b border-border rotate-45" />
                       </div>
                     )}
                     <button
@@ -692,7 +694,7 @@ export default function HomePage() {
                     </button>
                   </div>
                 </div>
-                <h1 className="text-2xl md:text-3xl font-semibold text-zinc-900 mb-2 font-title">
+                <h1 className="text-2xl md:text-3xl font-semibold text-foreground mb-2 font-title">
                 {t('home.title')}
                 </h1>
                 <div className="h-7 md:h-8 overflow-hidden relative">
@@ -701,7 +703,7 @@ export default function HomePage() {
                     <button
                       key={`exit-${prevIdea}`}
                       onClick={() => handleIdeaClick(prevIdea)}
-                      className="absolute inset-0 text-base md:text-lg text-zinc-500 cursor-pointer animate-out fade-out slide-out-to-top-2 duration-500 fill-mode-forwards pointer-events-none"
+                      className="absolute inset-0 text-base md:text-lg text-muted-foreground cursor-pointer animate-out fade-out slide-out-to-top-2 duration-500 fill-mode-forwards pointer-events-none"
                     >
                       {prevIdea}
                     </button>
@@ -710,7 +712,7 @@ export default function HomePage() {
                   <button
                     key={`enter-${currentIdea}`}
                     onClick={() => handleIdeaClick(currentIdea)}
-                    className="text-base md:text-lg text-zinc-500 hover:text-zinc-700 transition-colors cursor-pointer animate-in fade-in slide-in-from-bottom-2 duration-500"
+                    className="text-base md:text-lg text-muted-foreground hover:text-foreground transition-colors cursor-pointer animate-in fade-in slide-in-from-bottom-2 duration-500"
                   >
                     {currentIdea}
                   </button>
@@ -720,11 +722,11 @@ export default function HomePage() {
               <form onSubmit={handleSubmit}>
                 {/* Rate limit error message */}
                 {rateLimitError && (
-                  <div className="mb-3 text-sm text-amber-600 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+                  <div className="mb-3 text-sm text-amber-600 bg-amber-50 border border-amber-200 dark:bg-amber-950/50 dark:border-amber-800 dark:text-amber-400 rounded-lg px-3 py-2">
                     {rateLimitError}
                   </div>
                 )}
-                <div className="relative border border-zinc-200 rounded-xl shadow-sm focus-within:border-zinc-400 focus-within:ring-1 focus-within:ring-zinc-400">
+                <div className="relative border border-border rounded-xl shadow-sm focus-within:border-ring focus-within:ring-1 focus-within:ring-ring">
                   <Textarea
                     value={description}
                     onChange={(e) => {
@@ -771,14 +773,14 @@ export default function HomePage() {
 
           {/* New Games Section */}
           {publishedGames.length > 0 && (
-            <div className="border-t border-zinc-200 px-3 md:px-4 py-6 md:py-8">
+            <div className="border-t border-border px-3 md:px-4 py-6 md:py-8">
               <div className="max-w-5xl mx-auto">
                 <div className="flex items-center gap-2 mb-4 md:mb-6">
-                  <Gamepad2 className="h-5 w-5 text-zinc-600" />
-                  <h2 className="text-base md:text-lg font-semibold text-zinc-900 font-title">{t('common.newGames')}</h2>
+                  <Gamepad2 className="h-5 w-5 text-muted-foreground" />
+                  <h2 className="text-base md:text-lg font-semibold text-foreground font-title">{t('common.newGames')}</h2>
                   <Dialog>
                     <DialogTrigger asChild>
-                      <button className="flex items-center gap-1 text-xs text-zinc-500 hover:text-zinc-700 transition-colors ml-2">
+                      <button className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors ml-2">
                         <HelpCircle className="h-3.5 w-3.5" />
                         <span className="hidden sm:inline">{t('home.templateHint')}</span>
                       </button>
@@ -790,9 +792,9 @@ export default function HomePage() {
                           {t('home.templateDialog.description')}
                         </DialogDescription>
                       </DialogHeader>
-                      <div className="flex items-center gap-2 p-3 bg-zinc-50 rounded-lg mt-2">
-                        <GitFork className="h-5 w-5 text-zinc-600 flex-shrink-0" />
-                        <p className="text-sm text-zinc-600">
+                      <div className="flex items-center gap-2 p-3 bg-muted rounded-lg mt-2">
+                        <GitFork className="h-5 w-5 text-muted-foreground flex-shrink-0" />
+                        <p className="text-sm text-muted-foreground">
                           {t('home.templateDialog.hint')}
                         </p>
                       </div>
@@ -809,10 +811,10 @@ export default function HomePage() {
                     {publishedGames.map((game) => (
                       <div
                         key={game.id}
-                        className="group relative text-left p-3 md:p-4 rounded-xl border border-zinc-200 hover:border-zinc-300 hover:shadow-md transition-all bg-white cursor-pointer"
+                        className="group relative text-left p-3 md:p-4 rounded-xl border border-border hover:border-border/80 hover:shadow-md transition-all bg-background cursor-pointer"
                         onClick={() => router.push(`/play/${game.id}`)}
                       >
-                        <div className="aspect-video bg-gradient-to-br from-zinc-100 to-zinc-200 rounded-lg mb-2 md:mb-3 flex items-center justify-center overflow-hidden relative">
+                        <div className="aspect-video bg-gradient-to-br from-muted to-muted/80 rounded-lg mb-2 md:mb-3 flex items-center justify-center overflow-hidden relative">
                           {game.coverUrl ? (
                             <Image
                               src={game.coverUrl}
@@ -822,14 +824,14 @@ export default function HomePage() {
                               className="w-full h-full object-cover"
                             />
                           ) : (
-                            <Gamepad2 className="h-8 w-8 text-zinc-400 group-hover:text-zinc-500 transition-colors" />
+                            <Gamepad2 className="h-8 w-8 text-muted-foreground group-hover:text-foreground transition-colors" />
                           )}
                           {/* Remix 按钮 - hover 时显示 */}
                           {(game.allowRemix !== false) && (
                             <Button
                               variant="secondary"
                               size="sm"
-                              className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity h-8 px-2 bg-white/90 hover:bg-white shadow-sm"
+                              className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity h-8 px-2 bg-background/90 hover:bg-background shadow-sm"
                               onClick={(e) => handleRemix(game.id, e)}
                               disabled={remixingGameId === game.id}
                             >
@@ -844,10 +846,10 @@ export default function HomePage() {
                             </Button>
                           )}
                         </div>
-                        <h3 className="font-medium text-zinc-900 truncate font-title text-sm md:text-base">
+                        <h3 className="font-medium text-foreground truncate font-title text-sm md:text-base">
                           {game.title}
                         </h3>
-                        <p className="text-xs text-zinc-500 mt-1">
+                        <p className="text-xs text-muted-foreground mt-1">
                           {new Date(game.publishedAt).toLocaleDateString()}
                         </p>
                       </div>
@@ -872,7 +874,7 @@ export default function HomePage() {
               type="text"
               value={renameValue}
               onChange={(e) => setRenameValue(e.target.value)}
-              className="w-full px-3 py-2 border border-zinc-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-zinc-400"
+              className="w-full px-3 py-2 border border-border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-ring"
               placeholder={t('common.projectName')}
               autoFocus
               onKeyDown={(e) => {

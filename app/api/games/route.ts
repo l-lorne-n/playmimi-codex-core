@@ -12,7 +12,7 @@ export async function GET(request: NextRequest) {
 
   try {
     const publishedGames = await db.query.projects.findMany({
-      where: and(eq(projects.isPublished, true), isNull(projects.deletedAt)),
+      where: and(eq(projects.isPublished, true), eq(projects.isPublicListed, true), isNull(projects.deletedAt)),
       orderBy: [desc(projects.publishedAt)],
       limit,
       columns: {

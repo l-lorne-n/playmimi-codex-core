@@ -199,7 +199,7 @@ function UserMessage({
       >
         <Pencil className="h-4 w-4" />
       </Button>
-      <div className="max-w-[85%] rounded-2xl px-4 py-3 bg-zinc-900 text-white">
+      <div className="max-w-[85%] rounded-2xl px-4 py-3 bg-primary text-primary-foreground">
         <div className="whitespace-pre-wrap text-sm leading-relaxed">
           {textContent}
         </div>
@@ -340,7 +340,7 @@ function MimoToolItem({
           {title}
         </Shimmer>
       ) : (
-        <span className="text-xs text-zinc-600 text-center mt-1 truncate w-full">
+        <span className="text-xs text-muted-foreground text-center mt-1 truncate w-full">
           {title}
         </span>
       )}
@@ -440,7 +440,7 @@ function AssistantMessage({
       if (trimmed) {
         blocks.push(
           <div key={`text-block-${keyIndex}`} className="flex gap-3 justify-start">
-            <div className="max-w-[85%] rounded-2xl px-4 py-3 bg-zinc-100 text-zinc-900">
+            <div className="max-w-[85%] rounded-2xl px-4 py-3 bg-muted text-foreground">
               <MessageResponse className="text-sm leading-relaxed">
                 {trimmed}
               </MessageResponse>
@@ -872,12 +872,12 @@ export function ChatWindow({
   }
 
   return (
-    <div className={cn('flex flex-col h-full min-h-0 bg-white', className)}>
+    <div className={cn('flex flex-col h-full min-h-0 bg-background', className)}>
       {/* 消息列表 */}
       <ScrollArea className="flex-1 min-h-0" ref={scrollRef}>
         <div className="max-w-3xl mx-auto space-y-4 p-4 pt-6">
           {messages.length === 0 && !initialPrompt && (
-            <div className="text-center text-zinc-400 py-12">
+            <div className="text-center text-muted-foreground py-12">
               {t('chat.startConversation')}
             </div>
           )}
@@ -925,10 +925,10 @@ export function ChatWindow({
             return !hasAnyContent;
           })() && (
             <div className="flex gap-3 justify-start">
-              <div className="bg-zinc-100 rounded-2xl px-4 py-3">
+              <div className="bg-muted rounded-2xl px-4 py-3">
                 <div className="flex items-center gap-2">
                   <Loader className="h-4 w-4" />
-                  <span className="text-sm text-zinc-500">{t('chat.thinking')}</span>
+                  <span className="text-sm text-muted-foreground">{t('chat.thinking')}</span>
                 </div>
               </div>
             </div>
@@ -936,7 +936,7 @@ export function ChatWindow({
 
           {error && (
             <div className="flex justify-center">
-              <div className="bg-red-50 text-red-600 text-sm py-2 px-4 rounded-lg border border-red-200">
+              <div className="bg-red-50 text-red-600 text-sm py-2 px-4 rounded-lg border border-red-200 dark:bg-red-950/50 dark:border-red-800 dark:text-red-400">
                 Error: {error.message}
               </div>
             </div>
@@ -945,13 +945,13 @@ export function ChatWindow({
       </ScrollArea>
 
       {/* 输入区域 */}
-      <div className="border-t border-zinc-200 p-4">
+      <div className="border-t border-border p-4">
         <div className="max-w-3xl mx-auto">
           {/* Balance/Cooldown warning message */}
           {/* Show insufficient balance for paid models when balance <= 0 */}
           {balance !== undefined && balance !== null && balance <= 0 && !isModelFree(selectedModel) && (
             <div className="mb-3">
-              <div className="text-sm text-amber-600 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+              <div className="text-sm text-amber-600 bg-amber-50 border border-amber-200 dark:bg-amber-950/50 dark:border-amber-800 dark:text-amber-400 rounded-lg px-3 py-2">
                 {t('chat.insufficientBalance')}
               </div>
             </div>
@@ -959,12 +959,12 @@ export function ChatWindow({
           {/* Show cooldown for free models (regardless of balance) */}
           {isModelFree(selectedModel) && countdown > 0 && (
             <div className="mb-3">
-              <div className="text-sm text-blue-600 bg-blue-50 border border-blue-200 rounded-lg px-3 py-2">
+              <div className="text-sm text-blue-600 bg-blue-50 border border-blue-200 dark:bg-blue-950/50 dark:border-blue-800 dark:text-blue-400 rounded-lg px-3 py-2">
                 {t('chat.cooldownMessage', { seconds: countdown })}
               </div>
             </div>
           )}
-          <div className="relative border border-zinc-200 rounded-xl focus-within:border-zinc-400 focus-within:ring-1 focus-within:ring-zinc-400">
+          <div className="relative border border-border rounded-xl focus-within:border-ring focus-within:ring-1 focus-within:ring-ring">
             <Textarea
               value={input}
               onChange={(e) => setInput(e.target.value)}

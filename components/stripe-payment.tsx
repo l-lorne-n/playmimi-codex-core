@@ -4,8 +4,9 @@
  * Stripe Elements 支付组件（简化版）
  */
 
-import { useState, useEffect, useRef } from "react"
+import { useState, useEffect, useRef, useMemo } from "react"
 import { useTranslations } from "next-intl"
+import { useTheme } from "next-themes"
 import {
   PaymentElement,
   useStripe,
@@ -112,7 +113,7 @@ function PaymentFormContent({ amountUsd, onSuccess, onCancel }: PaymentFormConte
       <div className="text-center py-8 space-y-4">
         <CheckCircle className="w-16 h-16 text-green-500 mx-auto" />
         <h3 className="text-xl font-semibold text-green-600">{t('credits.paymentSuccessful')}</h3>
-        <p className="text-zinc-500">
+        <p className="text-muted-foreground">
           {t('credits.amountAdded', { amount: `$${amountUsd.toFixed(2)}` })}
         </p>
       </div>
@@ -121,9 +122,9 @@ function PaymentFormContent({ amountUsd, onSuccess, onCancel }: PaymentFormConte
 
   return (
     <form onSubmit={handleSubmit} className="space-y-6">
-      <div className="bg-zinc-100 rounded-lg p-4">
+      <div className="bg-muted rounded-lg p-4">
         <div className="flex justify-between items-center">
-          <span className="text-zinc-500">{t('credits.amount')}</span>
+          <span className="text-muted-foreground">{t('credits.amount')}</span>
           <span className="text-2xl font-bold">${amountUsd.toFixed(2)}</span>
         </div>
       </div>
@@ -134,7 +135,7 @@ function PaymentFormContent({ amountUsd, onSuccess, onCancel }: PaymentFormConte
       />
 
       {errorMessage && (
-        <div className="flex items-center gap-2 p-3 bg-red-50 text-red-600 rounded-lg">
+        <div className="flex items-center gap-2 p-3 bg-red-50 text-red-600 dark:bg-red-950/50 dark:text-red-400 rounded-lg">
           <AlertCircle className="h-4 w-4" />
           <span className="text-sm">{errorMessage}</span>
         </div>
@@ -177,20 +178,23 @@ interface StripePaymentProps {
 }
 
 function StripePaymentWrapper({ clientSecret, amountUsd, onSuccess, onCancel }: StripePaymentProps) {
-  const options: StripeElementsOptions = {
+  const { resolvedTheme } = useTheme()
+  const isDark = resolvedTheme === 'dark'
+
+  const options: StripeElementsOptions = useMemo(() => ({
     clientSecret,
     appearance: {
-      theme: "stripe",
+      theme: isDark ? "night" : "stripe",
       variables: {
-        colorPrimary: "#18181b",
-        colorBackground: "#ffffff",
-        colorText: "#18181b",
+        colorPrimary: isDark ? "#e4e4e7" : "#18181b",
+        colorBackground: isDark ? "#27272a" : "#ffffff",
+        colorText: isDark ? "#e4e4e7" : "#18181b",
         colorDanger: "#dc2626",
         fontFamily: "system-ui, sans-serif",
         borderRadius: "8px",
       },
     },
-  }
+  }), [clientSecret, isDark])
 
   return (
     <Elements stripe={getStripe()} options={options}>
@@ -276,14 +280,14 @@ export function RechargeModal({ onSuccess, onCancel }: RechargeModalProps) {
             <Button
               key={pkg.id}
               variant={selectedPackage === pkg.id ? "default" : "outline"}
-              className={`h-16 flex-col gap-1 relative ${pkg.popular ? 'ring-2 ring-zinc-900' : ''}`}
+              className={`h-16 flex-col gap-1 relative ${pkg.popular ? 'ring-2 ring-primary' : ''}`}
               onClick={() => {
                 setSelectedPackage(pkg.id)
                 setCustomAmount("")
               }}
             >
               {pkg.popular && (
-                <span className="absolute -top-2 -right-2 bg-zinc-900 text-white text-xs px-2 py-0.5 rounded-full">
+                <span className="absolute -top-2 -right-2 bg-primary text-primary-foreground text-xs px-2 py-0.5 rounded-full">
                   {t('credits.popular')}
                 </span>
               )}
@@ -304,7 +308,7 @@ export function RechargeModal({ onSuccess, onCancel }: RechargeModalProps) {
 
           {selectedPackage === 'custom' && (
             <div className="relative">
-              <DollarSign className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-400" />
+              <DollarSign className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
               <Input
                 type="number"
                 min={RECHARGE_LIMITS.minUsd}
@@ -320,7 +324,7 @@ export function RechargeModal({ onSuccess, onCancel }: RechargeModalProps) {
         </div>
 
         {error && (
-          <div className="flex items-center gap-2 p-3 bg-red-50 text-red-600 rounded-lg">
+          <div className="flex items-center gap-2 p-3 bg-red-50 text-red-600 dark:bg-red-950/50 dark:text-red-400 rounded-lg">
             <AlertCircle className="h-4 w-4" />
             <span className="text-sm">{error}</span>
           </div>
@@ -346,7 +350,7 @@ export function RechargeModal({ onSuccess, onCancel }: RechargeModalProps) {
           </Button>
         </div>
 
-        <p className="text-xs text-center text-zinc-500">
+        <p className="text-xs text-center text-muted-foreground">
           {t('credits.securePayment')}
         </p>
       </div>
@@ -368,8 +372,8 @@ export function RechargeModal({ onSuccess, onCancel }: RechargeModalProps) {
   // Loading
   return (
     <div className="flex flex-col items-center justify-center py-12 space-y-4">
-      <Loader2 className="w-8 h-8 animate-spin text-zinc-400" />
-      <p className="text-zinc-500">{t('credits.preparingPayment')}</p>
+      <Loader2 className="w-8 h-8 animate-spin text-muted-foreground" />
+      <p className="text-muted-foreground">{t('credits.preparingPayment')}</p>
     </div>
   )
 }
