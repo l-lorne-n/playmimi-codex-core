@@ -34,7 +34,7 @@ import {
   type UIMessage,
   type DynamicToolUIPart,
 } from 'ai';
-import { Send, Pencil, X, Check, Square, MoreHorizontal, RotateCcw } from 'lucide-react';
+import { Send, Pencil, X, Check, Square, MoreHorizontal, RotateCcw, Bug } from 'lucide-react';
 import NextImage from 'next/image';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import type { ToolCall } from '@/lib/db/schema';
@@ -85,6 +85,8 @@ interface ChatWindowProps {
   currentVersion?: number;
   /** Callback when user wants to restore a version */
   onRestore?: (version: number) => void;
+  /** Console errors from Sandpack preview */
+  consoleErrors?: string[];
 }
 
 // 工具名称到翻译 key 的映射
@@ -538,6 +540,7 @@ export function ChatWindow({
   onCooldownEnd,
   currentVersion,
   onRestore,
+  consoleErrors = [],
 }: ChatWindowProps) {
   const t = useTranslations();
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -822,6 +825,16 @@ export function ChatWindow({
     }
   }
 
+  // 自动修复控制台错误
+  function handleFixErrors() {
+    if (consoleErrors.length === 0 || isLoading) return;
+    // 去重并限制数量
+    const uniqueErrors = [...new Set(consoleErrors)].slice(0, 20);
+    const errorList = uniqueErrors.map((e, i) => `${i + 1}. ${e}`).join('\n');
+    const prompt = t('chat.fixErrorsPrompt', { errors: errorList });
+    sendMessage({ text: prompt });
+  }
+
   // 处理消息编辑
   async function handleEditMessage(messageId: string, originalContent: string, newContent: string) {
     try {
@@ -979,6 +992,17 @@ export function ChatWindow({
               disabled={isLoading || (balance !== undefined && balance !== null && balance <= 0 && !isModelFree(selectedModel)) || (isModelFree(selectedModel) && countdown > 0)}
             />
             <div className="absolute bottom-3 right-3 flex items-center gap-2">
+              {consoleErrors.length > 0 && !isLoading && (
+                <Button
+                  size="icon"
+                  variant="outline"
+                  onClick={handleFixErrors}
+                  className="h-8 w-8 rounded-lg border-red-300 text-red-500 hover:bg-red-50 hover:text-red-600 dark:border-red-800 dark:text-red-400 dark:hover:bg-red-950 dark:hover:text-red-300"
+                  title={t('chat.fixErrorsTooltip', { count: consoleErrors.length })}
+                >
+                  <Bug className="h-4 w-4" />
+                </Button>
+              )}
               {inputSlot}
               {isLoading ? (
                 <Button

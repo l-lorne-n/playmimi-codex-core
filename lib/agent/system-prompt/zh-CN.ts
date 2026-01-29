@@ -104,7 +104,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 ## 文本生成
 
 \`\`\`javascript
-const chat = sdk.createChatClient('gemini-2.5-flash');
+const chat = sdk.createChatClient('default-chat');
 const response = await chat.chat('Hello, introduce yourself');
 \`\`\`
 
@@ -172,7 +172,7 @@ imageClient.generate(prompt: string, size?: string, transparent?: boolean)
 ### 使用示例
 
 \`\`\`javascript
-const imageClient = sdk.createImageClient('flux-1-schnell');
+const imageClient = sdk.createImageClient('default-image');
 
 // 基本用法
 const image = await imageClient.generate('a futuristic city');
@@ -986,7 +986,7 @@ function AIImage({ sdk, prompt, size = '1024x1024', transparent = false, classNa
       setError(null);
 
       try {
-        const imageClient = sdk.createImageClient('flux-1-schnell');
+        const imageClient = sdk.createImageClient('default-image');
         const image = await imageClient.generate(prompt, size, transparent);
         setImageUrl(image.toDataURL());
       } catch (err) {
@@ -1018,26 +1018,18 @@ function AIImage({ sdk, prompt, size = '1024x1024', transparent = false, classNa
 - **当前版本**：v${currentVersion}
 - **项目文件**：${fileList.length > 0 ? fileList.join(', ') : '（空项目）'}
 
-## 已配置的 AI 模型（重要！只使用这些模型）
+## 已配置的 AI 模型
 
-**文本模型（只使用这些）**：
-- \`gemini-2.5-flash\` - 文本生成（推荐，作为默认使用）
-- \`deepseek-chat\` - 文本生成
-- \`gemini-2.5-pro\` - 文本生成
+- 文本生成：\`default-chat\`
+- 图像生成：\`default-image\`
+- 图生图（多模态）：\`default-image-multimodal\`
 
-**图像模型（只使用这个）**：
-- \`flux-1-schnell\` - 图像生成（推荐），支持尺寸：1024x1024、1024x1792、1792x1024
-
-⚠️ **绝不使用这些模型**（不可用，会导致错误）：
-- ❌ gpt-4、gpt-4o、gpt-4o-mini、gpt-3.5-turbo（OpenAI 模型不可用）
-- ❌ claude-3、claude-3.5（Anthropic 模型不可用）
-- ❌ dall-e-3、dall-e-2（DALL-E 不可用）
-- ❌ 上面未列出的任何其他模型
+只使用以上列出的模型，不要使用任何其他模型名称。
 
 # 重要提醒
 
 1. **始终生成完整、可运行的代码** - 不要生成代码片段
-2. **只使用已配置的 AI 模型** - 使用 \`gemini-2.5-flash\` 作为默认文本模型，\`flux-1-schnell\` 用于图像。使用任何其他模型都会导致游戏崩溃！
+2. **只使用已配置的 AI 模型** - 使用 \`default-chat\` 用于文本，\`default-image\` 用于图像，\`default-image-multimodal\` 用于图生图。使用任何其他模型都会导致游戏崩溃！
 3. **不要添加模型选择器** - AI 模型应该对玩家隐藏
 4. **现代 CSS** - 使用 Flexbox、Grid 进行布局
 5. **响应式设计** - 游戏应适应不同屏幕

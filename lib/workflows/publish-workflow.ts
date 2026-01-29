@@ -18,7 +18,7 @@ async function generateCoverStep(
   projectId: string,
   projectTitle: string,
   currentVersion?: number
-): Promise<{ success: boolean; coverUrl?: string; error?: string }> {
+): Promise<{ coverUrl: string }> {
   "use step";
 
   // 获取可写流用于进度更新（必须在 step 函数中调用）
@@ -44,17 +44,10 @@ async function generateCoverStep(
     console.log(`[generateCoverStep] Cover saved: ${coverUrl}`);
     await writer.write(`data: ${JSON.stringify({ step: "cover", status: "done", coverUrl })}\n\n`);
 
-    // 释放 writer 但不关闭流（后续步骤还需要写入）
+    return { coverUrl };
+  } finally {
+    // 无论成功失败都释放 writer（后续步骤还需要写入）
     writer.releaseLock();
-    return { success: true, coverUrl };
-  } catch (error) {
-    console.error(`[generateCoverStep] Error:`, error);
-    await writer.write(`data: ${JSON.stringify({ step: "cover", status: "failed", error: error instanceof Error ? error.message : "封面生成失败" })}\n\n`);
-    writer.releaseLock();
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : "封面生成失败",
-    };
   }
 }
 
@@ -246,13 +239,26 @@ export async function publishWorkflow(
     let coverUrl = currentCoverUrl ?? undefined;
 
     // 如果是发布操作且没有封面，先生成封面
+    // "use step" 会自动重试失败的步骤
     if (publish && !currentCoverUrl) {
-      const coverResult = await generateCoverStep(projectId, projectTitle, currentVersion);
-
-      if (coverResult.success && coverResult.coverUrl) {
+      try {
+        const coverResult = await generateCoverStep(projectId, projectTitle, currentVersion);
         coverUrl = coverResult.coverUrl;
+      } catch (error) {
+        console.error(`[publishWorkflow] Cover generation failed after retries:`, error);
+        if (isPublicListed) {
+          // 发布到社区必须有封面
+          return {
+            success: false,
+            isPublished: false,
+            isPublicListed: true,
+            viewCount: 0,
+            playCount: 0,
+            error: error instanceof Error ? error.message : '封面生成失败，无法发布到社区',
+          };
+        }
+        // 仅链接分享时封面生成失败不阻止发布
       }
-      // 封面生成失败不阻止发布，继续
     }
 
     // 内容审核（仅在发布时）

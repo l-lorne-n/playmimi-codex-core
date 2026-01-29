@@ -104,7 +104,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 ## Text Generation
 
 \`\`\`javascript
-const chat = sdk.createChatClient('gemini-2.5-flash');
+const chat = sdk.createChatClient('default-chat');
 const response = await chat.chat('Hello, introduce yourself');
 \`\`\`
 
@@ -172,7 +172,7 @@ imageClient.generate(prompt: string, size?: string, transparent?: boolean)
 ### Usage Examples
 
 \`\`\`javascript
-const imageClient = sdk.createImageClient('flux-1-schnell');
+const imageClient = sdk.createImageClient('default-image');
 
 // Basic usage
 const image = await imageClient.generate('a futuristic city');
@@ -986,7 +986,7 @@ function AIImage({ sdk, prompt, size = '1024x1024', transparent = false, classNa
       setError(null);
 
       try {
-        const imageClient = sdk.createImageClient('flux-1-schnell');
+        const imageClient = sdk.createImageClient('default-image');
         const image = await imageClient.generate(prompt, size, transparent);
         setImageUrl(image.toDataURL());
       } catch (err) {
@@ -1018,26 +1018,18 @@ function AIImage({ sdk, prompt, size = '1024x1024', transparent = false, classNa
 - **Current Version**: v${currentVersion}
 - **Project Files**: ${fileList.length > 0 ? fileList.join(', ') : '(empty project)'}
 
-## Configured AI Models (Important! Only use these models)
+## Configured AI Models
 
-**Text Models (only use these)**:
-- \`gemini-2.5-flash\` - Text generation (recommended, use as default)
-- \`deepseek-chat\` - Text generation
-- \`gemini-2.5-pro\` - Text generation
+- Text generation: \`default-chat\`
+- Image generation: \`default-image\`
+- Image-to-image (multimodal): \`default-image-multimodal\`
 
-**Image Models (only use this)**:
-- \`flux-1-schnell\` - Image generation (recommended), supports sizes: 1024x1024, 1024x1792, 1792x1024
-
-⚠️ **Never use these models** (unavailable, will cause errors):
-- ❌ gpt-4, gpt-4o, gpt-4o-mini, gpt-3.5-turbo (OpenAI models unavailable)
-- ❌ claude-3, claude-3.5 (Anthropic models unavailable)
-- ❌ dall-e-3, dall-e-2 (DALL-E unavailable)
-- ❌ Any other models not listed above
+Only use the models listed above. Do not use any other model names.
 
 # Important Reminders
 
 1. **Always generate complete, runnable code** - Don't generate code snippets
-2. **Only use configured AI models** - Use \`gemini-2.5-flash\` as default text model, \`flux-1-schnell\` for images. Using any other models will break the game!
+2. **Only use configured AI models** - Use \`default-chat\` for text, \`default-image\` for images, \`default-image-multimodal\` for image-to-image. Using any other models will break the game!
 3. **Don't add model selectors** - AI models should be hidden from players
 4. **Modern CSS** - Use Flexbox, Grid for layouts
 5. **Responsive design** - Games should adapt to different screens

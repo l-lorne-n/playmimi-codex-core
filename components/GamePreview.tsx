@@ -27,6 +27,7 @@ interface GamePreviewProps {
   showConsole?: boolean;
   showDownload?: boolean;
   projectTitle?: string;
+  onConsoleErrors?: (errors: string[]) => void;
 }
 
 // 内部组件：下载按钮（必须在 SandpackProvider 内部）
@@ -80,6 +81,7 @@ function SandpackContent({
   showConsole,
   showDownload,
   projectTitle,
+  onConsoleErrors,
 }: {
   activeTab: 'preview' | 'console';
   setActiveTab: (tab: 'preview' | 'console') => void;
@@ -89,14 +91,24 @@ function SandpackContent({
   showConsole: boolean;
   showDownload?: boolean;
   projectTitle?: string;
+  onConsoleErrors?: (errors: string[]) => void;
 }) {
   const t = useTranslations();
   const { logs } = useSandpackConsole({ resetOnPreviewRestart: true });
 
-  // 统计错误数量
-  const errorCount = useMemo(() => {
-    return logs.filter((log) => log.method === 'error').length;
+  // 提取错误日志
+  const errorLogs = useMemo(() => {
+    return logs
+      .filter((log) => log.method === 'error')
+      .map((log) => log.data?.map((d: unknown) => String(d)).join(' ') ?? 'Unknown error');
   }, [logs]);
+
+  const errorCount = errorLogs.length;
+
+  // 将错误传递给父组件
+  useEffect(() => {
+    onConsoleErrors?.(errorLogs);
+  }, [errorLogs, onConsoleErrors]);
 
   // 有新错误时自动切换到控制台
   useEffect(() => {
@@ -249,7 +261,7 @@ function SandpackContent({
   );
 }
 
-export function GamePreview({ files, className, isUpdating, showConsole = true, showDownload, projectTitle }: GamePreviewProps) {
+export function GamePreview({ files, className, isUpdating, showConsole = true, showDownload, projectTitle, onConsoleErrors }: GamePreviewProps) {
   const t = useTranslations();
   const [isLoaded, setIsLoaded] = useState(false);
   const [activeTab, setActiveTab] = useState<'preview' | 'console'>('preview');
@@ -419,6 +431,7 @@ console.log('🎮 Mimo - Waiting for game generation...');`,
             showConsole={showConsole}
             showDownload={showDownload}
             projectTitle={projectTitle}
+            onConsoleErrors={onConsoleErrors}
           />
         </div>
       </SandpackProvider>

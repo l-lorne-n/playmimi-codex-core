@@ -204,7 +204,10 @@
     "restore": "恢复此版本",
     "restoring": "恢复中...",
     "noImageGeneration": "不会生成美术资产",
-    "upgradeToPaid": "使用 Tiny+ 来生成美术资产"
+    "upgradeToPaid": "使用 Tiny+ 来生成美术资产",
+    "fixErrors": "修复错误",
+    "fixErrorsTooltip": "检测到 {count} 个控制台错误",
+    "fixErrorsPrompt": "游戏预览出现了以下控制台错误，请分析并修复：\n\n{errors}"
   },
   "publish": {
     "publish": "发布",

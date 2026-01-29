@@ -125,6 +125,8 @@ export default function ProjectEditorPage({
   const hasFetchedBalanceRef = useRef(false);
   const [tokenReady, setTokenReady] = useState(false);
   const [cooldownSeconds, setCooldownSeconds] = useState(0);
+  // Sandpack 控制台错误
+  const [consoleErrors, setConsoleErrors] = useState<string[]>([]);
   // 预览面板宽度（百分比，0-100）
   const [previewWidth, setPreviewWidth] = useState(50);
   // 是否隐藏聊天窗口（当预览拖到很大时）
@@ -1037,6 +1039,7 @@ if (typeof localStorage !== 'undefined') {
               onCooldownEnd={() => setCooldownSeconds(0)}
               currentVersion={project?.currentVersion}
               onRestore={handleRestore}
+              consoleErrors={consoleErrors}
               inputSlot={
                 <ModelSelectorButton
                   selectedModel={selectedModel}
@@ -1071,6 +1074,7 @@ if (typeof localStorage !== 'undefined') {
                   className="flex-1 min-h-0"
                   showDownload
                   projectTitle={project?.title}
+                  onConsoleErrors={setConsoleErrors}
                 />
               </>
             ) : (
@@ -1129,6 +1133,7 @@ if (typeof localStorage !== 'undefined') {
                   className="h-full"
                   showDownload
                   projectTitle={project?.title}
+                  onConsoleErrors={setConsoleErrors}
                 />
               </div>
             </div>
@@ -1179,6 +1184,7 @@ if (typeof localStorage !== 'undefined') {
               className="h-full"
               showDownload
               projectTitle={project?.title}
+              onConsoleErrors={setConsoleErrors}
             />
           </div>
         </div>

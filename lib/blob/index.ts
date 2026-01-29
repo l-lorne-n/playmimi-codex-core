@@ -131,15 +131,22 @@ export async function listFiles(
   version: number
 ): Promise<{ path: string; url: string; size: number }[]> {
   const prefix = getVersionPath(projectId, version);
-  
-  const { blobs } = await list({ prefix });
-  
-  return blobs.map((blob) => ({
-    // 提取相对路径
-    path: blob.pathname.replace(`${prefix}/`, ''),
-    url: blob.url,
-    size: blob.size,
-  }));
+  const allBlobs: { path: string; url: string; size: number }[] = [];
+  let cursor: string | undefined;
+
+  do {
+    const result = await list({ prefix, cursor });
+    allBlobs.push(
+      ...result.blobs.map((blob) => ({
+        path: blob.pathname.replace(`${prefix}/`, ''),
+        url: blob.url,
+        size: blob.size,
+      }))
+    );
+    cursor = result.hasMore ? result.cursor : undefined;
+  } while (cursor);
+
+  return allBlobs;
 }
 
 /**
@@ -163,12 +170,20 @@ export async function copyVersion(
   toVersion: number
 ): Promise<void> {
   const files = await listFiles(projectId, fromVersion);
-  
+
   await Promise.all(
     files.map(async (file) => {
       const response = await fetch(file.url);
-      const content = await response.text();
-      await writeFile(projectId, toVersion, file.path, content);
+      const contentType = response.headers.get('content-type') || '';
+
+      if (contentType.startsWith('image/') || contentType.startsWith('audio/') || contentType.startsWith('video/')) {
+        const arrayBuffer = await response.arrayBuffer();
+        const base64 = Buffer.from(arrayBuffer).toString('base64');
+        await writeBinaryFile(projectId, toVersion, file.path, base64, contentType);
+      } else {
+        const content = await response.text();
+        await writeFile(projectId, toVersion, file.path, content);
+      }
     })
   );
 }

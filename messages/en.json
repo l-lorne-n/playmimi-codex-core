@@ -204,7 +204,10 @@
     "restore": "Restore this version",
     "restoring": "Restoring...",
     "noImageGeneration": "No art assets will be generated",
-    "upgradeToPaid": "Use Tiny+ to generate art assets"
+    "upgradeToPaid": "Use Tiny+ to generate art assets",
+    "fixErrors": "Fix Errors",
+    "fixErrorsTooltip": "{count} console errors detected",
+    "fixErrorsPrompt": "The game preview has the following console errors. Please analyze and fix them:\n\n{errors}"
   },
   "publish": {
     "publish": "Publish",
