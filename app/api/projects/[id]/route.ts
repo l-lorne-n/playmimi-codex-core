@@ -2,22 +2,29 @@ import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@clerk/nextjs/server';
 import { db, projects, messages } from '@/lib/db';
 import { eq, and, isNull } from 'drizzle-orm';
+import { getUserRole, isMaintainerOrAbove } from '@/lib/auth';
 
 // 获取单个项目详情
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const { userId } = await auth();
-  if (!userId) {
+  const userInfo = await getUserRole();
+  if (!userInfo) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
+  const { userId, role } = userInfo;
   const { id } = await params;
 
-  const project = await db.query.projects.findFirst({
-    where: and(eq(projects.id, id), eq(projects.userId, userId), isNull(projects.deletedAt)),
-  });
+  // maintainer 及以上可查看任意项目，普通用户只能查看自己的
+  const project = isMaintainerOrAbove(role)
+    ? await db.query.projects.findFirst({
+        where: and(eq(projects.id, id), isNull(projects.deletedAt)),
+      })
+    : await db.query.projects.findFirst({
+        where: and(eq(projects.id, id), eq(projects.userId, userId), isNull(projects.deletedAt)),
+      });
 
   if (!project) {
     return NextResponse.json({ error: 'Project not found' }, { status: 404 });
