@@ -18,9 +18,10 @@ const POLL_INTERVAL = 60 * 1000; // 1 minute
 interface CreditsDisplayProps {
   balance?: number | null;
   onBalanceUpdate?: (balance: number) => void;
+  isSignedIn?: boolean;
 }
 
-export function CreditsDisplay({ balance: propBalance, onBalanceUpdate }: CreditsDisplayProps) {
+export function CreditsDisplay({ balance: propBalance, onBalanceUpdate, isSignedIn = true }: CreditsDisplayProps) {
   const t = useTranslations();
   const [balance, setBalance] = useState<number | null>(propBalance ?? null);
   const [open, setOpen] = useState(false);
@@ -107,11 +108,11 @@ export function CreditsDisplay({ balance: propBalance, onBalanceUpdate }: Credit
       </Button>
 
       {/* Credits Display with Popover */}
-      <Popover open={open} onOpenChange={setOpen}>
+      <Popover open={open} onOpenChange={isSignedIn ? setOpen : undefined}>
         <PopoverTrigger asChild>
           <Button variant="outline" size="sm" className="gap-1.5">
             <Coins className="h-4 w-4" />
-            <span>{displayBalance.toFixed(2)}</span>
+            <span>{isSignedIn ? displayBalance.toFixed(2) : '--'}</span>
           </Button>
         </PopoverTrigger>
         <PopoverContent align="end" className="w-56 p-0">

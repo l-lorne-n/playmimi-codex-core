@@ -637,11 +637,11 @@ export default function HomePage() {
           <div className="flex items-center gap-2 md:gap-3">
             <ThemeToggle />
             <LanguageSwitcher />
+            <div className="hidden md:block">
+              <CreditsDisplay balance={balance} isSignedIn={!!isSignedIn} />
+            </div>
             {isSignedIn && (
               <>
-                <div className="hidden md:block">
-                  <CreditsDisplay balance={balance} />
-                </div>
                 <div className="hidden md:block">
                   <OrganizationSwitcher
                     appearance={{
