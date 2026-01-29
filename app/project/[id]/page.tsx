@@ -37,6 +37,8 @@ import {
 } from '@/components/ui/dialog';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { getStoredToken, getStoredBalance, fetchAndStorePlayerToken, normalizePlaykitUrl } from '@/lib/playkit/auth';
+import { buildLocalStorageSyncScript, buildLocalStorageRestoreScript } from '@/lib/game-save/injection';
+import { useGameSaveSync } from '@/lib/game-save/use-game-save-sync';
 import { PublishPopover } from '@/components/PublishPopover';
 import Image from 'next/image';
 import { ModelSelectorButton } from '@/components/ModelSelectorButton';
@@ -137,6 +139,9 @@ export default function ProjectEditorPage({
 
   // 检查是否有文件
   const hasFiles = !!(gameFiles.html || gameFiles.css || gameFiles.js || gameFiles['App.js']);
+
+  // 游戏存档同步：监听 iframe postMessage，存储到宿主 localStorage
+  const { getSavedData } = useGameSaveSync({ id, enabled: hasFiles });
 
   // 加载侧边栏项目
   const loadSidebarProjects = useCallback(async () => {
@@ -364,6 +369,18 @@ if (typeof localStorage !== 'undefined') {
         console.warn('[loadGameFiles] No token available for injection!');
       }
 
+      // 注入游戏存档恢复 + 同步轮询脚本
+      const savedData = getSavedData();
+      const restoreScript = buildLocalStorageRestoreScript(savedData);
+      const syncScript = buildLocalStorageSyncScript();
+
+      if (files.js) {
+        files.js = restoreScript + syncScript + files.js;
+      }
+      if (files['App.js']) {
+        files['App.js'] = restoreScript + syncScript + files['App.js'];
+      }
+
       setGameFiles(files);
 
       // 如果有文件，自动显示预览
@@ -377,25 +394,12 @@ if (typeof localStorage !== 'undefined') {
     }
   }
 
-  // 处理工具调用（用于实时刷新预览）
-  // 工具执行时会创建新版本，需要从 API 获取最新版本号
-  async function handleToolCall(toolName: string) {
-    if (toolName === 'writeFile' || toolName === 'deleteFile' || toolName === 'generateImage') {
-      if (project) {
-        try {
-          // 从 API 获取最新版本号（因为 workflow 中的 ensureNewVersion 已经更新了 DB）
-          const res = await fetch(`/api/projects/${project.id}`);
-          if (res.ok) {
-            const data = await res.json();
-            const latestVersion = data.project.currentVersion;
-            console.log('[handleToolCall] Loading latest version:', latestVersion);
-            loadGameFiles(project.id, latestVersion);
-          }
-        } catch (err) {
-          console.error('[handleToolCall] Failed to get latest version:', err);
-        }
-      }
-    }
+  // 处理工具调用
+  // 流式期间跳过文件加载：预览在 streaming 时是隐藏的（桌面端 unmount，移动端切到 chat tab），
+  // 且 input-available 触发时工具可能尚未执行（版本号未更新），存在竞态条件。
+  // 文件会在流结束后通过 onFinish → loadProject 统一加载。
+  async function handleToolCall(_toolName: string) {
+    // no-op: 文件加载已由 onFinish → loadProject 处理
   }
 
   // 处理版本恢复

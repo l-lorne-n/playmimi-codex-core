@@ -30,7 +30,10 @@
       "WebFetch(domain:docs.stripe.com)",
       "WebFetch(domain:webcontainers.io)",
       "WebFetch(domain:codesandbox.io)",
-      "WebFetch(domain:developer.stackblitz.com)"
+      "WebFetch(domain:developer.stackblitz.com)",
+      "Bash(findstr:*)",
+      "Bash(git log:*)",
+      "Bash(git diff:*)"
     ]
   }
 }

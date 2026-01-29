@@ -977,7 +977,7 @@ export function ChatWindow({
               </div>
             </div>
           )}
-          <div className="relative border border-border rounded-xl focus-within:border-ring focus-within:ring-1 focus-within:ring-ring">
+          <div className="@container relative border border-border rounded-xl focus-within:border-ring focus-within:ring-1 focus-within:ring-ring">
             <Textarea
               value={input}
               onChange={(e) => setInput(e.target.value)}

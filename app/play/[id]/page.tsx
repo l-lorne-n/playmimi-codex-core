@@ -14,6 +14,8 @@ import {
 } from '@/components/ui/popover';
 import { ArrowLeft, Maximize2, X, ThumbsUp, MessageSquare, Check, GitFork } from 'lucide-react';
 import { getStoredToken, fetchAndStorePlayerToken, normalizePlaykitUrl } from '@/lib/playkit/auth';
+import { buildLocalStorageSyncScript, buildLocalStorageRestoreScript } from '@/lib/game-save/injection';
+import { useGameSaveSync } from '@/lib/game-save/use-game-save-sync';
 import { useUser, useAuth } from '@clerk/nextjs';
 
 interface GameFiles {
@@ -59,6 +61,9 @@ export default function PlayPage({
   const hasRecordedView = useRef(false);
   const hasRecordedPlay = useRef(false);
   const hasFetchedTokenRef = useRef(false);
+
+  // 游戏存档同步：监听 iframe postMessage，存储到宿主 localStorage
+  const { getSavedData } = useGameSaveSync({ id });
 
   // 获取 PlayKit token（如果用户已登录）
   useEffect(() => {
@@ -275,6 +280,18 @@ if (typeof localStorage !== 'undefined') {
       }
     } else if (files.js || files['App.js']) {
       console.warn('[PlayPage] No token available for injection');
+    }
+
+    // 注入游戏存档恢复 + 同步轮询脚本
+    const savedData = getSavedData();
+    const restoreScript = buildLocalStorageRestoreScript(savedData);
+    const syncScript = buildLocalStorageSyncScript();
+
+    if (files.js) {
+      files.js = restoreScript + syncScript + files.js;
+    }
+    if (files['App.js']) {
+      files['App.js'] = restoreScript + syncScript + files['App.js'];
     }
 
     setGameFiles(files);

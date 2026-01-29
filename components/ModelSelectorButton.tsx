@@ -10,12 +10,6 @@ import {
 } from '@/components/ui/popover';
 import { MODELS, type ModelId, type ModelConfig, getAvailableModels, isModelFree } from '@/lib/models/config';
 import { Check, ChevronDown, AlertCircle } from 'lucide-react';
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 
 // 模型标签组件
@@ -69,34 +63,37 @@ export function ModelSelectorButton({
     <div className="flex items-center gap-2">
       {isFreeModel && paidModel && (
         <>
-          {/* 宽屏显示完整文字 */}
+          {/* 宽屏显示完整文字 (基于容器宽度) */}
           <button
             onClick={() => onModelChange(paidModel.id as ModelId)}
             disabled={disabled}
-            className="hidden sm:block text-[11px] text-zinc-500 hover:text-zinc-700 transition-colors"
+            className="hidden @xl:block text-[11px] whitespace-nowrap text-zinc-500 hover:text-zinc-700 transition-colors"
           >
             {t('chat.noImageGeneration')}，
             <span className="text-blue-600 hover:underline">{t('chat.upgradeToPaid')}</span>
           </button>
-          {/* 窄屏显示图标 + tooltip */}
-          <TooltipProvider delayDuration={0}>
-            <Tooltip>
-              <TooltipTrigger asChild>
+          {/* 窄屏显示图标 + popover (基于容器宽度) */}
+          <Popover>
+            <PopoverTrigger asChild>
+              <button
+                disabled={disabled}
+                className="@xl:hidden p-1 text-amber-500 hover:text-amber-600 transition-colors"
+              >
+                <AlertCircle className="h-4 w-4" />
+              </button>
+            </PopoverTrigger>
+            <PopoverContent side="top" className="w-auto max-w-[220px] p-3">
+              <p className="text-xs text-zinc-600">
+                {t('chat.noImageGeneration')}，
                 <button
                   onClick={() => onModelChange(paidModel.id as ModelId)}
-                  disabled={disabled}
-                  className="sm:hidden p-1 text-amber-500 hover:text-amber-600 transition-colors"
+                  className="text-blue-600 hover:underline"
                 >
-                  <AlertCircle className="h-4 w-4" />
+                  {t('chat.upgradeToPaid')}
                 </button>
-              </TooltipTrigger>
-              <TooltipContent side="top" className="max-w-[200px] text-center">
-                <p className="text-xs">
-                  {t('chat.noImageGeneration')}，{t('chat.upgradeToPaid')}
-                </p>
-              </TooltipContent>
-            </Tooltip>
-          </TooltipProvider>
+              </p>
+            </PopoverContent>
+          </Popover>
         </>
       )}
       <Popover open={open} onOpenChange={setOpen}>
