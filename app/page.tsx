@@ -51,8 +51,8 @@ const MIMO_SRCS: Record<MimoId, string> = {
   art: '/mimos/mimo_art.png',
   design: '/mimos/mimo_design.png',
   logic: '/mimos/mimo_logic.png',
-  audit: '/image/mimo_audit.png',
-  pm: '/image/mimo_pm.png',
+  audit: '/mimos/mimo_audit.png',
+  pm: '/mimos/mimo_pm.png',
 };
 
 interface Project {

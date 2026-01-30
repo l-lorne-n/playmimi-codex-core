@@ -119,6 +119,7 @@ export default function ProjectEditorPage({
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [mobileTab, setMobileTab] = useState<'chat' | 'prompts' | 'assets' | 'preview'>('chat');
   const [activeTab, setActiveTab] = useState<TabId>('chat');
+  const [projectsDrawerOpen, setProjectsDrawerOpen] = useState(false);
   const [renamingProject, setRenamingProject] = useState<{ id: string; title: string } | null>(null);
   const [renameValue, setRenameValue] = useState('');
   const hasFetchedBalanceRef = useRef(false);
@@ -749,8 +750,30 @@ if (typeof localStorage !== 'undefined') {
         </SheetContent>
       </Sheet>
 
+      {/* 桌面端项目列表抽屉 */}
+      <Sheet open={projectsDrawerOpen} onOpenChange={setProjectsDrawerOpen}>
+        <SheetContent side="left" className="w-72 p-0 flex flex-col" showCloseButton={false}>
+          <ProjectsPanel
+            projects={sidebarProjects}
+            currentProjectId={id}
+            onDelete={handleDeleteProject}
+            onRename={(proj) => {
+              setRenamingProject(proj);
+              setRenameValue(proj.title);
+            }}
+            onNewChat={() => router.push('/')}
+            onCloseMenu={() => setProjectsDrawerOpen(false)}
+          />
+        </SheetContent>
+      </Sheet>
+
       {/* 桌面端 Icon Rail */}
-      <ProjectIconRail activeTab={activeTab} onTabChange={setActiveTab} className="hidden md:flex" />
+      <ProjectIconRail
+        activeTab={activeTab}
+        onTabChange={setActiveTab}
+        onProjectsClick={() => setProjectsDrawerOpen(true)}
+        className="hidden md:flex"
+      />
 
       {/* 主内容区 */}
       <div className="flex-1 flex flex-col min-w-0">
@@ -892,7 +915,7 @@ if (typeof localStorage !== 'undefined') {
               initial={{ x: -50, opacity: 0 }}
               animate={{ x: 0, opacity: 1 }}
               exit={{ x: -50, opacity: 0 }}
-              className="hidden md:block fixed left-12 top-1/2 -translate-y-1/2 z-40"
+              className="hidden md:block fixed left-14 top-1/2 -translate-y-1/2 z-40"
             >
               <Button
                 variant="outline"
@@ -904,31 +927,6 @@ if (typeof localStorage !== 'undefined') {
                 <span className="text-[10px] writing-mode-vertical">{t('common.chat')}</span>
               </Button>
             </motion.div>
-          )}
-
-          {/* 桌面端 Projects 面板 */}
-          {activeTab === 'projects' && (
-            <div
-              className={cn(
-                "hidden md:flex flex-col min-h-0",
-                !isResizing && "transition-all duration-300"
-              )}
-              style={{
-                width: showPreview && hasFiles && !isStreaming ? `${100 - previewWidth}%` : undefined,
-                flex: showPreview && hasFiles && !isStreaming ? undefined : 1,
-              }}
-            >
-              <ProjectsPanel
-                projects={sidebarProjects}
-                currentProjectId={id}
-                onDelete={handleDeleteProject}
-                onRename={(proj) => {
-                  setRenamingProject(proj);
-                  setRenameValue(proj.title);
-                }}
-                onNewChat={() => router.push('/')}
-              />
-            </div>
           )}
 
           {/* ChatWindow - 桌面端仅在 chat tab 显示 */}
