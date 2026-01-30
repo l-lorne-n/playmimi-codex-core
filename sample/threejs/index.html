@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>threejs</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: #1a1a2e; }
+    #game-container { width: 100%; height: 100%; outline: none; }
+    canvas { display: block; }
+    #loading-screen {
+      position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+      background: #1a1a2e; display: flex; flex-direction: column;
+      justify-content: center; align-items: center; color: white;
+      font-family: system-ui; z-index: 2000; transition: opacity 0.3s;
+    }
+    #loading-screen.hidden { opacity: 0; pointer-events: none; }
+    .loading-spinner {
+      width: 40px; height: 40px; border: 3px solid rgba(255,255,255,0.3);
+      border-top-color: #00ff00; border-radius: 50%;
+      animation: spin 1s linear infinite; margin-bottom: 20px;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+  </style>
+</head>
+<body tabindex="0">
+  <div id="game-container" tabindex="0">
+    <div id="loading-screen">
+      <div class="loading-spinner"></div>
+      <div>Loading 3D World...</div>
+    </div>
+  </div>
+  <script type="module" src="/src/main.ts"></script>
+  <script>
+    window.addEventListener('load', () => document.body.focus());
+    document.addEventListener('click', () => document.body.focus());
+  </script>
+</body>
+</html>

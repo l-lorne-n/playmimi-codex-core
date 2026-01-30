@@ -1,0 +1,9 @@
+{
+  "created_at": "2026-01-30T08:40:38Z",
+  "description": "threejs",
+  "dev_port": 5173,
+  "dimension": "3d",
+  "name": "threejs",
+  "standalone": true,
+  "tags": []
+}

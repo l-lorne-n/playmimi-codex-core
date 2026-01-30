@@ -39,7 +39,9 @@
       "Bash(git -C \"D:\\\\Project\\\\playmimi\" ls-tree:*)",
       "Bash(git -C \"D:\\\\Project\\\\playmimi\" log --oneline)",
       "Bash(move:*)",
-      "Bash(move \"D:\\\\Project\\\\playmimi\\\\public\\\\image\\\\mimo_pm.png\" \"D:\\\\Project\\\\playmimi\\\\public\\\\mimos\\\\mimo_pm.png\")"
+      "Bash(move \"D:\\\\Project\\\\playmimi\\\\public\\\\image\\\\mimo_pm.png\" \"D:\\\\Project\\\\playmimi\\\\public\\\\mimos\\\\mimo_pm.png\")",
+      "Bash(tree:*)",
+      "WebFetch(domain:www.npmjs.com)"
     ]
   }
 }
