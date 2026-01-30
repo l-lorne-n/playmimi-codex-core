@@ -15,7 +15,7 @@ export const MODELS = {
     inputCostUsdPerMtok: 0,
     outputCostUsdPerMtok: 0,
     gatewayOnly: false,
-    hidden: false,
+    hidden: true, // 免费模型暂时禁用
   },
   'gemini-3-flash-paid': {
     id: 'gemini-3-flash-paid',
@@ -61,7 +61,7 @@ export const MODELS = {
 export type ModelId = keyof typeof MODELS;
 export type ModelConfig = typeof MODELS[ModelId];
 
-export const DEFAULT_MODEL: ModelId = 'gemini-3-flash';
+export const DEFAULT_MODEL: ModelId = 'gemini-3-flash-paid';
 
 /**
  * 获取模型配置
@@ -108,12 +108,16 @@ export function getAvailableModels(gatewayMode: boolean): ModelConfig[] {
 
 /**
  * 验证模型 ID 在当前模式下是否可用
+ * 隐藏（禁用）的模型也视为不可用
  */
 export function isModelAvailable(modelId: string, gatewayMode: boolean): boolean {
   if (!isValidModelId(modelId)) {
     return false;
   }
   const model = MODELS[modelId];
+  if (model.hidden) {
+    return false;
+  }
   if (model.gatewayOnly && !gatewayMode) {
     return false;
   }

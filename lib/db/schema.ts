@@ -36,7 +36,7 @@ export const projects = pgTable('projects', {
   currentVersion: integer('current_version').notNull().default(0),
   publishedVersion: integer('published_version'), // 发布时锁定的版本号
   playkitGameId: text('playkit_game_id').notNull(),
-  selectedModel: text('selected_model').notNull().default('gemini-3-flash'), // 选择的 AI 模型
+  selectedModel: text('selected_model').notNull().default('gemini-3-flash-paid'), // 选择的 AI 模型
   isPublished: boolean('is_published').notNull().default(false),
   isPublicListed: boolean('is_public_listed').notNull().default(true),
   publishedAt: timestamp('published_at'),

@@ -7,18 +7,11 @@ import { useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
 import { ChatWindow } from '@/components/ChatWindow';
 import { GamePreview } from '@/components/GamePreview';
-import { ScrollArea } from '@/components/ui/scroll-area';
 import { Loader } from '@/components/ai-elements/loader';
 import { CreditsDisplay } from '@/components/CreditsDisplay';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { cn } from '@/lib/utils';
-import { Plus, MessageSquare, PanelRightClose, PanelLeftClose, MoreHorizontal, Trash2, Maximize2, X, PanelRight, PanelLeft, Menu, GitFork, Pencil, GripVertical } from 'lucide-react';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
+import { PanelRightClose, Maximize2, X, PanelRight, PanelLeft, Menu, GitFork, GripVertical, ScrollText, Image as ImageIcon, MessageSquare } from 'lucide-react';
 import {
   Sheet,
   SheetContent,
@@ -40,10 +33,13 @@ import { getStoredToken, getStoredBalance, fetchAndStorePlayerToken, normalizePl
 import { buildLocalStorageSyncScript, buildLocalStorageRestoreScript } from '@/lib/game-save/injection';
 import { useGameSaveSync } from '@/lib/game-save/use-game-save-sync';
 import { PublishPopover } from '@/components/PublishPopover';
-import Image from 'next/image';
 import { ModelSelectorButton } from '@/components/ModelSelectorButton';
 import { DEFAULT_MODEL, type ModelId, isModelFree } from '@/lib/models/config';
 import { AnimatePresence, motion } from 'motion/react';
+import { ProjectIconRail, type TabId } from '@/components/project/ProjectIconRail';
+import { ProjectsPanel } from '@/components/project/ProjectsPanel';
+import { PromptsPanel } from '@/components/project/PromptsPanel';
+import { AssetsPanel } from '@/components/project/AssetsPanel';
 
 interface Project {
   id: string;
@@ -121,7 +117,8 @@ export default function ProjectEditorPage({
   const [isStreaming, setIsStreaming] = useState(false);
   const [selectedModel, setSelectedModel] = useState<ModelId>(DEFAULT_MODEL);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [mobileTab, setMobileTab] = useState<'chat' | 'preview'>('chat');
+  const [mobileTab, setMobileTab] = useState<'chat' | 'prompts' | 'assets' | 'preview'>('chat');
+  const [activeTab, setActiveTab] = useState<TabId>('chat');
   const [renamingProject, setRenamingProject] = useState<{ id: string; title: string } | null>(null);
   const [renameValue, setRenameValue] = useState('');
   const hasFetchedBalanceRef = useRef(false);
@@ -733,123 +730,27 @@ if (typeof localStorage !== 'undefined') {
     );
   }
 
-  // Sidebar content - shared between desktop sidebar and mobile sheet
-  const sidebarContent = (
-    <>
-      {/* Logo */}
-      <div className="h-12 border-b border-border flex items-center px-3">
-        <a
-          href="/"
-          onClick={(e) => {
-            e.preventDefault();
-            router.push('/');
-            setMobileMenuOpen(false);
-          }}
-          className="block hover:opacity-80 transition-opacity cursor-pointer"
-        >
-          <Image
-            src="/image/mimo_logo_main_full.png"
-            alt="Mimo"
-            width={120}
-            height={40}
-            className="h-6 w-auto"
-          />
-        </a>
-      </div>
-
-      {/* New Chat 按钮 */}
-      <div className="p-3">
-        <Button
-          variant="outline"
-          className="w-full justify-start text-sm font-normal"
-          onClick={() => {
-            router.push('/');
-            setMobileMenuOpen(false);
-          }}
-        >
-          <Plus className="h-4 w-4 mr-2" />
-          {t('common.newChat')}
-        </Button>
-      </div>
-
-      {/* 项目列表 */}
-      <div className="flex-1 flex flex-col min-h-0">
-        <div className="px-3 py-2">
-          <span className="text-xs font-medium text-muted-foreground">{t('common.recents')}</span>
-        </div>
-        <ScrollArea className="flex-1 px-1">
-          <div className="space-y-0.5">
-            {sidebarProjects.map((proj) => (
-              <div
-                key={proj.id}
-                className={cn(
-                  "group flex items-center gap-1 px-2 py-1 rounded-md overflow-hidden",
-                  proj.id === id
-                    ? "bg-accent"
-                    : "hover:bg-accent/50"
-                )}
-              >
-                <button
-                  onClick={() => {
-                    router.push(`/project/${proj.id}`);
-                    setMobileMenuOpen(false);
-                  }}
-                  className={cn(
-                    "flex-1 flex items-center gap-2 py-2 md:py-1 text-sm text-left min-w-0",
-                    proj.id === id
-                      ? "text-foreground"
-                      : "text-foreground/80"
-                  )}
-                >
-                  <MessageSquare className="h-4 w-4 flex-shrink-0 opacity-50" />
-                  <span className="truncate">{proj.title}</span>
-                </button>
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <button className="flex-shrink-0 p-2 md:p-1 rounded opacity-100 md:opacity-0 group-hover:opacity-100 hover:bg-accent transition-opacity">
-                      <MoreHorizontal className="h-4 w-4 text-muted-foreground" />
-                    </button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end" className="w-40">
-                    <DropdownMenuItem
-                      onClick={() => {
-                        setRenamingProject({ id: proj.id, title: proj.title });
-                        setRenameValue(proj.title);
-                      }}
-                    >
-                      <Pencil className="h-4 w-4 mr-2" />
-                      {t('common.rename')}
-                    </DropdownMenuItem>
-                    <DropdownMenuItem
-                      onClick={() => handleDeleteProject(proj.id)}
-                      className="text-red-600 focus:text-red-600"
-                    >
-                      <Trash2 className="h-4 w-4 mr-2" />
-                      {t('common.delete')}
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              </div>
-            ))}
-          </div>
-        </ScrollArea>
-      </div>
-    </>
-  );
-
   return (
     <div className="flex h-screen bg-background">
       {/* 移动端侧边栏 Sheet */}
       <Sheet open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
         <SheetContent side="left" className="w-64 p-0 flex flex-col" showCloseButton={false}>
-          {sidebarContent}
+          <ProjectsPanel
+            projects={sidebarProjects}
+            currentProjectId={id}
+            onDelete={handleDeleteProject}
+            onRename={(proj) => {
+              setRenamingProject(proj);
+              setRenameValue(proj.title);
+            }}
+            onNewChat={() => router.push('/')}
+            onCloseMenu={() => setMobileMenuOpen(false)}
+          />
         </SheetContent>
       </Sheet>
 
-      {/* 桌面端侧边栏 */}
-      <aside className="hidden md:flex w-56 border-r border-border flex-col bg-muted">
-        {sidebarContent}
-      </aside>
+      {/* 桌面端 Icon Rail */}
+      <ProjectIconRail activeTab={activeTab} onTabChange={setActiveTab} className="hidden md:flex" />
 
       {/* 主内容区 */}
       <div className="flex-1 flex flex-col min-w-0">
@@ -871,7 +772,7 @@ if (typeof localStorage !== 'undefined') {
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               transition={{ duration: 0.2 }}
-              className="text-sm font-medium text-foreground truncate font-title flex-1 md:flex-none"
+              className="text-[13px] md:text-sm font-medium text-foreground truncate font-title flex-1 md:flex-none"
             >
               {project?.title}
             </motion.h1>
@@ -960,14 +861,22 @@ if (typeof localStorage !== 'undefined') {
         {/* 移动端标签栏 - 仅在有文件时显示 */}
         {hasFiles && (
           <div className="md:hidden border-b border-border">
-            <Tabs value={mobileTab} onValueChange={(v) => setMobileTab(v as 'chat' | 'preview')}>
+            <Tabs value={mobileTab} onValueChange={(v) => setMobileTab(v as 'chat' | 'prompts' | 'assets' | 'preview')}>
               <TabsList className="w-full rounded-none h-10 bg-muted">
                 <TabsTrigger value="chat" className="flex-1 h-9 rounded-md">
-                  <MessageSquare className="h-4 w-4 mr-2" />
+                  <MessageSquare className="h-4 w-4 mr-1" />
                   {t('common.chat')}
                 </TabsTrigger>
+                <TabsTrigger value="prompts" className="flex-1 h-9 rounded-md">
+                  <ScrollText className="h-4 w-4 mr-1" />
+                  {t('common.prompts')}
+                </TabsTrigger>
+                <TabsTrigger value="assets" className="flex-1 h-9 rounded-md">
+                  <ImageIcon className="h-4 w-4 mr-1" />
+                  {t('common.assets')}
+                </TabsTrigger>
                 <TabsTrigger value="preview" className="flex-1 h-9 rounded-md">
-                  <PanelRight className="h-4 w-4 mr-2" />
+                  <PanelRight className="h-4 w-4 mr-1" />
                   {t('common.preview')}
                 </TabsTrigger>
               </TabsList>
@@ -977,13 +886,13 @@ if (typeof localStorage !== 'undefined') {
 
         {/* 内容区 */}
         <div ref={resizeContainerRef} className={cn("flex-1 flex min-h-0", isResizing && "select-none")}>
-          {/* 桌面端悬浮的 Show Chat 按钮 - 当聊天被折叠时显示 */}
-          {chatCollapsed && showPreview && hasFiles && !isStreaming && (
+          {/* 桌面端悬浮的 Show Chat 按钮 - 当聊天被折叠且在 chat tab 时显示 */}
+          {activeTab === 'chat' && chatCollapsed && showPreview && hasFiles && !isStreaming && (
             <motion.div
               initial={{ x: -50, opacity: 0 }}
               animate={{ x: 0, opacity: 1 }}
               exit={{ x: -50, opacity: 0 }}
-              className="hidden md:block fixed left-56 top-1/2 -translate-y-1/2 z-40"
+              className="hidden md:block fixed left-12 top-1/2 -translate-y-1/2 z-40"
             >
               <Button
                 variant="outline"
@@ -997,21 +906,46 @@ if (typeof localStorage !== 'undefined') {
             </motion.div>
           )}
 
-          {/* ChatWindow - 单一实例，响应式布局 */}
+          {/* 桌面端 Projects 面板 */}
+          {activeTab === 'projects' && (
+            <div
+              className={cn(
+                "hidden md:flex flex-col min-h-0",
+                !isResizing && "transition-all duration-300"
+              )}
+              style={{
+                width: showPreview && hasFiles && !isStreaming ? `${100 - previewWidth}%` : undefined,
+                flex: showPreview && hasFiles && !isStreaming ? undefined : 1,
+              }}
+            >
+              <ProjectsPanel
+                projects={sidebarProjects}
+                currentProjectId={id}
+                onDelete={handleDeleteProject}
+                onRename={(proj) => {
+                  setRenamingProject(proj);
+                  setRenameValue(proj.title);
+                }}
+                onNewChat={() => router.push('/')}
+              />
+            </div>
+          )}
+
+          {/* ChatWindow - 桌面端仅在 chat tab 显示 */}
           <div
             className={cn(
               "flex flex-col min-h-0",
               !isResizing && "transition-all duration-300",
               // 移动端：根据 tab 显示/隐藏，占满宽度
               mobileTab === 'chat' ? 'flex flex-1' : 'hidden',
-              // 桌面端：根据聊天折叠状态和预览状态调整
-              "md:flex",
-              chatCollapsed && showPreview && hasFiles && !isStreaming ? "md:hidden" : "",
-              !chatCollapsed && showPreview && hasFiles && !isStreaming ? "" : "md:flex-1"
+              // 桌面端：仅在 chat tab 时显示
+              activeTab === 'chat' ? "md:flex" : "md:hidden",
+              activeTab === 'chat' && chatCollapsed && showPreview && hasFiles && !isStreaming ? "md:hidden" : "",
+              activeTab === 'chat' && !chatCollapsed && showPreview && hasFiles && !isStreaming ? "" : activeTab === 'chat' ? "md:flex-1" : ""
             )}
             style={{
               // 桌面端使用动态宽度
-              width: !chatCollapsed && showPreview && hasFiles && !isStreaming ? `${100 - previewWidth}%` : undefined,
+              width: activeTab === 'chat' && !chatCollapsed && showPreview && hasFiles && !isStreaming ? `${100 - previewWidth}%` : undefined,
             }}
           >
             <ChatWindow
@@ -1052,6 +986,54 @@ if (typeof localStorage !== 'undefined') {
                 />
               }
             />
+          </div>
+
+          {/* 桌面端 Prompts 面板 */}
+          {activeTab === 'prompts' && (
+            <div
+              className={cn(
+                "hidden md:flex flex-col min-h-0",
+                !isResizing && "transition-all duration-300"
+              )}
+              style={{
+                width: showPreview && hasFiles && !isStreaming ? `${100 - previewWidth}%` : undefined,
+                flex: showPreview && hasFiles && !isStreaming ? undefined : 1,
+              }}
+            >
+              <PromptsPanel projectId={id} version={project?.currentVersion ?? 0} />
+            </div>
+          )}
+
+          {/* 桌面端 Assets 面板 */}
+          {activeTab === 'assets' && (
+            <div
+              className={cn(
+                "hidden md:flex flex-col min-h-0",
+                !isResizing && "transition-all duration-300"
+              )}
+              style={{
+                width: showPreview && hasFiles && !isStreaming ? `${100 - previewWidth}%` : undefined,
+                flex: showPreview && hasFiles && !isStreaming ? undefined : 1,
+              }}
+            >
+              <AssetsPanel projectId={id} version={project?.currentVersion ?? 0} />
+            </div>
+          )}
+
+          {/* 移动端 Prompts 面板 */}
+          <div className={cn(
+            "md:hidden flex-1 flex flex-col min-h-0",
+            mobileTab === 'prompts' ? 'flex' : 'hidden'
+          )}>
+            <PromptsPanel projectId={id} version={project?.currentVersion ?? 0} />
+          </div>
+
+          {/* 移动端 Assets 面板 */}
+          <div className={cn(
+            "md:hidden flex-1 flex flex-col min-h-0",
+            mobileTab === 'assets' ? 'flex' : 'hidden'
+          )}>
+            <AssetsPanel projectId={id} version={project?.currentVersion ?? 0} />
           </div>
 
           {/* 移动端预览 - 根据 tab 显示 */}

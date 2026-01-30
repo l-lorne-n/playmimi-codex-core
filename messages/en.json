@@ -62,7 +62,12 @@
     "rename": "Rename",
     "renameDescription": "Enter a new project name",
     "projectName": "Project name",
-    "download": "Download Project"
+    "download": "Download Project",
+    "projects": "Projects",
+    "prompts": "Prompts",
+    "assets": "Assets",
+    "noPrompts": "No prompt files yet",
+    "noAssets": "No asset files yet"
   },
   "home": {
     "title": "What AI game do you want to make?",

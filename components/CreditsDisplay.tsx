@@ -112,7 +112,7 @@ export function CreditsDisplay({ balance: propBalance, onBalanceUpdate, isSigned
         <PopoverTrigger asChild>
           <Button variant="outline" size="sm" className="gap-1.5">
             <Coins className="h-4 w-4" />
-            <span>{isSignedIn ? displayBalance.toFixed(2) : '--'}</span>
+            <span className="hidden sm:inline">{isSignedIn ? displayBalance.toFixed(2) : '--'}</span>
           </Button>
         </PopoverTrigger>
         <PopoverContent align="end" className="w-56 p-0">

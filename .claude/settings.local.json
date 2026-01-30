@@ -33,7 +33,11 @@
       "WebFetch(domain:developer.stackblitz.com)",
       "Bash(findstr:*)",
       "Bash(git log:*)",
-      "Bash(git diff:*)"
+      "Bash(git diff:*)",
+      "Bash(git -C \"D:\\\\Project\\\\playmimi\" log --oneline --reverse --format=\"%h %ai %s\")",
+      "Bash(dir:*)",
+      "Bash(git -C \"D:\\\\Project\\\\playmimi\" ls-tree:*)",
+      "Bash(git -C \"D:\\\\Project\\\\playmimi\" log --oneline)"
     ]
   }
 }

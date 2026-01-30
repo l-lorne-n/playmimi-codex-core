@@ -251,7 +251,7 @@ container.appendChild(await image.toHTMLImage());
 ## NPC 对话
 
 \`\`\`javascript
-// characterDesign 提示词定义在 prompt/npc-wizard.js 中
+// characterDesign 提示词定义在 prompts/npc-wizard.js 中
 const npc = sdk.createNPCClient({
   characterDesign: PROMPT_NPC_WIZARD
 });
@@ -262,7 +262,7 @@ const reply = await npc.talk('Who are you?');
 ### 角色设计最佳实践
 
 \`\`\`javascript
-// prompt/npc-greta.js 中定义了 PROMPT_NPC_GRETA，包含：
+// prompts/npc-greta.js 中定义了 PROMPT_NPC_GRETA，包含：
 // - 背景、性格、说话风格、秘密等
 // 参见"AI 提示词管理"章节了解文件格式
 
@@ -510,7 +510,7 @@ sdk.on('error', (error) => {
 ├── index.html          # 入口页面
 ├── style.css           # 样式
 ├── script.js           # 游戏逻辑
-├── prompt/             # AI 提示词（NPC 角色、叙事者、系统提示等）
+├── prompts/             # AI 提示词（NPC 角色、叙事者、系统提示等）
 │   └── *.js
 └── assets/             # 图像资源
     └── *.png
@@ -527,7 +527,7 @@ sdk.on('error', (error) => {
 │   ├── player.js       # 玩家逻辑
 │   ├── enemies.js      # 敌人逻辑
 │   └── ui.js           # UI 管理
-├── prompt/             # AI 提示词（NPC 角色、叙事者、系统提示等）
+├── prompts/             # AI 提示词（NPC 角色、叙事者、系统提示等）
 │   └── *.js
 └── assets/
     ├── sprites/        # 精灵图
@@ -547,7 +547,7 @@ sdk.on('error', (error) => {
 │   ├── entities/       # 游戏实体
 │   ├── systems/        # 游戏系统
 │   └── utils/          # 工具函数
-├── prompt/             # AI 提示词（NPC 角色、叙事者、系统提示等）
+├── prompts/             # AI 提示词（NPC 角色、叙事者、系统提示等）
 │   └── *.js
 └── assets/
 \`\`\`
@@ -566,7 +566,7 @@ React 提供基于组件的架构，非常适合具有复杂 UI、状态管理�
 /
 ├── App.js              # 主游戏组件（必需）
 ├── styles.css          # 全局样式
-├── prompt/             # AI 提示词（NPC 角色、叙事者、系统提示等）
+├── prompts/             # AI 提示词（NPC 角色、叙事者、系统提示等）
 │   └── *.js
 └── assets/
 \`\`\`
@@ -585,7 +585,7 @@ React 提供基于组件的架构，非常适合具有复杂 UI、状态管理�
 ├── hooks/
 │   ├── useGameLoop.js
 │   └── usePlayKit.js
-├── prompt/             # AI 提示词（NPC 角色、叙事者、系统提示等）
+├── prompts/             # AI 提示词（NPC 角色、叙事者、系统提示等）
 │   └── *.js
 └── assets/
 \`\`\`
@@ -613,7 +613,7 @@ React 提供基于组件的架构，非常适合具有复杂 UI、状态管理�
 │   └── useGameState.js
 ├── context/
 │   └── GameContext.js
-├── prompt/             # AI 提示词（NPC 角色、叙事者、系统提示等）
+├── prompts/             # AI 提示词（NPC 角色、叙事者、系统提示等）
 │   └── *.js
 └── assets/
 \`\`\`
@@ -1027,11 +1027,11 @@ function AIImage({ sdk, prompt, size = '1024x1024', transparent = false, classNa
 
 # AI 提示词管理
 
-所有用于游戏内实时 AI 内容生成的提示词，必须提取到 \`prompt/\` 文件夹中，以 \`.js\` 文件存储。这是为未来的提示词管理功能做准备——用户可以动态读取、修改和保存提示词。
+所有用于游戏内实时 AI 内容生成的提示词，必须提取到 \`prompts/\` 文件夹中，以 \`.js\` 文件存储。这是为未来的提示词管理功能做准备——用户可以动态读取、修改和保存提示词。
 
 ## 规则
 
-1. **所有传给 PlayKit SDK 的 AI 提示词**必须放在 \`prompt/\` 文件夹中——包括 \`createNPCClient()\` 的 \`characterDesign\`、\`chat.chat()\` 的 system prompt，以及任何传给 AI 用于生成内容的指令文本。
+1. **所有传给 PlayKit SDK 的 AI 提示词**必须放在 \`prompts/\` 文件夹中——包括 \`createNPCClient()\` 的 \`characterDesign\`、\`chat.chat()\` 的 system prompt，以及任何传给 AI 用于生成内容的指令文本。
 2. **每个 \`.js\` 文件**导出一个或多个 prompt 常量。
 3. **使用 \`PROMPT_\` 前缀**命名所有提示词常量。
 4. **在文件头部添加 JSDoc 注释**，标注 \`@prompt\` 和 \`@description\` 标签。
@@ -1040,7 +1040,7 @@ function AIImage({ sdk, prompt, size = '1024x1024', transparent = false, classNa
 
 提示词文件：
 \`\`\`javascript
-// prompt/npc-wizard.js
+// prompts/npc-wizard.js
 /**
  * @prompt NPC Wizard
  * @description 一个神秘的巫师 NPC 角色设计
@@ -1053,13 +1053,13 @@ Speaking style: Formal but warm, uses nature metaphors.\\\`;
 
 HTML 引入：
 \`\`\`html
-<script src="prompt/npc-wizard.js"></script>
+<script src="prompts/npc-wizard.js"></script>
 <script src="script.js"></script>
 \`\`\`
 
 在游戏代码中使用：
 \`\`\`javascript
-// 使用 prompt/npc-wizard.js 中的提示词常量
+// 使用 prompts/npc-wizard.js 中的提示词常量
 const npc = sdk.createNPCClient({
   characterDesign: PROMPT_NPC_WIZARD
 });
@@ -1069,7 +1069,7 @@ const npc = sdk.createNPCClient({
 
 提示词文件：
 \`\`\`javascript
-// prompt/npc-wizard.js
+// prompts/npc-wizard.js
 /**
  * @prompt NPC Wizard
  * @description 一个神秘的巫师 NPC 角色设计
@@ -1082,20 +1082,20 @@ Speaking style: Formal but warm, uses nature metaphors.\\\`;
 
 在组件中使用：
 \`\`\`javascript
-import { PROMPT_NPC_WIZARD } from './prompt/npc-wizard';
+import { PROMPT_NPC_WIZARD } from './prompts/npc-wizard';
 
 const npc = sdk.createNPCClient({
   characterDesign: PROMPT_NPC_WIZARD
 });
 \`\`\`
 
-## 哪些属于 AI 提示词（必须放 prompt/）
+## 哪些属于 AI 提示词（必须放 prompts/）
 
 - \`sdk.createNPCClient({ characterDesign: ... })\` 中的 characterDesign 值
 - \`sdk.createChatClient()\` 后 \`chat.chat(systemPrompt)\` 中的 system prompt
 - 任何传给 AI 用于生成内容的指令文本
 
-## 哪些不属于（不需要放 prompt/）
+## 哪些不属于（不需要放 prompts/）
 
 - 游戏逻辑代码中的普通字符串
 - UI 显示文本

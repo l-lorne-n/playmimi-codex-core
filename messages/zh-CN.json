@@ -62,7 +62,12 @@
     "rename": "重命名",
     "renameDescription": "输入新的项目名称",
     "projectName": "项目名称",
-    "download": "下载项目"
+    "download": "下载项目",
+    "projects": "项目",
+    "prompts": "提示词",
+    "assets": "资源",
+    "noPrompts": "暂无提示词文件",
+    "noAssets": "暂无资源文件"
   },
   "home": {
     "title": "你想做什么AI游戏？",

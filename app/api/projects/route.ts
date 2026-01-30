@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@clerk/nextjs/server';
 import { db, projects } from '@/lib/db';
 import { eq, desc, and, isNull } from 'drizzle-orm';
-import { isValidModelId, DEFAULT_MODEL } from '@/lib/models/config';
+import { isValidModelId, DEFAULT_MODEL, isModelAvailable, isGatewayMode } from '@/lib/models/config';
 import { trackUser } from '@/lib/db/user-tracking';
 
 // 获取用户的所有项目
@@ -34,8 +34,8 @@ export async function POST(request: NextRequest) {
     selectedModel?: string;
   };
 
-  // Validate and set model
-  const selectedModel = requestedModel && isValidModelId(requestedModel)
+  // Validate and set model (reject hidden/unavailable models)
+  const selectedModel = requestedModel && isValidModelId(requestedModel) && isModelAvailable(requestedModel, isGatewayMode())
     ? requestedModel
     : DEFAULT_MODEL;
 

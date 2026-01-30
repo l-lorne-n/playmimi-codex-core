@@ -12,15 +12,8 @@ import { MODELS, type ModelId, type ModelConfig, getAvailableModels, isModelFree
 import { Check, ChevronDown, AlertCircle } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
-// 模型标签组件
+// 模型标签组件 — 只显示免费标签，付费不标注
 function ModelLabel({ labelType }: { labelType: ModelConfig['labelType'] }) {
-  if (labelType === 'paid') {
-    return (
-      <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-700 font-medium">
-        付费
-      </span>
-    );
-  }
   if (labelType === 'limited-free') {
     return (
       <span className="text-[10px] px-1.5 py-0.5 rounded bg-blue-100 text-blue-700 font-medium">

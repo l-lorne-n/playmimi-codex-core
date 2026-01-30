@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db, projects } from '@/lib/db';
 import { eq, and, isNull } from 'drizzle-orm';
-import { isValidModelId } from '@/lib/models/config';
+import { isValidModelId, isModelAvailable, isGatewayMode } from '@/lib/models/config';
 import { getUserRole, isMaintainerOrAbove } from '@/lib/auth';
 
 // Update project model
@@ -22,6 +22,11 @@ export async function PUT(
   // Validate model
   if (!selectedModel || !isValidModelId(selectedModel)) {
     return NextResponse.json({ error: 'Invalid model' }, { status: 400 });
+  }
+
+  // Reject disabled (hidden) or unavailable models
+  if (!isModelAvailable(selectedModel, isGatewayMode())) {
+    return NextResponse.json({ error: 'This model is currently unavailable' }, { status: 400 });
   }
 
   // maintainer 及以上可操作任意项目

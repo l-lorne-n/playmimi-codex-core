@@ -251,7 +251,7 @@ container.appendChild(await image.toHTMLImage());
 ## NPC Dialogue
 
 \`\`\`javascript
-// characterDesign prompt is defined in prompt/npc-wizard.js
+// characterDesign prompt is defined in prompts/npc-wizard.js
 const npc = sdk.createNPCClient({
   characterDesign: PROMPT_NPC_WIZARD
 });
@@ -262,7 +262,7 @@ const reply = await npc.talk('Who are you?');
 ### Character Design Best Practices
 
 \`\`\`javascript
-// prompt/npc-greta.js defines PROMPT_NPC_GRETA with:
+// prompts/npc-greta.js defines PROMPT_NPC_GRETA with:
 // - Background, personality, speaking style, secrets
 // See "AI Prompt Management" section for file format
 
@@ -510,7 +510,7 @@ Choose appropriate project structure based on game complexity:
 ├── index.html          # Entry page
 ├── style.css           # Styles
 ├── script.js           # Game logic
-├── prompt/             # AI prompts (NPC characters, narrators, system prompts)
+├── prompts/             # AI prompts (NPC characters, narrators, system prompts)
 │   └── *.js
 └── assets/             # Image assets
     └── *.png
@@ -527,7 +527,7 @@ Choose appropriate project structure based on game complexity:
 │   ├── player.js       # Player logic
 │   ├── enemies.js      # Enemy logic
 │   └── ui.js           # UI management
-├── prompt/             # AI prompts (NPC characters, narrators, system prompts)
+├── prompts/             # AI prompts (NPC characters, narrators, system prompts)
 │   └── *.js
 └── assets/
     ├── sprites/        # Sprite sheets
@@ -547,7 +547,7 @@ Choose appropriate project structure based on game complexity:
 │   ├── entities/       # Game entities
 │   ├── systems/        # Game systems
 │   └── utils/          # Utility functions
-├── prompt/             # AI prompts (NPC characters, narrators, system prompts)
+├── prompts/             # AI prompts (NPC characters, narrators, system prompts)
 │   └── *.js
 └── assets/
 \`\`\`
@@ -566,7 +566,7 @@ React provides component-based architecture, ideal for games with complex UI, st
 /
 ├── App.js              # Main game component (REQUIRED)
 ├── styles.css          # Global styles
-├── prompt/             # AI prompts (NPC characters, narrators, system prompts)
+├── prompts/             # AI prompts (NPC characters, narrators, system prompts)
 │   └── *.js
 └── assets/
 \`\`\`
@@ -585,7 +585,7 @@ React provides component-based architecture, ideal for games with complex UI, st
 ├── hooks/
 │   ├── useGameLoop.js
 │   └── usePlayKit.js
-├── prompt/             # AI prompts (NPC characters, narrators, system prompts)
+├── prompts/             # AI prompts (NPC characters, narrators, system prompts)
 │   └── *.js
 └── assets/
 \`\`\`
@@ -613,7 +613,7 @@ React provides component-based architecture, ideal for games with complex UI, st
 │   └── useGameState.js
 ├── context/
 │   └── GameContext.js
-├── prompt/             # AI prompts (NPC characters, narrators, system prompts)
+├── prompts/             # AI prompts (NPC characters, narrators, system prompts)
 │   └── *.js
 └── assets/
 \`\`\`
@@ -1027,11 +1027,11 @@ function AIImage({ sdk, prompt, size = '1024x1024', transparent = false, classNa
 
 # AI Prompt Management
 
-All AI prompts used for in-game real-time AI content generation must be extracted into the \`prompt/\` folder as \`.js\` files. This prepares for future prompt management features where users can dynamically read, modify, and save prompts.
+All AI prompts used for in-game real-time AI content generation must be extracted into the \`prompts/\` folder as \`.js\` files. This prepares for future prompt management features where users can dynamically read, modify, and save prompts.
 
 ## Rules
 
-1. **All AI prompts passed to PlayKit SDK** must be placed in the \`prompt/\` folder — including \`characterDesign\` for \`createNPCClient()\`, system prompts for \`chat.chat()\`, and any other instructional text sent to AI for content generation.
+1. **All AI prompts passed to PlayKit SDK** must be placed in the \`prompts/\` folder — including \`characterDesign\` for \`createNPCClient()\`, system prompts for \`chat.chat()\`, and any other instructional text sent to AI for content generation.
 2. **Each \`.js\` file** exports one or more prompt constants.
 3. **Use \`PROMPT_\` prefix** for all prompt constant names.
 4. **Add JSDoc header** with \`@prompt\` and \`@description\` tags at the top of each file.
@@ -1040,7 +1040,7 @@ All AI prompts used for in-game real-time AI content generation must be extracte
 
 Prompt file:
 \`\`\`javascript
-// prompt/npc-wizard.js
+// prompts/npc-wizard.js
 /**
  * @prompt NPC Wizard
  * @description A mysterious wizard NPC character design
@@ -1053,13 +1053,13 @@ Speaking style: Formal but warm, uses nature metaphors.\\\`;
 
 HTML include:
 \`\`\`html
-<script src="prompt/npc-wizard.js"></script>
+<script src="prompts/npc-wizard.js"></script>
 <script src="script.js"></script>
 \`\`\`
 
 Usage in game code:
 \`\`\`javascript
-// Use the prompt constant from prompt/npc-wizard.js
+// Use the prompt constant from prompts/npc-wizard.js
 const npc = sdk.createNPCClient({
   characterDesign: PROMPT_NPC_WIZARD
 });
@@ -1069,7 +1069,7 @@ const npc = sdk.createNPCClient({
 
 Prompt file:
 \`\`\`javascript
-// prompt/npc-wizard.js
+// prompts/npc-wizard.js
 /**
  * @prompt NPC Wizard
  * @description A mysterious wizard NPC character design
@@ -1082,20 +1082,20 @@ Speaking style: Formal but warm, uses nature metaphors.\\\`;
 
 Usage in component:
 \`\`\`javascript
-import { PROMPT_NPC_WIZARD } from './prompt/npc-wizard';
+import { PROMPT_NPC_WIZARD } from './prompts/npc-wizard';
 
 const npc = sdk.createNPCClient({
   characterDesign: PROMPT_NPC_WIZARD
 });
 \`\`\`
 
-## What Counts as AI Prompts (must go in prompt/)
+## What Counts as AI Prompts (must go in prompts/)
 
 - \`sdk.createNPCClient({ characterDesign: ... })\` — the characterDesign value
 - \`sdk.createChatClient()\` then \`chat.chat(systemPrompt)\` — the system prompt
 - Any instructional text sent to AI for generating content
 
-## What Does NOT Count (no need to put in prompt/)
+## What Does NOT Count (no need to put in prompts/)
 
 - Regular strings in game logic code
 - UI display text

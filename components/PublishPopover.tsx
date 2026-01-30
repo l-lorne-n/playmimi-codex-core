@@ -307,17 +307,19 @@ export function PublishPopover({
           )}
         >
           {project?.isPublished && project?.isPublicListed !== false ? (
-            <Globe className="h-4 w-4 mr-1" />
+            <Globe className="h-4 w-4 sm:mr-1" />
           ) : project?.isPublished ? (
-            <Link2 className="h-4 w-4 mr-1" />
+            <Link2 className="h-4 w-4 sm:mr-1" />
           ) : (
-            <Globe className="h-4 w-4 mr-1" />
+            <Globe className="h-4 w-4 sm:mr-1" />
           )}
-          {project?.isPublished && project?.isPublicListed !== false
-            ? t('publish.published')
-            : project?.isPublished
-              ? t('publish.sharedViaLink')
-              : t('publish.publish')}
+          <span className="hidden sm:inline">
+            {project?.isPublished && project?.isPublicListed !== false
+              ? t('publish.published')
+              : project?.isPublished
+                ? t('publish.sharedViaLink')
+                : t('publish.publish')}
+          </span>
         </Button>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-80 p-0">
