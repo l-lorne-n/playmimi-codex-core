@@ -68,6 +68,13 @@
     "assets": "Assets",
     "noPrompts": "No prompt files yet",
     "organizePrompts": "Organize Prompts",
+    "promptName": "Name",
+    "promptDescription": "Description",
+    "promptContent": "Prompt content",
+    "savePrompt": "Save",
+    "saving": "Saving...",
+    "saved": "Saved",
+    "backToList": "Back to list",
     "noAssets": "No asset files yet"
   },
   "home": {

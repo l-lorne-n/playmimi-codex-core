@@ -41,7 +41,9 @@
       "Bash(move:*)",
       "Bash(move \"D:\\\\Project\\\\playmimi\\\\public\\\\image\\\\mimo_pm.png\" \"D:\\\\Project\\\\playmimi\\\\public\\\\mimos\\\\mimo_pm.png\")",
       "Bash(tree:*)",
-      "WebFetch(domain:www.npmjs.com)"
+      "WebFetch(domain:www.npmjs.com)",
+      "Bash(git show:*)",
+      "Bash(wc:*)"
     ]
   }
 }

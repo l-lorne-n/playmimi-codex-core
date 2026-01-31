@@ -68,6 +68,13 @@
     "assets": "资源",
     "noPrompts": "暂无提示词文件",
     "organizePrompts": "整理提示词",
+    "promptName": "名称",
+    "promptDescription": "描述",
+    "promptContent": "提示词内容",
+    "savePrompt": "保存",
+    "saving": "保存中...",
+    "saved": "已保存",
+    "backToList": "返回列表",
     "noAssets": "暂无资源文件"
   },
   "home": {

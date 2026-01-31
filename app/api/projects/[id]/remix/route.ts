@@ -65,6 +65,7 @@ export async function POST(
           .values({
             userId,
             title: `${sourceProject.title} (Remix)`,
+            isTitleGenerated: true,
             playkitGameId,
             selectedModel: sourceProject.selectedModel,
             currentVersion: 1, // 直接从版本 1 开始，因为我们要复制文件

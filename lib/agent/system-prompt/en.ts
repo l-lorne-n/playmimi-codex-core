@@ -1032,9 +1032,9 @@ All AI prompts used for in-game real-time AI content generation must be extracte
 ## Rules
 
 1. **All AI prompts passed to PlayKit SDK** must be placed in the \`prompts/\` folder — including \`characterDesign\` for \`createNPCClient()\`, system prompts for \`chat.chat()\`, and any other instructional text sent to AI for content generation.
-2. **Each \`.js\` file** exports one or more prompt constants.
-3. **Use \`PROMPT_\` prefix** for all prompt constant names.
-4. **Add JSDoc header** with \`@prompt\` and \`@description\` tags at the top of each file.
+2. **Each \`.js\` file exports exactly one prompt constant** — one prompt per file, so users can view and edit each prompt independently in the UI.
+3. **Use \`PROMPT_\` prefix** for the prompt constant name.
+4. **Add JSDoc header** with \`@prompt\` (friendly display name) and \`@description\` (one-line purpose description) tags at the top of each file.
 
 ## Vanilla JS Example
 

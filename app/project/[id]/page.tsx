@@ -966,11 +966,14 @@ if (typeof localStorage !== 'undefined') {
               initialPrompt={initialPrompt}
               onToolCall={handleToolCall}
               onMessageEdit={() => loadProject()}
-              onFinish={(firstUserMessage) => {
-                console.log('[ProjectPage] Chat finished');
-                if (firstUserMessage && !hasTitleGeneratedRef.current) {
-                  generateTitle(firstUserMessage);
+              onFirstUserMessage={(message) => {
+                console.log('[ProjectPage] First user message sent, generating title in parallel');
+                if (!hasTitleGeneratedRef.current) {
+                  generateTitle(message);
                 }
+              }}
+              onFinish={() => {
+                console.log('[ProjectPage] Chat finished');
                 // Refresh cooldown state after message is sent (for free models)
                 if (isModelFree(selectedModel)) {
                   fetchCooldownState();

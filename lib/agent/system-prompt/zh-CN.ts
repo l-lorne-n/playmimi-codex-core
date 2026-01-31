@@ -1032,9 +1032,9 @@ function AIImage({ sdk, prompt, size = '1024x1024', transparent = false, classNa
 ## 规则
 
 1. **所有传给 PlayKit SDK 的 AI 提示词**必须放在 \`prompts/\` 文件夹中——包括 \`createNPCClient()\` 的 \`characterDesign\`、\`chat.chat()\` 的 system prompt，以及任何传给 AI 用于生成内容的指令文本。
-2. **每个 \`.js\` 文件**导出一个或多个 prompt 常量。
-3. **使用 \`PROMPT_\` 前缀**命名所有提示词常量。
-4. **在文件头部添加 JSDoc 注释**，标注 \`@prompt\` 和 \`@description\` 标签。
+2. **每个 \`.js\` 文件只导出一个 prompt 常量**——一个提示词对应一个文件，方便用户在界面中独立查看和编辑。
+3. **使用 \`PROMPT_\` 前缀**命名提示词常量。
+4. **在文件头部添加 JSDoc 注释**，标注 \`@prompt\`（提示词的友好名称）和 \`@description\`（一句话描述用途）标签。
 
 ## 原生 JS 示例
 

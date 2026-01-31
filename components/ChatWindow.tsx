@@ -70,7 +70,8 @@ interface ChatWindowProps {
   initialPrompt?: string | null;
   onToolCall?: (toolName: string, args: unknown) => void;
   onMessageEdit?: () => void;
-  onFinish?: (firstUserMessage?: string) => void;  // 对话完成后的回调，传递第一条用户消息用于标题生成
+  onFinish?: () => void;  // 对话完成后的回调（流结束时触发）
+  onFirstUserMessage?: (message: string) => void;  // 第一条用户消息发送时立即回调（用于并行标题生成）
   onStreamingChange?: (isStreaming: boolean) => void;  // 流式状态变化回调
   className?: string;
   /** Optional slot to render additional controls in the input area (e.g. model selector) */
@@ -536,6 +537,7 @@ export function ChatWindow({
   onToolCall,
   onMessageEdit,
   onFinish,
+  onFirstUserMessage,
   onStreamingChange,
   className,
   inputSlot,
@@ -577,6 +579,16 @@ export function ChatWindow({
 
   // 追踪是否已发送初始 prompt
   const hasAutoSentRef = useRef(false);
+
+  // 追踪是否已通知第一条用户消息（用于并行标题生成）
+  const hasNotifiedFirstUserMessageRef = useRef(false);
+
+  function notifyFirstUserMessage(text: string) {
+    if (!hasNotifiedFirstUserMessageRef.current && onFirstUserMessage) {
+      hasNotifiedFirstUserMessageRef.current = true;
+      onFirstUserMessage(text);
+    }
+  }
 
 
   // 存储初始消息的元数据（toolCalls, versionCreated等）
@@ -770,14 +782,10 @@ export function ChatWindow({
       console.log('[ChatWindow] Stream finished');
       streamFinishedAtRef.current = Date.now();  // 记录流完成时间
       isWaitingForReloadRef.current = true;  // 标记正在等待 loadProject 完成
-      // 获取第一条用户消息，传递给父组件用于标题生成
-      const firstUserMessage = messages.find(m => m.role === 'user');
-      const userText = firstUserMessage ? getMessageText(firstUserMessage) : undefined;
-      console.log('[ChatWindow] Calling onFinish with firstUserMessage:', userText?.slice(0, 50));
-      onFinish?.(userText);
+      onFinish?.();
     }
     prevStatusRef.current = status;
-  }, [status, onFinish, messages]);
+  }, [status, onFinish]);
 
   // 监听工具调用（使用 ref 追踪已处理的 tool calls，避免重复触发）
   useEffect(() => {
@@ -819,6 +827,7 @@ export function ChatWindow({
 
     if (initialPrompt && !hasAutoSentRef.current && messages.length === 0) {
       hasAutoSentRef.current = true;
+      notifyFirstUserMessage(initialPrompt);
       sendMessage({ text: initialPrompt });
     }
   }, [initialPrompt, messages.length, sendMessage, hasExistingUserMessage]);
@@ -826,6 +835,7 @@ export function ChatWindow({
   // 处理外部注入消息
   useEffect(() => {
     if (externalMessage) {
+      notifyFirstUserMessage(externalMessage);
       sendMessage({ text: externalMessage });
       onExternalMessageSent?.();
     }
@@ -835,6 +845,7 @@ export function ChatWindow({
   // 处理发送
   function handleSend() {
     if (input.trim() && !isLoading) {
+      notifyFirstUserMessage(input);
       sendMessage({ text: input });
       setInput('');
     }
