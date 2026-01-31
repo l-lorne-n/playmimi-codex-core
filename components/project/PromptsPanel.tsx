@@ -164,7 +164,7 @@ export function PromptsPanel({ projectId, version, onOrganizePrompts }: PromptsP
     const description = item?.parsed?.description || '';
 
     return (
-      <div className="flex flex-col h-full">
+      <div className="flex-1 flex flex-col min-h-0">
         {/* Header */}
         <div className="border-b border-border flex items-center gap-1 px-2 py-1.5 bg-muted">
           <Button variant="ghost" size="icon" className="h-7 w-7 shrink-0" onClick={goBack}>
@@ -216,7 +216,7 @@ export function PromptsPanel({ projectId, version, onOrganizePrompts }: PromptsP
 
   // --- List view ---
   return (
-    <div className="flex flex-col h-full">
+    <div className="flex-1 flex flex-col min-h-0">
       <div className="h-10 border-b border-border flex items-center px-3 bg-muted">
         <span className="text-xs text-muted-foreground font-medium">{t('common.prompts')}</span>
       </div>
