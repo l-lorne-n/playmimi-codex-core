@@ -87,6 +87,10 @@ interface ChatWindowProps {
   onRestore?: (version: number) => void;
   /** Console errors from Sandpack preview */
   consoleErrors?: string[];
+  /** External message to inject into the chat (changes trigger send) */
+  externalMessage?: string | null;
+  /** Called after the external message has been sent */
+  onExternalMessageSent?: () => void;
 }
 
 // 工具名称到翻译 key 的映射
@@ -541,6 +545,8 @@ export function ChatWindow({
   currentVersion,
   onRestore,
   consoleErrors = [],
+  externalMessage,
+  onExternalMessageSent,
 }: ChatWindowProps) {
   const t = useTranslations();
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -816,6 +822,15 @@ export function ChatWindow({
       sendMessage({ text: initialPrompt });
     }
   }, [initialPrompt, messages.length, sendMessage, hasExistingUserMessage]);
+
+  // 处理外部注入消息
+  useEffect(() => {
+    if (externalMessage) {
+      sendMessage({ text: externalMessage });
+      onExternalMessageSent?.();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [externalMessage]);
 
   // 处理发送
   function handleSend() {

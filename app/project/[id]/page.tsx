@@ -127,6 +127,8 @@ export default function ProjectEditorPage({
   const [cooldownSeconds, setCooldownSeconds] = useState(0);
   // Sandpack 控制台错误
   const [consoleErrors, setConsoleErrors] = useState<string[]>([]);
+  // 外部注入消息（如整理提示词）
+  const [externalMessage, setExternalMessage] = useState<string | null>(null);
   // 预览面板宽度（百分比，0-100）
   const [previewWidth, setPreviewWidth] = useState(50);
   // 是否隐藏聊天窗口（当预览拖到很大时）
@@ -398,6 +400,15 @@ if (typeof localStorage !== 'undefined') {
   // 文件会在流结束后通过 onFinish → loadProject 统一加载。
   async function handleToolCall(_toolName: string) {
     // no-op: 文件加载已由 onFinish → loadProject 处理
+  }
+
+  // 整理提示词：切换到 chat tab 并发送指令
+  function handleOrganizePrompts() {
+    setActiveTab('chat');
+    setMobileTab('chat');
+    setExternalMessage(
+      '请将项目中所有的 AI 提示词整理到对应的 convention 文件中（prompts/ 目录），确保项目正常运行不会 break。'
+    );
   }
 
   // 处理版本恢复
@@ -976,6 +987,8 @@ if (typeof localStorage !== 'undefined') {
               currentVersion={project?.currentVersion}
               onRestore={handleRestore}
               consoleErrors={consoleErrors}
+              externalMessage={externalMessage}
+              onExternalMessageSent={() => setExternalMessage(null)}
               inputSlot={
                 <ModelSelectorButton
                   selectedModel={selectedModel}
@@ -998,7 +1011,7 @@ if (typeof localStorage !== 'undefined') {
                 flex: showPreview && hasFiles && !isStreaming ? undefined : 1,
               }}
             >
-              <PromptsPanel projectId={id} version={project?.currentVersion ?? 0} />
+              <PromptsPanel projectId={id} version={project?.currentVersion ?? 0} onOrganizePrompts={handleOrganizePrompts} />
             </div>
           )}
 
@@ -1023,7 +1036,7 @@ if (typeof localStorage !== 'undefined') {
             "md:hidden flex-1 flex flex-col min-h-0",
             mobileTab === 'prompts' ? 'flex' : 'hidden'
           )}>
-            <PromptsPanel projectId={id} version={project?.currentVersion ?? 0} />
+            <PromptsPanel projectId={id} version={project?.currentVersion ?? 0} onOrganizePrompts={handleOrganizePrompts} />
           </div>
 
           {/* 移动端 Assets 面板 */}

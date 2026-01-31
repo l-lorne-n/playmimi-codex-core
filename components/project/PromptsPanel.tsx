@@ -4,14 +4,16 @@ import { useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Loader } from '@/components/ai-elements/loader';
-import { ScrollText } from 'lucide-react';
+import { ScrollText, Sparkles } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 
 interface PromptsPanelProps {
   projectId: string;
   version: number;
+  onOrganizePrompts?: () => void;
 }
 
-export function PromptsPanel({ projectId, version }: PromptsPanelProps) {
+export function PromptsPanel({ projectId, version, onOrganizePrompts }: PromptsPanelProps) {
   const t = useTranslations();
   const [files, setFiles] = useState<string[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -58,8 +60,19 @@ export function PromptsPanel({ projectId, version }: PromptsPanelProps) {
 
   if (files.length === 0) {
     return (
-      <div className="flex-1 flex items-center justify-center text-sm text-muted-foreground px-4 text-center">
-        {t('common.noPrompts')}
+      <div className="flex-1 flex flex-col items-center justify-center gap-3 px-4 text-center">
+        <span className="text-sm text-muted-foreground">{t('common.noPrompts')}</span>
+        {onOrganizePrompts && (
+          <Button
+            variant="outline"
+            size="sm"
+            className="gap-1.5"
+            onClick={onOrganizePrompts}
+          >
+            <Sparkles className="h-3.5 w-3.5" />
+            {t('common.organizePrompts')}
+          </Button>
+        )}
       </div>
     );
   }
