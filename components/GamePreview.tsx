@@ -13,6 +13,15 @@ import { motion, AnimatePresence } from '@/components/ui/motion';
 import { Skeleton } from '@/components/ui/skeleton';
 import { AlertCircle, Download } from 'lucide-react';
 
+interface TscDiagnostic {
+  file: string;
+  line: number;
+  column: number;
+  message: string;
+  severity: 'error' | 'warning';
+  code: number;
+}
+
 interface GamePreviewProps {
   files: {
     html?: string;
@@ -20,6 +29,10 @@ interface GamePreviewProps {
     js?: string;
     // React files (Sandpack uses .js extension)
     'App.js'?: string;
+    // TypeScript React files
+    'App.tsx'?: string;
+    // Package.json for Sandpack dependencies
+    'package.json'?: string;
     [key: string]: string | undefined;
   };
   className?: string;
@@ -28,6 +41,7 @@ interface GamePreviewProps {
   showDownload?: boolean;
   projectTitle?: string;
   onConsoleErrors?: (errors: string[]) => void;
+  tscDiagnostics?: TscDiagnostic[];
 }
 
 // 内部组件：下载按钮（必须在 SandpackProvider 内部）
@@ -82,9 +96,10 @@ function SandpackContent({
   showDownload,
   projectTitle,
   onConsoleErrors,
+  tscDiagnostics,
 }: {
-  activeTab: 'preview' | 'console';
-  setActiveTab: (tab: 'preview' | 'console') => void;
+  activeTab: 'preview' | 'console' | 'types';
+  setActiveTab: (tab: 'preview' | 'console' | 'types') => void;
   isLoaded: boolean;
   setIsLoaded: (loaded: boolean) => void;
   isUpdating?: boolean;
@@ -92,6 +107,7 @@ function SandpackContent({
   showDownload?: boolean;
   projectTitle?: string;
   onConsoleErrors?: (errors: string[]) => void;
+  tscDiagnostics?: TscDiagnostic[];
 }) {
   const t = useTranslations();
   const { logs } = useSandpackConsole({ resetOnPreviewRestart: true });
@@ -192,6 +208,31 @@ function SandpackContent({
             />
           )}
         </motion.button>
+        {tscDiagnostics && tscDiagnostics.length > 0 && (
+          <motion.button
+            onClick={() => setActiveTab('types')}
+            className={`px-4 py-2 text-sm font-medium transition-colors relative flex items-center gap-2 ${
+              activeTab === 'types'
+                ? 'text-white'
+                : 'text-zinc-500 hover:text-zinc-300'
+            }`}
+            whileHover={{ scale: 1.02 }}
+            whileTap={{ scale: 0.98 }}
+          >
+            Types
+            <span className="flex items-center gap-1 text-xs bg-amber-500 text-white px-1.5 py-0.5 rounded-full">
+              <AlertCircle className="w-3 h-3" />
+              {tscDiagnostics.length}
+            </span>
+            {activeTab === 'types' && (
+              <motion.div
+                layoutId="activeTab"
+                className="absolute bottom-0 left-0 right-0 h-0.5 bg-blue-500"
+                transition={{ type: 'spring', stiffness: 500, damping: 30 }}
+              />
+            )}
+          </motion.button>
+        )}
 
         {/* 右侧：更新指示器 + 下载按钮 */}
         <div className="ml-auto flex items-center gap-1 mr-1">
@@ -256,15 +297,48 @@ function SandpackContent({
             showHeader={false}
           />
         </div>
+
+        {/* Types - TSC diagnostics panel */}
+        {tscDiagnostics && tscDiagnostics.length > 0 && (
+          <div
+            className="absolute inset-0 overflow-auto bg-zinc-900 p-3"
+            style={{ display: activeTab === 'types' ? 'block' : 'none' }}
+          >
+            <div className="space-y-1.5 font-mono text-xs">
+              {tscDiagnostics.map((diag, i) => (
+                <div
+                  key={i}
+                  className={`p-2 rounded ${
+                    diag.severity === 'error'
+                      ? 'bg-red-950/50 text-red-300 border border-red-800/50'
+                      : 'bg-amber-950/50 text-amber-300 border border-amber-800/50'
+                  }`}
+                >
+                  <span className="text-zinc-400">
+                    {diag.file}:{diag.line}:{diag.column}
+                  </span>
+                  {' - '}
+                  <span className={diag.severity === 'error' ? 'text-red-400' : 'text-amber-400'}>
+                    {diag.severity}
+                  </span>
+                  {' '}
+                  <span className="text-zinc-500">TS{diag.code}</span>
+                  {': '}
+                  {diag.message}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
     </>
   );
 }
 
-export function GamePreview({ files, className, isUpdating, showConsole = true, showDownload, projectTitle, onConsoleErrors }: GamePreviewProps) {
+export function GamePreview({ files, className, isUpdating, showConsole = true, showDownload, projectTitle, onConsoleErrors, tscDiagnostics }: GamePreviewProps) {
   const t = useTranslations();
   const [isLoaded, setIsLoaded] = useState(false);
-  const [activeTab, setActiveTab] = useState<'preview' | 'console'>('preview');
+  const [activeTab, setActiveTab] = useState<'preview' | 'console' | 'types'>('preview');
 
   // 当文件变化时，触发加载动画
   useEffect(() => {
@@ -275,7 +349,23 @@ export function GamePreview({ files, className, isUpdating, showConsole = true, 
 
   // 检测是否是 React 项目
   const isReactProject = useMemo(() => {
-    return !!(files['App.js']);
+    return !!(files['App.js'] || files['App.tsx']);
+  }, [files]);
+
+  // 检测是否是 TypeScript 项目
+  const isTypeScript = useMemo(() => {
+    return !!files['App.tsx'];
+  }, [files]);
+
+  // Parse package.json for custom dependencies
+  const customDependencies = useMemo(() => {
+    if (!files['package.json']) return undefined;
+    try {
+      const pkg = JSON.parse(files['package.json']);
+      return pkg.dependencies as Record<string, string> | undefined;
+    } catch {
+      return undefined;
+    }
   }, [files]);
 
   // 构建 Sandpack 文件结构
@@ -283,8 +373,11 @@ export function GamePreview({ files, className, isUpdating, showConsole = true, 
     const result: Record<string, { code: string; active?: boolean }> = {};
 
     if (isReactProject) {
-      // React 项目文件结构 (Sandpack React template uses /App.js)
-      result['/App.js'] = { code: files['App.js']!, active: true };
+      // React project file structure
+      // TypeScript projects use App.tsx, JS projects use App.js
+      const appEntry = isTypeScript ? 'App.tsx' : 'App.js';
+      const appCode = files[appEntry]!;
+      result[`/${appEntry}`] = { code: appCode, active: true };
 
       if (files.css) {
         result['/styles.css'] = { code: files.css };
@@ -313,6 +406,13 @@ body {
       // Include other JS files (components, hooks, etc.) - exclude vanilla script.js
       for (const [path, content] of Object.entries(files)) {
         if (content && path.endsWith('.js') && !['script.js', 'App.js'].includes(path)) {
+          result[`/${path}`] = { code: content };
+        }
+      }
+
+      // Include .ts/.tsx files (TypeScript components, hooks, etc.)
+      for (const [path, content] of Object.entries(files)) {
+        if (content && (path.endsWith('.ts') || path.endsWith('.tsx')) && path !== 'App.tsx') {
           result[`/${path}`] = { code: content };
         }
       }
@@ -404,11 +504,12 @@ console.log('🎮 Mimo - Waiting for game generation...');`,
       className={`flex flex-col h-full bg-zinc-900 ${className}`}
     >
       <SandpackProvider
-        template={isReactProject ? "react" : "static"}
+        template={isReactProject ? (isTypeScript ? "react-ts" : "react") : "static"}
         files={sandpackFiles}
         customSetup={isReactProject ? {
           dependencies: {
             'playkit-sdk': 'latest',
+            ...(customDependencies || {}),
           },
         } : undefined}
         options={{
@@ -432,6 +533,7 @@ console.log('🎮 Mimo - Waiting for game generation...');`,
             showDownload={showDownload}
             projectTitle={projectTitle}
             onConsoleErrors={onConsoleErrors}
+            tscDiagnostics={tscDiagnostics}
           />
         </div>
       </SandpackProvider>

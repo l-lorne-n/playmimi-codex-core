@@ -11,7 +11,7 @@ import { Loader } from '@/components/ai-elements/loader';
 import { CreditsDisplay } from '@/components/CreditsDisplay';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { cn } from '@/lib/utils';
-import { PanelRightClose, Maximize2, X, PanelRight, PanelLeft, Menu, GitFork, GripVertical, ScrollText, Image as ImageIcon, MessageSquare } from 'lucide-react';
+import { PanelRightClose, Maximize2, X, PanelRight, PanelLeft, Menu, GitFork, GripVertical, ScrollText, Image as ImageIcon, MessageSquare, GitBranch, Eye } from 'lucide-react';
 import {
   Sheet,
   SheetContent,
@@ -40,6 +40,7 @@ import { ProjectIconRail, type TabId } from '@/components/project/ProjectIconRai
 import { ProjectsPanel } from '@/components/project/ProjectsPanel';
 import { PromptsPanel } from '@/components/project/PromptsPanel';
 import { AssetsPanel } from '@/components/project/AssetsPanel';
+import { VersionsPanel } from '@/components/project/VersionsPanel';
 
 interface Project {
   id: string;
@@ -56,6 +57,7 @@ interface Project {
   playCount?: number;
   coverUrl?: string | null;
   allowRemix?: boolean;
+  conventionVer?: number;
 }
 
 interface ToolCall {
@@ -74,12 +76,25 @@ interface Message {
   toolCalls?: ToolCall[];
 }
 
+interface TscDiagnostic {
+  file: string;
+  line: number;
+  column: number;
+  message: string;
+  severity: 'error' | 'warning';
+  code: number;
+}
+
 interface GameFiles {
   html?: string;
   css?: string;
   js?: string;
   // React files (Sandpack uses .js extension)
   'App.js'?: string;
+  // TypeScript React files
+  'App.tsx'?: string;
+  // Package.json for Sandpack dependencies
+  'package.json'?: string;
   [key: string]: string | undefined;
 }
 
@@ -117,7 +132,8 @@ export default function ProjectEditorPage({
   const [isStreaming, setIsStreaming] = useState(false);
   const [selectedModel, setSelectedModel] = useState<ModelId>(DEFAULT_MODEL);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [mobileTab, setMobileTab] = useState<'chat' | 'prompts' | 'assets' | 'preview'>('chat');
+  const [mobileTab, setMobileTab] = useState<'chat' | 'prompts' | 'assets' | 'versions' | 'preview'>('chat');
+  const [previewingVersion, setPreviewingVersion] = useState<number | null>(null);
   const [activeTab, setActiveTab] = useState<TabId>('chat');
   const [projectsDrawerOpen, setProjectsDrawerOpen] = useState(false);
   const [renamingProject, setRenamingProject] = useState<{ id: string; title: string } | null>(null);
@@ -127,6 +143,9 @@ export default function ProjectEditorPage({
   const [cooldownSeconds, setCooldownSeconds] = useState(0);
   // Sandpack 控制台错误
   const [consoleErrors, setConsoleErrors] = useState<string[]>([]);
+  // TypeScript type check diagnostics
+  const [tscDiagnostics, setTscDiagnostics] = useState<TscDiagnostic[]>([]);
+  const [isTscChecking, setIsTscChecking] = useState(false);
   // 外部注入消息（如整理提示词）
   const [externalMessage, setExternalMessage] = useState<string | null>(null);
   // 预览面板宽度（百分比，0-100）
@@ -138,7 +157,7 @@ export default function ProjectEditorPage({
   const resizeContainerRef = useRef<HTMLDivElement>(null);
 
   // 检查是否有文件
-  const hasFiles = !!(gameFiles.html || gameFiles.css || gameFiles.js || gameFiles['App.js']);
+  const hasFiles = !!(gameFiles.html || gameFiles.css || gameFiles.js || gameFiles['App.js'] || gameFiles['App.tsx']);
 
   // 游戏存档同步：监听 iframe postMessage，存储到宿主 localStorage
   const { getSavedData } = useGameSaveSync({ id, enabled: hasFiles });
@@ -256,10 +275,10 @@ export default function ProjectEditorPage({
       // 构建资源路径到 URL 的映射（用于替换代码中的相对路径）
       const assetUrlMap: Record<string, string> = {};
       // 代码文件列表（排除这些文件，其他都是资源）
-      const codeFiles = ['index.html', 'style.css', 'styles.css', 'script.js', 'App.js'];
+      const codeFiles = ['index.html', 'style.css', 'styles.css', 'script.js', 'App.js', 'App.tsx', 'package.json'];
       for (const [path, url] of Object.entries(fileMap)) {
-        // 排除主要代码文件和 JS 组件文件，其他都是资源
-        if (!codeFiles.includes(path) && !path.endsWith('.js')) {
+        // 排除主要代码文件和 JS/TS 组件文件，其他都是资源
+        if (!codeFiles.includes(path) && !path.endsWith('.js') && !path.endsWith('.ts') && !path.endsWith('.tsx')) {
           assetUrlMap[path] = url;
         }
       }
@@ -316,6 +335,22 @@ export default function ProjectEditorPage({
             .then(content => { if (content) files['App.js'] = replaceAssetPaths(content); })
         );
       }
+      // Load TypeScript React files
+      if (fileMap['App.tsx']) {
+        fetchPromises.push(
+          fetch(fileMap['App.tsx'])
+            .then(r => r.ok ? r.text() : null)
+            .then(content => { if (content) files['App.tsx'] = replaceAssetPaths(content); })
+        );
+      }
+      // Load package.json (for Sandpack dependencies)
+      if (fileMap['package.json']) {
+        fetchPromises.push(
+          fetch(fileMap['package.json'])
+            .then(r => r.ok ? r.text() : null)
+            .then(content => { if (content) files['package.json'] = content; })
+        );
+      }
       // Load styles.css for React projects (different from style.css)
       if (fileMap['styles.css']) {
         fetchPromises.push(
@@ -327,6 +362,16 @@ export default function ProjectEditorPage({
       // Load other JS files (components, hooks, utils, etc.)
       for (const [path, url] of Object.entries(fileMap)) {
         if (path.endsWith('.js') && !['script.js', 'App.js'].includes(path)) {
+          fetchPromises.push(
+            fetch(url)
+              .then(r => r.ok ? r.text() : null)
+              .then(content => { if (content) files[path] = replaceAssetPaths(content); })
+          );
+        }
+      }
+      // Load .ts/.tsx files (TypeScript components, hooks, etc.)
+      for (const [path, url] of Object.entries(fileMap)) {
+        if ((path.endsWith('.ts') || path.endsWith('.tsx')) && path !== 'App.tsx') {
           fetchPromises.push(
             fetch(url)
               .then(r => r.ok ? r.text() : null)
@@ -363,8 +408,14 @@ if (typeof localStorage !== 'undefined') {
         console.log('[loadGameFiles] Token injected to App.js');
       }
 
-      if (!files.js && !files['App.js']) {
-        console.warn('[loadGameFiles] No JS file found for token injection');
+      // 注入到 TypeScript React 游戏
+      if (files['App.tsx'] && sharedToken) {
+        files['App.tsx'] = tokenInjection + files['App.tsx'];
+        console.log('[loadGameFiles] Token injected to App.tsx');
+      }
+
+      if (!files.js && !files['App.js'] && !files['App.tsx']) {
+        console.warn('[loadGameFiles] No JS/TS file found for token injection');
       } else if (!sharedToken) {
         console.warn('[loadGameFiles] No token available for injection!');
       }
@@ -380,11 +431,14 @@ if (typeof localStorage !== 'undefined') {
       if (files['App.js']) {
         files['App.js'] = restoreScript + syncScript + files['App.js'];
       }
+      if (files['App.tsx']) {
+        files['App.tsx'] = restoreScript + syncScript + files['App.tsx'];
+      }
 
       setGameFiles(files);
 
       // 如果有文件，自动显示预览
-      if (files.html || files.css || files.js || files['App.js']) {
+      if (files.html || files.css || files.js || files['App.js'] || files['App.tsx']) {
         setShowPreview(true);
       }
     } catch (err) {
@@ -434,6 +488,18 @@ if (typeof localStorage !== 'undefined') {
     } catch (err) {
       console.error('[handleRestore] Error:', err);
     }
+  }
+
+  // 预览历史版本
+  async function handlePreviewVersion(version: number) {
+    setPreviewingVersion(version);
+    await loadGameFiles(id, version);
+  }
+
+  // 退出版本预览
+  function handleExitPreview() {
+    setPreviewingVersion(null);
+    if (project) loadGameFiles(id, project.currentVersion);
   }
 
   // 处理发布状态变化
@@ -895,7 +961,7 @@ if (typeof localStorage !== 'undefined') {
         {/* 移动端标签栏 - 仅在有文件时显示 */}
         {hasFiles && (
           <div className="md:hidden border-b border-border">
-            <Tabs value={mobileTab} onValueChange={(v) => setMobileTab(v as 'chat' | 'prompts' | 'assets' | 'preview')}>
+            <Tabs value={mobileTab} onValueChange={(v) => setMobileTab(v as 'chat' | 'prompts' | 'assets' | 'versions' | 'preview')}>
               <TabsList className="w-full rounded-none h-10 bg-muted">
                 <TabsTrigger value="chat" className="flex-1 h-9 rounded-md">
                   <MessageSquare className="h-4 w-4 mr-1" />
@@ -908,6 +974,10 @@ if (typeof localStorage !== 'undefined') {
                 <TabsTrigger value="assets" className="flex-1 h-9 rounded-md">
                   <ImageIcon className="h-4 w-4 mr-1" />
                   {t('common.assets')}
+                </TabsTrigger>
+                <TabsTrigger value="versions" className="flex-1 h-9 rounded-md">
+                  <GitBranch className="h-4 w-4 mr-1" />
+                  {t('common.versions')}
                 </TabsTrigger>
                 <TabsTrigger value="preview" className="flex-1 h-9 rounded-md">
                   <PanelRight className="h-4 w-4 mr-1" />
@@ -980,6 +1050,21 @@ if (typeof localStorage !== 'undefined') {
                 }
                 setTimeout(async () => {
                   await loadProject();
+                  // Run tsc-check for convention v2+ projects
+                  if (project && (project.conventionVer ?? 1) >= 2 && project.currentVersion > 0) {
+                    setIsTscChecking(true);
+                    try {
+                      const tscRes = await fetch(`/api/tsc-check?projectId=${project.id}&version=${project.currentVersion}`);
+                      if (tscRes.ok) {
+                        const tscResult = await tscRes.json();
+                        setTscDiagnostics(tscResult.diagnostics || []);
+                      }
+                    } catch (err) {
+                      console.error('[ProjectPage] tsc-check failed:', err);
+                    } finally {
+                      setIsTscChecking(false);
+                    }
+                  }
                 }, 800);
               }}
               onStreamingChange={setIsStreaming}
@@ -1034,6 +1119,30 @@ if (typeof localStorage !== 'undefined') {
             </div>
           )}
 
+          {/* 桌面端 Versions 面板 */}
+          {activeTab === 'versions' && (
+            <div
+              className={cn(
+                "hidden md:flex flex-col min-h-0",
+                !isResizing && "transition-all duration-300"
+              )}
+              style={{
+                width: showPreview && hasFiles && !isStreaming ? `${100 - previewWidth}%` : undefined,
+                flex: showPreview && hasFiles && !isStreaming ? undefined : 1,
+              }}
+            >
+              <VersionsPanel
+                projectId={id}
+                currentVersion={project?.currentVersion ?? 0}
+                messages={messages}
+                previewingVersion={previewingVersion}
+                onPreviewVersion={handlePreviewVersion}
+                onRestore={handleRestore}
+                onExitPreview={handleExitPreview}
+              />
+            </div>
+          )}
+
           {/* 移动端 Prompts 面板 */}
           <div className={cn(
             "md:hidden flex-1 flex flex-col min-h-0",
@@ -1050,6 +1159,22 @@ if (typeof localStorage !== 'undefined') {
             <AssetsPanel projectId={id} version={project?.currentVersion ?? 0} />
           </div>
 
+          {/* 移动端 Versions 面板 */}
+          <div className={cn(
+            "md:hidden flex-1 flex flex-col min-h-0",
+            mobileTab === 'versions' ? 'flex' : 'hidden'
+          )}>
+            <VersionsPanel
+              projectId={id}
+              currentVersion={project?.currentVersion ?? 0}
+              messages={messages}
+              previewingVersion={previewingVersion}
+              onPreviewVersion={handlePreviewVersion}
+              onRestore={handleRestore}
+              onExitPreview={handleExitPreview}
+            />
+          </div>
+
           {/* 移动端预览 - 根据 tab 显示 */}
           <div className={cn(
             "md:hidden flex-1 flex flex-col min-h-0",
@@ -1057,17 +1182,44 @@ if (typeof localStorage !== 'undefined') {
           )}>
             {hasFiles ? (
               <>
-                <div className="h-10 border-b border-border flex items-center justify-end px-3 bg-muted">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => setIsFullscreen(true)}
-                    className="h-9 w-9 p-0 text-muted-foreground hover:text-foreground"
-                    title="Fullscreen"
-                  >
-                    <Maximize2 className="h-4 w-4" />
-                  </Button>
-                </div>
+                {previewingVersion !== null ? (
+                  <div className="h-10 border-b border-border flex items-center justify-between px-3 bg-amber-50 dark:bg-amber-950">
+                    <div className="flex items-center gap-2 text-xs font-medium text-amber-800 dark:text-amber-200">
+                      <Eye className="h-3.5 w-3.5" />
+                      <span>{t('common.previewingVersion', { version: previewingVersion })}</span>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="h-6 text-[11px] px-2 border-amber-300 dark:border-amber-700"
+                        onClick={() => handleRestore(previewingVersion)}
+                      >
+                        {t('common.restoreVersion')}
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="h-6 text-[11px] px-2"
+                        onClick={handleExitPreview}
+                      >
+                        {t('common.backToCurrent')}
+                      </Button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="h-10 border-b border-border flex items-center justify-end px-3 bg-muted">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setIsFullscreen(true)}
+                      className="h-9 w-9 p-0 text-muted-foreground hover:text-foreground"
+                      title="Fullscreen"
+                    >
+                      <Maximize2 className="h-4 w-4" />
+                    </Button>
+                  </div>
+                )}
                 <GamePreview
                   files={gameFiles}
                   isUpdating={isUpdatingPreview}
@@ -1075,6 +1227,7 @@ if (typeof localStorage !== 'undefined') {
                   showDownload
                   projectTitle={project?.title}
                   onConsoleErrors={setConsoleErrors}
+                  tscDiagnostics={tscDiagnostics}
                 />
               </>
             ) : (
@@ -1103,29 +1256,56 @@ if (typeof localStorage !== 'undefined') {
                 </div>
               </div>
               {/* 预览头部 */}
-              <div className="h-10 border-b border-border border-l flex items-center justify-between px-3 bg-muted">
-                <span className="text-xs text-muted-foreground font-medium">{t('common.preview')}</span>
-                <div className="flex items-center gap-1">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => setShowPreview(false)}
-                    className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground"
-                    title="Hide Preview"
-                  >
-                    <PanelRightClose className="h-4 w-4" />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => setIsFullscreen(true)}
-                    className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground"
-                    title="Fullscreen"
-                  >
-                    <Maximize2 className="h-4 w-4" />
-                  </Button>
+              {previewingVersion !== null ? (
+                <div className="h-10 border-b border-border border-l flex items-center justify-between px-3 bg-amber-50 dark:bg-amber-950">
+                  <div className="flex items-center gap-2 text-xs font-medium text-amber-800 dark:text-amber-200">
+                    <Eye className="h-3.5 w-3.5" />
+                    <span>{t('common.previewingVersion', { version: previewingVersion })}</span>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="h-6 text-[11px] px-2 border-amber-300 dark:border-amber-700"
+                      onClick={() => handleRestore(previewingVersion)}
+                    >
+                      {t('common.restoreVersion')}
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="h-6 text-[11px] px-2"
+                      onClick={handleExitPreview}
+                    >
+                      {t('common.backToCurrent')}
+                    </Button>
+                  </div>
                 </div>
-              </div>
+              ) : (
+                <div className="h-10 border-b border-border border-l flex items-center justify-between px-3 bg-muted">
+                  <span className="text-xs text-muted-foreground font-medium">{t('common.preview')}</span>
+                  <div className="flex items-center gap-1">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setShowPreview(false)}
+                      className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground"
+                      title="Hide Preview"
+                    >
+                      <PanelRightClose className="h-4 w-4" />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setIsFullscreen(true)}
+                      className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground"
+                      title="Fullscreen"
+                    >
+                      <Maximize2 className="h-4 w-4" />
+                    </Button>
+                  </div>
+                </div>
+              )}
               <div className="flex-1 min-h-0 border-l border-border">
                 <GamePreview
                   files={gameFiles}
@@ -1134,6 +1314,7 @@ if (typeof localStorage !== 'undefined') {
                   showDownload
                   projectTitle={project?.title}
                   onConsoleErrors={setConsoleErrors}
+                  tscDiagnostics={tscDiagnostics}
                 />
               </div>
             </div>
@@ -1185,6 +1366,7 @@ if (typeof localStorage !== 'undefined') {
               showDownload
               projectTitle={project?.title}
               onConsoleErrors={setConsoleErrors}
+              tscDiagnostics={tscDiagnostics}
             />
           </div>
         </div>

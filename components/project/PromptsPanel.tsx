@@ -79,11 +79,14 @@ export function PromptsPanel({ projectId, version, onOrganizePrompts }: PromptsP
 
   // When selecting a prompt, populate the editor
   function selectPrompt(filePath: string) {
+    console.log('[PromptsPanel] selectPrompt called:', filePath);
     const item = prompts.find((p) => p.filePath === filePath);
+    console.log('[PromptsPanel] found item:', !!item, 'prompts count:', prompts.length);
     if (!item) return;
     setSelectedPath(filePath);
     setEditContent(item.parsed?.content ?? item.raw);
     setSaveState('idle');
+    console.log('[PromptsPanel] state updated, selectedPath =', filePath);
   }
 
   function goBack() {
@@ -132,6 +135,9 @@ export function PromptsPanel({ projectId, version, onOrganizePrompts }: PromptsP
       setSaveState('idle');
     }
   }
+
+  // Debug render state
+  console.log('[PromptsPanel] render — selectedPath:', selectedPath, 'prompts:', prompts.length, 'isLoading:', isLoading);
 
   // --- Loading ---
   if (isLoading) {

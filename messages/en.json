@@ -75,7 +75,15 @@
     "saving": "Saving...",
     "saved": "Saved",
     "backToList": "Back to list",
-    "noAssets": "No asset files yet"
+    "noAssets": "No asset files yet",
+    "versions": "Versions",
+    "versionHistory": "Version History",
+    "currentVersion": "Current",
+    "noVersions": "No version history yet",
+    "comingSoon": "Coming soon",
+    "previewingVersion": "Previewing v{version}",
+    "restoreVersion": "Restore",
+    "backToCurrent": "Back to current"
   },
   "home": {
     "title": "What AI game do you want to make?",
@@ -196,7 +204,9 @@
       "architect": "Designing structure",
       "art_design": "Designing style",
       "character_design": "Designing characters",
-      "prompt_engineering": "Designing prompts"
+      "prompt_engineering": "Designing prompts",
+      "initialize_project": "Setting up project",
+      "tsc_check": "Checking types"
     },
     "plan": {
       "approve": "Approve",
@@ -294,6 +304,34 @@
     "updating": "Updating...",
     "waitingForGame": "Waiting for game generation...",
     "describeGame": "Describe your game on the left"
+  },
+  "github": {
+    "connectGitHub": "Connect GitHub",
+    "connected": "Connected",
+    "disconnect": "Disconnect",
+    "disconnectConfirm": "Remove GitHub connection? Repo settings will be kept.",
+    "enterPAT": "Personal Access Token",
+    "patPlaceholder": "github_pat_...",
+    "patHint": "Create a fine-grained token with \"Contents\" read/write permission.",
+    "createToken": "Create token on GitHub",
+    "connecting": "Connecting...",
+    "invalidToken": "Invalid token. Check and try again.",
+    "repoLabel": "Repository",
+    "repoPlaceholder": "owner/repo",
+    "repoHint": "e.g. username/my-game",
+    "saveRepo": "Save",
+    "savingRepo": "Saving...",
+    "repoNotFound": "Repository not found.",
+    "pushVersion": "Push v{version}",
+    "pushing": "Pushing...",
+    "pushSuccess": "Pushed v{version}",
+    "viewOnGitHub": "View on GitHub",
+    "pushFailed": "Push failed",
+    "retry": "Retry",
+    "lastPushed": "Last push: v{version}",
+    "tokenExpired": "Token expired. Please reconnect.",
+    "noPermission": "No push permission. Check token.",
+    "changeRepo": "Change"
   },
   "credits": {
     "creditBalance": "Credit Balance",

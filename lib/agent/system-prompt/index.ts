@@ -14,6 +14,7 @@ export async function buildSystemPrompt(context: {
   gameId: string;
   currentVersion: number;
   fileList: string[];
+  conventionVer?: number;
 }): Promise<string> {
   const locale = await getLocale();
 

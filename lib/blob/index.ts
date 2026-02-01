@@ -1,4 +1,4 @@
-import { put, del, list, head } from '@vercel/blob';
+import { put, del, list, head, copy } from '@vercel/blob';
 
 /**
  * 获取项目版本的 Blob 路径前缀
@@ -229,4 +229,63 @@ export async function writeCoverImage(
   console.log(`[blob] Cover image uploaded: ${blobPath} -> ${blob.url}`);
 
   return blob.url;
+}
+
+/**
+ * 列出样本模板的所有文件
+ * 样本文件存储在 blob 的 samples/{template}/ 前缀下
+ */
+export async function listSampleFiles(
+  template: string
+): Promise<{ path: string; url: string; size: number }[]> {
+  const prefix = `samples/${template}`;
+  const allBlobs: { path: string; url: string; size: number }[] = [];
+  let cursor: string | undefined;
+
+  do {
+    const result = await list({ prefix, cursor });
+    allBlobs.push(
+      ...result.blobs.map((blob) => ({
+        path: blob.pathname.replace(`${prefix}/`, ''),
+        url: blob.url,
+        size: blob.size,
+      }))
+    );
+    cursor = result.hasMore ? result.cursor : undefined;
+  } while (cursor);
+
+  return allBlobs;
+}
+
+/**
+ * 将样本模板的文件复制到项目版本中
+ * 使用 Vercel Blob copy API 进行服务端复制（无需下载/上传）
+ */
+export async function copySampleToProject(
+  template: string,
+  projectId: string,
+  version: number
+): Promise<{ copiedFiles: string[] }> {
+  const sampleFiles = await listSampleFiles(template);
+
+  if (sampleFiles.length === 0) {
+    throw new Error(`No sample files found for template: ${template}`);
+  }
+
+  const copiedFiles: string[] = [];
+
+  await Promise.all(
+    sampleFiles.map(async (file) => {
+      const destPath = getFilePath(projectId, version, file.path);
+      await copy(file.url, destPath, {
+        access: 'public',
+        addRandomSuffix: false,
+      });
+      copiedFiles.push(file.path);
+    })
+  );
+
+  console.log(`[blob] Copied ${copiedFiles.length} files from template "${template}" to project ${projectId} v${version}`);
+
+  return { copiedFiles };
 }

@@ -313,7 +313,8 @@ async function generateStep(
   projectId: string,
   version: number,
   modelConfig: ModelConfig,
-  userId: string
+  userId: string,
+  conventionVer?: number
 ): Promise<{
   text: string;
   toolCalls: Array<{ toolCallId: string; toolName: string; args: Record<string, unknown> }>;
@@ -955,6 +956,97 @@ Make it practical and directly usable for implementation.`;
         }
       },
     },
+
+    // Convention v2+ tools (TypeScript project support)
+    ...(conventionVer && conventionVer >= 2 ? {
+      initialize_project: {
+        description: "Initialize a new project from a template. Call this first when creating a new game. Available templates: react, react_phaser, react_pixijs, react_threejs.",
+        inputSchema: z.object({
+          template: z.enum(["react", "react_phaser", "react_pixijs", "react_threejs"]),
+        }),
+        execute: async ({ template }: { template: string }) => {
+          // 1. Check existing files (exclude .mimo/)
+          const existingFiles = await listFilesStep(projectId, workingVersion);
+          const nonMimoFiles = (existingFiles.files || []).filter(
+            (f: { path: string }) => !f.path.startsWith('.mimo/')
+          );
+
+          if (nonMimoFiles.length > 0) {
+            return {
+              success: false,
+              error: `Project already has ${nonMimoFiles.length} files. initialize_project can only be used on empty projects.`,
+            };
+          }
+
+          // 2. Create new version
+          await ensureNewVersion();
+
+          // 3. Copy sample files
+          try {
+            const result = await blob.copySampleToProject(template, projectId, workingVersion);
+            return {
+              success: true,
+              template,
+              copiedFiles: result.copiedFiles,
+              message: `Project initialized with "${template}" template. ${result.copiedFiles.length} files copied.`,
+            };
+          } catch (error) {
+            return {
+              success: false,
+              error: `Failed to initialize project: ${error instanceof Error ? error.message : 'Unknown error'}`,
+            };
+          }
+        },
+      },
+
+      tsc_check: {
+        description: "Run TypeScript type checking on project files. Call after making changes to .ts/.tsx files to verify there are no type errors.",
+        inputSchema: z.object({}),
+        execute: async () => {
+          try {
+            const { runTscCheck } = await import('@/lib/agent/tsc-check');
+            const result = await runTscCheck(projectId, workingVersion);
+
+            if (result.filesChecked === 0) {
+              return {
+                success: true,
+                message: "No TypeScript files found in the project.",
+                filesChecked: 0,
+              };
+            }
+
+            if (result.success) {
+              return {
+                success: true,
+                message: `Type check passed! ${result.filesChecked} files checked, no errors.`,
+                filesChecked: result.filesChecked,
+              };
+            }
+
+            // Format diagnostics for the agent (limit to 50)
+            const displayDiagnostics = result.diagnostics.slice(0, 50);
+            const diagnosticLines = displayDiagnostics.map(
+              (d) => `${d.file}:${d.line}:${d.column} - ${d.severity} TS${d.code}: ${d.message}`
+            );
+
+            return {
+              success: false,
+              message: `Type check failed: ${result.errorCount} error(s), ${result.warningCount} warning(s) in ${result.filesChecked} files.`,
+              diagnostics: diagnosticLines.join('\n'),
+              errorCount: result.errorCount,
+              warningCount: result.warningCount,
+              filesChecked: result.filesChecked,
+              truncated: result.diagnostics.length > 50,
+            };
+          } catch (error) {
+            return {
+              success: false,
+              error: `tsc_check failed: ${error instanceof Error ? error.message : 'Unknown error'}`,
+            };
+          }
+        },
+      },
+    } : {}),
   };
 
   // Use streamText to generate response
@@ -1071,6 +1163,7 @@ export interface ChatWorkflowInput {
   version: number;
   userId: string;
   selectedModel?: ModelId;
+  conventionVer?: number;
 }
 
 export interface ChatWorkflowResult {
@@ -1091,15 +1184,15 @@ export async function chatWorkflow(
 ): Promise<ChatWorkflowResult> {
   "use workflow";
 
-  const { messages, systemPrompt, projectId, version, userId, selectedModel } = input;
+  const { messages, systemPrompt, projectId, version, userId, selectedModel, conventionVer } = input;
 
   // Get model configuration
   const modelConfig = getModelConfig(selectedModel);
 
-  console.log("[chatWorkflow] Starting workflow for project:", projectId, "version:", version, "model:", modelConfig.id);
+  console.log("[chatWorkflow] Starting workflow for project:", projectId, "version:", version, "model:", modelConfig.id, "conventionVer:", conventionVer);
 
   // 1. Execute LLM generation step
-  const result = await generateStep(systemPrompt, messages, projectId, version, modelConfig, userId);
+  const result = await generateStep(systemPrompt, messages, projectId, version, modelConfig, userId, conventionVer);
 
   console.log("[chatWorkflow] LLM generation completed:", {
     textLength: result.text?.length,

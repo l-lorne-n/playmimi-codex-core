@@ -8,13 +8,15 @@ import { eq, desc, and, isNull } from 'drizzle-orm';
  */
 export async function GET(request: NextRequest) {
   const url = new URL(request.url);
-  const limit = Math.min(parseInt(url.searchParams.get('limit') || '12'), 50);
+  const limit = Math.min(parseInt(url.searchParams.get('limit') || '20'), 50);
+  const offset = Math.max(parseInt(url.searchParams.get('offset') || '0'), 0);
 
   try {
     const publishedGames = await db.query.projects.findMany({
       where: and(eq(projects.isPublished, true), eq(projects.isPublicListed, true), isNull(projects.deletedAt)),
       orderBy: [desc(projects.publishedAt)],
       limit,
+      offset,
       columns: {
         id: true,
         title: true,
@@ -29,6 +31,7 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json({
       games: publishedGames,
+      hasMore: publishedGames.length === limit,
     });
   } catch (error) {
     console.error('Failed to fetch published games:', error);

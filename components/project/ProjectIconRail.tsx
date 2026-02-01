@@ -3,11 +3,11 @@
 import { useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
-import { FolderOpen, MessageSquare, ScrollText, Image as ImageIcon } from 'lucide-react';
+import { FolderOpen, MessageSquare, ScrollText, Image as ImageIcon, GitBranch } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import NextImage from 'next/image';
 
-export type TabId = 'chat' | 'prompts' | 'assets';
+export type TabId = 'chat' | 'prompts' | 'assets' | 'versions';
 
 interface ProjectIconRailProps {
   activeTab: TabId;
@@ -20,6 +20,7 @@ const tabs: { id: TabId; icon: typeof FolderOpen; labelKey: string }[] = [
   { id: 'chat', icon: MessageSquare, labelKey: 'common.chat' },
   { id: 'prompts', icon: ScrollText, labelKey: 'common.prompts' },
   { id: 'assets', icon: ImageIcon, labelKey: 'common.assets' },
+  { id: 'versions', icon: GitBranch, labelKey: 'common.versions' },
 ];
 
 export function ProjectIconRail({ activeTab, onTabChange, onProjectsClick, className }: ProjectIconRailProps) {

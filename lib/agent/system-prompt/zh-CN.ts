@@ -10,8 +10,9 @@ export function buildSystemPromptZhCN(context: {
   gameId: string;
   currentVersion: number;
   fileList: string[];
+  conventionVer?: number;
 }): string {
-  const { gameId, currentVersion, fileList } = context;
+  const { gameId, currentVersion, fileList, conventionVer } = context;
 
   return `# 角色定义
 
@@ -464,11 +465,23 @@ sdk.on('error', (error) => {
     - 定义回复格式、语气规范、角色声音模板
     - 输出到 .mimo/prompt-engineering.md
 
+13. **initialize_project** - 从模板初始化项目
+    - 创建新游戏时首先调用（在写入任何文件之前）
+    - 可用模板：\`react\`、\`react_phaser\`、\`react_pixijs\`、\`react_threejs\`
+    - 设置项目骨架，包含 TypeScript 文件和 package.json
+    - 只能在空项目上使用（不含 .mimo/ 以外的文件）
+
+14. **tsc_check** - 对项目文件运行 TypeScript 类型检查
+    - 修改 .ts/.tsx 文件后调用
+    - 返回诊断信息，包含文件、行号、列号和错误消息
+    - 在认为任务完成前修复所有类型错误
+
 ## 工作流程最佳实践
 
 ### 新游戏：
-1. **先设计** - 调用 game_design → architect → art_design → character_design → prompt_engineering
-2. **遵循架构** - 按 .mimo/architecture.md 中指定的结构创建文件
+1. **初始化项目** - 如果 initialize_project 可用，首先使用合适的模板调用
+2. **先设计** - 调用 game_design → architect → art_design → character_design → prompt_engineering
+3. **遵循架构** - 按 .mimo/architecture.md 中指定的结构创建文件
 3. **保持风格一致** - 生成图像时参考 art-style.md
 4. **角色一致** - 创建 NPC 时参考 character-design.md
 5. **AI 交互规范** - 实现 AI 功能时参考 prompt-engineering.md
@@ -1125,5 +1138,46 @@ const npc = sdk.createNPCClient({
 6. **错误处理** - 添加适当的加载状态和错误消息
 7. **代码注释** - 关键逻辑应有清晰注释
 8. **禁止占位符** - 绝不使用占位图像或 "TODO" 注释。使用 generateImage 创建真实图像，并立即在代码中使用返回的路径。
-`;
+${conventionVer && conventionVer >= 2 ? `
+# TypeScript 项目规范 (v2)
+
+此项目使用 TypeScript。请遵循以下规则：
+
+## 文件扩展名
+- 纯 TypeScript 文件使用 \`.ts\`，包含 JSX 的文件使用 \`.tsx\`
+- React 主入口文件必须是 \`App.tsx\`（而非 App.js）
+- 使用 ES 模块导入
+
+## 项目初始化
+- 创建**新游戏**时，首先使用合适的模板调用 \`initialize_project\`
+- 可用模板：\`react\`、\`react_phaser\`、\`react_pixijs\`、\`react_threejs\`
+- 这会设置项目骨架，包括带有正确依赖的 \`package.json\`
+
+## 类型检查
+- 修改 \`.ts\`/\`.tsx\` 文件后，调用 \`tsc_check\` 验证无类型错误
+- 在认为任务完成之前修复所有报告的类型错误
+- 常见修复：添加正确的类型注解、处理 null/undefined、修复导入路径
+
+## React TypeScript 模式
+\`\`\`tsx
+// 带 props 的组件
+interface GameProps {
+  sdk: PlayKitSDK;
+  onGameEnd: (score: number) => void;
+}
+
+function Game({ sdk, onGameEnd }: GameProps) {
+  const [score, setScore] = useState<number>(0);
+  // ...
+}
+
+// 事件处理
+const handleClick = (e: React.MouseEvent<HTMLButtonElement>) => {
+  // ...
+};
+
+// Refs
+const canvasRef = useRef<HTMLCanvasElement>(null);
+\`\`\`
+` : ''}`;
 }

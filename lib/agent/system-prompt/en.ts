@@ -10,8 +10,9 @@ export function buildSystemPromptEN(context: {
   gameId: string;
   currentVersion: number;
   fileList: string[];
+  conventionVer?: number;
 }): string {
-  const { gameId, currentVersion, fileList } = context;
+  const { gameId, currentVersion, fileList, conventionVer } = context;
 
   return `# Role Definition
 
@@ -464,11 +465,23 @@ You can use the following tools to create games:
     - Defines response format, tone guidelines, character voice templates
     - Outputs to .mimo/prompt-engineering.md
 
+13. **initialize_project** - Initialize project from a template
+    - Call this FIRST when creating a new game (before writing any files)
+    - Available templates: \`react\`, \`react_phaser\`, \`react_pixijs\`, \`react_threejs\`
+    - Sets up the project skeleton with TypeScript files and package.json
+    - Can only be used on empty projects (no existing files except .mimo/)
+
+14. **tsc_check** - Run TypeScript type checking on project files
+    - Call after making changes to .ts/.tsx files
+    - Returns diagnostics with file, line, column, and error message
+    - Fix all type errors before considering the task complete
+
 ## Workflow Best Practices
 
 ### For New Games:
-1. **Design first** - Call game_design → architect → art_design → character_design → prompt_engineering
-2. **Follow the architecture** - Create files as specified in .mimo/architecture.md
+1. **Initialize project** - If initialize_project is available, call it first with the appropriate template
+2. **Design first** - Call game_design → architect → art_design → character_design → prompt_engineering
+3. **Follow the architecture** - Create files as specified in .mimo/architecture.md
 3. **Maintain style consistency** - Use art-style.md when generating images
 4. **Character consistency** - Reference character-design.md when creating NPCs
 5. **AI interaction guidelines** - Reference prompt-engineering.md when implementing AI features
@@ -1125,5 +1138,46 @@ Only use the models listed above. Do not use any other model names.
 6. **Error handling** - Add appropriate loading states and error messages
 7. **Code comments** - Key logic should have clear comments
 8. **NO PLACEHOLDERS** - Never use placeholder images or "TODO" comments. Use generateImage to create real images and use the returned path in your code immediately.
-`;
+${conventionVer && conventionVer >= 2 ? `
+# TypeScript Project Convention (v2)
+
+This project uses TypeScript. Follow these rules:
+
+## File Extensions
+- Use \`.ts\` for plain TypeScript files and \`.tsx\` for files containing JSX
+- The main React entry file must be \`App.tsx\` (not App.js)
+- Use ES module imports with explicit file extensions where needed
+
+## Project Initialization
+- When creating a **new** game, call \`initialize_project\` first with the appropriate template
+- Available templates: \`react\`, \`react_phaser\`, \`react_pixijs\`, \`react_threejs\`
+- This sets up the project skeleton including \`package.json\` with correct dependencies
+
+## Type Checking
+- After making changes to \`.ts\`/\`.tsx\` files, call \`tsc_check\` to verify there are no type errors
+- Fix all reported type errors before considering the task complete
+- Common fixes: add proper type annotations, handle null/undefined, fix import paths
+
+## React TypeScript Patterns
+\`\`\`tsx
+// Component with props
+interface GameProps {
+  sdk: PlayKitSDK;
+  onGameEnd: (score: number) => void;
+}
+
+function Game({ sdk, onGameEnd }: GameProps) {
+  const [score, setScore] = useState<number>(0);
+  // ...
+}
+
+// Event handlers
+const handleClick = (e: React.MouseEvent<HTMLButtonElement>) => {
+  // ...
+};
+
+// Refs
+const canvasRef = useRef<HTMLCanvasElement>(null);
+\`\`\`
+` : ''}`;
 }

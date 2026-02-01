@@ -21,10 +21,9 @@ export const users = pgTable('users', {
   email: text('email'), // 用户邮箱（可选，从 Clerk 获取）
   createdAt: timestamp('created_at').notNull().defaultNow(), // 首次记录时间
   lastActiveAt: timestamp('last_active_at').notNull().defaultNow(), // 最后活跃时间
-  // 将来邀请制度可添加的字段：
-  // canAccess: boolean('can_access').notNull().default(true),
-  // invitedBy: text('invited_by'),
-  // inviteCode: text('invite_code'),
+  githubTokenEncrypted: text('github_token_encrypted'),
+  githubTokenIv: text('github_token_iv'),
+  githubUsername: text('github_username'),
 });
 
 // projects 表
@@ -50,6 +49,10 @@ export const projects = pgTable('projects', {
   manualExaminationRequired: boolean('manual_examination_required').notNull().default(false), // 需要人工审核
   moderationReason: text('moderation_reason'), // 审核原因说明
   moderatedAt: timestamp('moderated_at'), // 审核时间
+  conventionVer: integer('convention_ver').notNull().default(2), // 项目规范版本：1=legacy, 2=TypeScript
+  githubRepo: text('github_repo'),
+  githubLastPushedVersion: integer('github_last_pushed_version'),
+  githubLastPushedAt: timestamp('github_last_pushed_at'),
   createdAt: timestamp('created_at').notNull().defaultNow(),
   updatedAt: timestamp('updated_at').notNull().defaultNow(),
   deletedAt: timestamp('deleted_at'), // 软删除时间戳，null 表示未删除

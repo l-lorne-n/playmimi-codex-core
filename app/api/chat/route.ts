@@ -199,10 +199,12 @@ export async function POST(request: Request) {
   const fileList = files.map((f) => f.path);
 
   // 构建 System Prompt
+  const conventionVer = project.conventionVer ?? 1;
   const systemPrompt = await buildSystemPrompt({
     gameId: project.playkitGameId,
     currentVersion: project.currentVersion,
     fileList,
+    conventionVer,
   });
 
   // 构建消息历史
@@ -252,6 +254,7 @@ export async function POST(request: Request) {
     version: project.currentVersion,
     userId,
     selectedModel,
+    conventionVer,
   }]);
 
   console.log("[chat] Workflow started, runId:", run.runId, "startingVersion:", project.currentVersion);

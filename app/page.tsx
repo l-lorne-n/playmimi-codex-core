@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { useUser, useAuth, UserButton, OrganizationSwitcher } from '@clerk/nextjs';
 import { LoginModal } from '@/components/auth/login-modal';
@@ -104,6 +104,10 @@ export default function HomePage() {
   const [isCreating, setIsCreating] = useState(false);
   const [isLoadingProjects, setIsLoadingProjects] = useState(false);
   const [isLoadingGames, setIsLoadingGames] = useState(false);
+  const [isLoadingMoreGames, setIsLoadingMoreGames] = useState(false);
+  const [hasMoreGames, setHasMoreGames] = useState(true);
+  const gamesOffsetRef = useRef(0);
+  const loadMoreRef = useRef<HTMLDivElement | null>(null);
   const [showAllProjects, setShowAllProjects] = useState(false);
   const [renamingProject, setRenamingProject] = useState<{ id: string; title: string } | null>(null);
   const [renameValue, setRenameValue] = useState('');
@@ -254,7 +258,7 @@ export default function HomePage() {
 
   // 加载已发布的游戏（公开，无需登录）
   useEffect(() => {
-    loadPublishedGames();
+    loadPublishedGames(false);
   }, []);
 
   // 登录后检查是否有待发送的 prompt
@@ -286,18 +290,50 @@ export default function HomePage() {
     }
   }
 
-  async function loadPublishedGames() {
-    setIsLoadingGames(true);
+  async function loadPublishedGames(append: boolean) {
+    const PAGE_SIZE = 20;
+    if (append) {
+      setIsLoadingMoreGames(true);
+    } else {
+      setIsLoadingGames(true);
+      gamesOffsetRef.current = 0;
+    }
     try {
-      const res = await fetch('/api/games?limit=8');
+      const res = await fetch(`/api/games?limit=${PAGE_SIZE}&offset=${gamesOffsetRef.current}`);
       const data = await res.json();
-      setPublishedGames(data.games || []);
+      const games = data.games || [];
+      if (append) {
+        setPublishedGames((prev) => [...prev, ...games]);
+      } else {
+        setPublishedGames(games);
+      }
+      gamesOffsetRef.current += games.length;
+      setHasMoreGames(data.hasMore ?? games.length === PAGE_SIZE);
     } catch (error) {
       console.error('Failed to load published games:', error);
     } finally {
       setIsLoadingGames(false);
+      setIsLoadingMoreGames(false);
     }
   }
+
+  // IntersectionObserver for infinite scroll
+  const loadMoreCallback = useCallback(
+    (entries: IntersectionObserverEntry[]) => {
+      if (entries[0]?.isIntersecting && hasMoreGames && !isLoadingGames && !isLoadingMoreGames) {
+        loadPublishedGames(true);
+      }
+    },
+    [hasMoreGames, isLoadingGames, isLoadingMoreGames]
+  );
+
+  useEffect(() => {
+    const el = loadMoreRef.current;
+    if (!el) return;
+    const observer = new IntersectionObserver(loadMoreCallback, { threshold: 0 });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [loadMoreCallback]);
 
   // Fetch cooldown state for rate limiting check
   async function fetchCooldownState(): Promise<number> {
@@ -770,7 +806,7 @@ export default function HomePage() {
           </div>
 
           {/* New Games Section */}
-          {publishedGames.length > 0 && (
+          {(publishedGames.length > 0 || isLoadingGames) && (
             <div className="border-t border-border px-3 md:px-4 py-6 md:py-8">
               <div className="max-w-5xl mx-auto">
                 <div className="flex items-center gap-2 mb-4 md:mb-6">
@@ -800,7 +836,7 @@ export default function HomePage() {
                   </Dialog>
                 </div>
 
-                {isLoadingGames ? (
+                {isLoadingGames && publishedGames.length === 0 ? (
                   <div className="flex justify-center py-8">
                     <Loader className="h-6 w-6" />
                   </div>
@@ -852,6 +888,14 @@ export default function HomePage() {
                         </p>
                       </div>
                     ))}
+                  </div>
+                )}
+
+                {/* Infinite scroll sentinel */}
+                <div ref={loadMoreRef} className="h-1" />
+                {isLoadingMoreGames && (
+                  <div className="flex justify-center py-6">
+                    <Loader className="h-5 w-5" />
                   </div>
                 )}
               </div>

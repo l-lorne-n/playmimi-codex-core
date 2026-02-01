@@ -108,6 +108,8 @@ const toolTranslationKeys: Record<string, string> = {
   art_design: 'chat.tools.art_design',
   character_design: 'chat.tools.character_design',
   prompt_engineering: 'chat.tools.prompt_engineering',
+  initialize_project: 'chat.tools.initialize_project',
+  tsc_check: 'chat.tools.tsc_check',
 };
 
 // Mimo 类型映射
@@ -126,6 +128,8 @@ const toolToMimoType: Record<string, MimoType> = {
   listFiles: 'logic',
   searchCode: 'logic',
   generateImage: 'art',
+  initialize_project: 'logic',
+  tsc_check: 'logic',
 };
 
 const mimoImages: Record<MimoType, string> = {
