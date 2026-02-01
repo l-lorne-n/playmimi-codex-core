@@ -2,13 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { db, projects } from '@/lib/db';
 import { eq, and, isNull } from 'drizzle-orm';
 import { generateText } from 'ai';
-import { createGoogleGenerativeAI } from '@ai-sdk/google';
 import { getUserRole, isMaintainerOrAbove } from '@/lib/auth';
-
-// 初始化 Google AI
-const google = createGoogleGenerativeAI({
-  apiKey: process.env.GOOGLE_AI_API_KEY,
-});
+import { getGoogleModel } from '@/lib/models/providers';
 
 // 生成项目标题
 export async function POST(
@@ -50,10 +45,8 @@ export async function POST(
   }
 
   try {
-    // 根据 AI 提供商配置选择模型
-    const model = process.env.DEFAULT_AI_PROVIDER === "GATEWAY"
-      ? "google/gemini-2.5-flash"
-      : google('gemini-2.5-flash');
+    // 使用 Google AI 生成标题
+    const model = getGoogleModel('gemini-2.5-flash');
 
     // 使用 AI 生成简短的标题
     const result = await generateText({

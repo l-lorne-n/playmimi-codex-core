@@ -29,7 +29,6 @@ interface ModelSelectorButtonProps {
   onModelChange: (modelId: ModelId) => void;
   disabled?: boolean;
   className?: string;
-  isGatewayMode?: boolean; // 是否在 GATEWAY 模式下
 }
 
 export function ModelSelectorButton({
@@ -37,17 +36,16 @@ export function ModelSelectorButton({
   onModelChange,
   disabled = false,
   className,
-  isGatewayMode = true, // 默认为 true (GATEWAY 模式)
 }: ModelSelectorButtonProps) {
   const [open, setOpen] = useState(false);
   const t = useTranslations();
   const currentModel = MODELS[selectedModel];
   const isFreeModel = isModelFree(selectedModel);
 
-  // 根据 gateway 模式过滤可用模型
+  // 获取可用模型列表
   const availableModels = useMemo(() => {
-    return getAvailableModels(isGatewayMode);
-  }, [isGatewayMode]);
+    return getAvailableModels();
+  }, []);
 
   // 找到第一个付费模型作为升级目标
   const paidModel = availableModels.find(m => m.isPaid);

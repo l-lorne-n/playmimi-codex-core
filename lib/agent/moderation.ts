@@ -1,11 +1,6 @@
 import { generateObject } from 'ai';
-import { createGoogleGenerativeAI } from '@ai-sdk/google';
 import { z } from 'zod';
-
-// Using Gemini 2.5 Flash Lite for content moderation
-const google = createGoogleGenerativeAI({
-  apiKey: process.env.GOOGLE_AI_API_KEY,
-});
+import { getGoogleModel } from '@/lib/models/providers';
 
 /**
  * Content moderation result
@@ -30,9 +25,7 @@ export async function moderateGameContent(
 ): Promise<ModerationResult> {
   console.log(`[moderation] Moderating game: "${title}"${coverImageUrl ? ' with cover' : ''}`);
 
-  const moderationModel = process.env.DEFAULT_AI_PROVIDER === "GATEWAY"
-    ? "google/gemini-2.5-flash-lite"
-    : google('gemini-2.5-flash-lite');
+  const moderationModel = getGoogleModel('gemini-2.5-flash-lite');
 
   // Build the message content
   const content: Array<{ type: 'text'; text: string } | { type: 'image'; image: string }> = [

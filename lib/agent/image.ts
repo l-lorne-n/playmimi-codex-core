@@ -1,13 +1,8 @@
 import { generateText } from 'ai';
-import { createGoogleGenerativeAI } from '@ai-sdk/google';
 import type { GoogleGenerativeAIProviderOptions } from '@ai-sdk/google';
 import { removeBackground } from './rembg';
 import * as blob from '@/lib/blob';
-
-// Using Gemini 2.5 Flash image generation capabilities
-const google = createGoogleGenerativeAI({
-  apiKey: process.env.GOOGLE_AI_API_KEY,
-});
+import { getGoogleModel } from '@/lib/models/providers';
 
 /**
  * Strip data URL prefix from base64 string if present
@@ -64,9 +59,7 @@ export async function generateImage(
 
   // Using Gemini 2.5 Flash image generation capabilities
   // Images are returned in the files array
-  const model = process.env.DEFAULT_AI_PROVIDER === "GATEWAY"
-    ? "google/gemini-2.5-flash-image"
-    : google('gemini-2.5-flash-image');
+  const model = getGoogleModel('gemini-2.5-flash-image');
 
   const result = await generateText({
     model,
@@ -139,9 +132,7 @@ CRITICAL: Do NOT include ANY text, letters, words, characters, titles, logos, wa
 
   console.log(`[generateCoverPrompt] Generating AI prompt based on project files`);
 
-  const promptModel = process.env.DEFAULT_AI_PROVIDER === "GATEWAY"
-    ? "google/gemini-2.5-flash"
-    : google('gemini-2.5-flash');
+  const promptModel = getGoogleModel('gemini-2.5-flash');
 
   const context = [
     artStyle ? `Art Style:\n${artStyle}` : null,
@@ -209,9 +200,7 @@ export async function generateCoverImage(
 
   console.log(`[generateCoverImage] Generating cover for: "${gameTitle}"`);
 
-  const coverModel = process.env.DEFAULT_AI_PROVIDER === "GATEWAY"
-    ? "google/gemini-2.5-flash-image"
-    : google('gemini-2.5-flash-image');
+  const coverModel = getGoogleModel('gemini-2.5-flash-image');
 
   const result = await generateText({
     model: coverModel,

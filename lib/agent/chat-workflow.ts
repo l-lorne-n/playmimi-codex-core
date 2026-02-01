@@ -3,18 +3,13 @@
  * Resumable AI conversation workflow using Workflow DevKit
  */
 import { streamText, generateText, stepCountIs } from "ai";
-import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { getWritable } from "workflow";
 import { z } from "zod";
 import * as blob from "@/lib/blob";
 import { generateImage as aiGenerateImage } from "./image";
 import type { ModelMessage } from "ai";
 import { MODELS, getModelConfig, DEFAULT_MODEL, type ModelId, type ModelConfig } from "@/lib/models/config";
-
-// Initialize Google AI
-const google = createGoogleGenerativeAI({
-  apiKey: process.env.GOOGLE_AI_API_KEY,
-});
+import { resolveModel, getGoogleModel } from "@/lib/models/providers";
 
 // ============================================
 // Step Functions (with automatic retry capability)
@@ -270,7 +265,6 @@ async function chargeBillingStep(
     completionTokens,
     description:"Mimo AI:"+modelConfig.displayName,
     modelName: modelConfig.displayName,
-    provider: modelConfig.provider,
     inputCostUsdPerMtok: modelConfig.inputCostUsdPerMtok,
     outputCostUsdPerMtok: modelConfig.outputCostUsdPerMtok,
   };
@@ -698,7 +692,7 @@ Be practical and focus on what can be implemented. Keep it concise.`;
 
         try {
           const result = await generateText({
-            model: google("gemini-2.0-flash"),
+            model: getGoogleModel("gemini-2.0-flash"),
             prompt: designPrompt,
           });
 
@@ -747,7 +741,7 @@ Keep it practical and straightforward.`;
 
         try {
           const result = await generateText({
-            model: google("gemini-2.0-flash"),
+            model: getGoogleModel("gemini-2.0-flash"),
             prompt: architectPrompt,
           });
 
@@ -795,7 +789,7 @@ Be creative and specific. This will guide all visual assets for the game.`;
 
         try {
           const result = await generateText({
-            model: google("gemini-2.0-flash"),
+            model: getGoogleModel("gemini-2.0-flash"),
             prompt: artPrompt,
           });
 
@@ -858,7 +852,7 @@ Be creative and make each character distinct and memorable.`;
 
         try {
           const result = await generateText({
-            model: google("gemini-2.0-flash"),
+            model: getGoogleModel("gemini-2.0-flash"),
             prompt: characterPrompt,
           });
 
@@ -933,7 +927,7 @@ Make it practical and directly usable for implementation.`;
 
         try {
           const result = await generateText({
-            model: google("gemini-2.0-flash"),
+            model: getGoogleModel("gemini-2.0-flash"),
             prompt: promptEngPrompt,
           });
 
@@ -1050,14 +1044,7 @@ Make it practical and directly usable for implementation.`;
   };
 
   // Use streamText to generate response
-  // Select model based on provider and environment
-  // gatewayOnly models (like Claude) can only be accessed through gateway
-  const useGateway = modelConfig.gatewayOnly || 
-    process.env.DEFAULT_AI_PROVIDER === "GATEWAY" || 
-    !process.env.DEFAULT_AI_PROVIDER;
-  const model = useGateway
-    ? modelConfig.gatewayId
-    : google(modelConfig.googleSdkId);
+  const model = resolveModel(modelConfig);
 
   console.log("[generateStep] Using model:", modelConfig.id, "isPaid:", modelConfig.isPaid);
 
@@ -1080,7 +1067,6 @@ Make it practical and directly usable for implementation.`;
       metadata: {
         projectId,
         modelId: modelConfig.id,
-        provider: modelConfig.provider,
       },
       recordInputs: true,
       recordOutputs: true,

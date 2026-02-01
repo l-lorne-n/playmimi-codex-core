@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db, projects } from '@/lib/db';
 import { eq, and, isNull } from 'drizzle-orm';
-import { isValidModelId, isModelAvailable, isGatewayMode } from '@/lib/models/config';
+import { isValidModelId, isModelAvailable } from '@/lib/models/config';
 import { getUserRole, isMaintainerOrAbove } from '@/lib/auth';
 
 // Update project model
@@ -25,7 +25,7 @@ export async function PUT(
   }
 
   // Reject disabled (hidden) or unavailable models
-  if (!isModelAvailable(selectedModel, isGatewayMode())) {
+  if (!isModelAvailable(selectedModel)) {
     return NextResponse.json({ error: 'This model is currently unavailable' }, { status: 400 });
   }
 

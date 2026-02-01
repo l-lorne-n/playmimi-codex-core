@@ -6,7 +6,7 @@ import { eq, and, isNull } from "drizzle-orm";
 import { buildSystemPrompt } from "@/lib/agent/system-prompt/index";
 import * as blob from "@/lib/blob";
 import { chatWorkflow } from "@/lib/agent/chat-workflow";
-import { isValidModelId, DEFAULT_MODEL, type ModelId, isModelFree, isModelAvailable, isGatewayMode } from "@/lib/models/config";
+import { isValidModelId, DEFAULT_MODEL, type ModelId, isModelFree, isModelAvailable } from "@/lib/models/config";
 
 // PlayKit API for server-side balance check
 const PLAYKIT_PRODUCTION = 'https://api.playkit.ai';
@@ -65,7 +65,7 @@ export async function POST(request: Request) {
   }
 
   // Reject disabled (hidden) or unavailable models
-  if (!isModelAvailable(selectedModel, isGatewayMode())) {
+  if (!isModelAvailable(selectedModel)) {
     return Response.json(
       { error: 'model_unavailable', message: 'This model is currently unavailable. Please select a different model.' },
       { status: 400 }
