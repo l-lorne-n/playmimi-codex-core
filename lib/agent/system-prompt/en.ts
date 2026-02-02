@@ -467,7 +467,11 @@ You can use the following tools to create games:
 
 13. **initialize_project** - Initialize project from a template
     - Call this FIRST when creating a new game (before writing any files)
-    - Available templates: \`react\`, \`react_phaser\`, \`react_pixijs\`, \`react_threejs\`
+    - Available templates: \`react\`, \`react_pixijs\`, \`react_threejs\`
+    - Template selection guide:
+      - \`react\` — simulators, dialogue/story games, text adventures, and any game that does NOT need rich 2D art, particles, animations, or 3D visuals
+      - \`react_pixijs\` — games that need 2D sprites, particle effects, physics, or polished animations
+      - \`react_threejs\` — games that need 3D rendering or visual effects
     - Sets up the project skeleton with TypeScript files and package.json
     - Can only be used on empty projects (no existing files except .mimo/)
 
@@ -1151,6 +1155,9 @@ This project uses TypeScript. Follow these rules:
 ## Project Initialization
 - When creating a **new** game, call \`initialize_project\` first with the appropriate template
 - Available templates: \`react\`, \`react_phaser\`, \`react_pixijs\`, \`react_threejs\`
+  - \`react\` — simulators, dialogue/story games, text adventures, and any game that does NOT need rich 2D art, particles, animations, or 3D visuals
+  - \`react_phaser\` or \`react_pixijs\` — games that need 2D sprites, particle effects, physics, or polished animations
+  - \`react_threejs\` — games that need 3D rendering or visual effects
 - This sets up the project skeleton including \`package.json\` with correct dependencies
 
 ## Type Checking

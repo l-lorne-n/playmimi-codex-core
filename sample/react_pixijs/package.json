@@ -1,0 +1,6 @@
+{
+  "dependencies": {
+    "playkit-sdk": "latest",
+    "pixi.js": "^8.0.0"
+  }
+}

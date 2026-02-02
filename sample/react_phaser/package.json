@@ -1,0 +1,6 @@
+{
+  "dependencies": {
+    "playkit-sdk": "latest",
+    "phaser": "^3.80.0"
+  }
+}

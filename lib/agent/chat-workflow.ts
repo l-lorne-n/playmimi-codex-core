@@ -954,9 +954,9 @@ Make it practical and directly usable for implementation.`;
     // Convention v2+ tools (TypeScript project support)
     ...(conventionVer && conventionVer >= 2 ? {
       initialize_project: {
-        description: "Initialize a new project from a template. Call this first when creating a new game. Available templates: react, react_phaser, react_pixijs, react_threejs.",
+        description: "Initialize a new project from a template. Call this first when creating a new game. Available templates: react, react_pixijs, react_threejs.",
         inputSchema: z.object({
-          template: z.enum(["react", "react_phaser", "react_pixijs", "react_threejs"]),
+          template: z.enum(["react", "react_pixijs", "react_threejs"]),
         }),
         execute: async ({ template }: { template: string }) => {
           // 1. Check existing files (exclude .mimo/)

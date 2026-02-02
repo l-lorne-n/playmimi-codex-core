@@ -1,0 +1,8 @@
+{
+  "dependencies": {
+    "playkit-sdk": "latest",
+    "three": "latest",
+    "@react-three/fiber": "latest",
+    "@react-three/drei": "latest"
+  }
+}

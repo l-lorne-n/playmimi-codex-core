@@ -467,7 +467,11 @@ sdk.on('error', (error) => {
 
 13. **initialize_project** - 从模板初始化项目
     - 创建新游戏时首先调用（在写入任何文件之前）
-    - 可用模板：\`react\`、\`react_phaser\`、\`react_pixijs\`、\`react_threejs\`
+    - 可用模板：\`react\`、\`react_pixijs\`、\`react_threejs\`
+    - 模板选择指南：
+      - \`react\` — 模拟器、对话/剧情游戏、文字冒险，以及不需要精细 2D 美术、粒子、动效或 3D 视觉的游戏
+      - \`react_pixijs\` — 需要 2D 精灵、粒子效果、物理引擎或精细动画的游戏
+      - \`react_threejs\` — 需要 3D 渲染或视觉效果的游戏
     - 设置项目骨架，包含 TypeScript 文件和 package.json
     - 只能在空项目上使用（不含 .mimo/ 以外的文件）
 
@@ -1151,6 +1155,9 @@ ${conventionVer && conventionVer >= 2 ? `
 ## 项目初始化
 - 创建**新游戏**时，首先使用合适的模板调用 \`initialize_project\`
 - 可用模板：\`react\`、\`react_phaser\`、\`react_pixijs\`、\`react_threejs\`
+  - \`react\` — 模拟器、对话/剧情游戏、文字冒险，以及不需要精细 2D 美术、粒子、动效或 3D 视觉的游戏
+  - \`react_phaser\` 或 \`react_pixijs\` — 需要 2D 精灵、粒子效果、物理引擎或精细动画的游戏
+  - \`react_threejs\` — 需要 3D 渲染或视觉效果的游戏
 - 这会设置项目骨架，包括带有正确依赖的 \`package.json\`
 
 ## 类型检查
