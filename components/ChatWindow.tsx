@@ -633,7 +633,7 @@ export function ChatWindow({
   const transport = useMemo(
     () =>
       new WorkflowChatTransport({
-        api: `/api/chat?projectId=${encodeURIComponent(projectId)}&model=${encodeURIComponent(selectedModel)}`,
+        api: '/api/chat',
         prepareSendMessagesRequest: ({ api, body, headers }) => {
           const playerToken = getStoredToken();
           const newHeaders = new Headers(headers);
@@ -642,10 +642,18 @@ export function ChatWindow({
           }
           // body 必须原样传递，否则会丢失 messages
           return {
-            api,
+            api: `${api}?projectId=${encodeURIComponent(projectId)}&model=${encodeURIComponent(selectedModel)}`,
             headers: newHeaders,
             body: body as object,
           };
+        },
+        prepareReconnectToStreamRequest: ({ api, headers }) => {
+          const playerToken = getStoredToken();
+          const newHeaders = new Headers(headers);
+          if (playerToken) {
+            newHeaders.set('X-Player-Token', playerToken);
+          }
+          return { api, headers: newHeaders };
         },
       }),
     [projectId, selectedModel]

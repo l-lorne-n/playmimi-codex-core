@@ -572,7 +572,7 @@ export default function HomePage() {
                   {displayedProjects.map((project) => (
                     <div
                       key={project.id}
-                      className="group flex items-center gap-1 px-2 py-1 rounded-md hover:bg-accent"
+                      className="group flex items-center gap-1 px-2 py-1 rounded-md cursor-pointer hover:bg-foreground/[0.05] transition-colors"
                     >
                       <button
                         onClick={() => {
