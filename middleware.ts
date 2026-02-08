@@ -3,6 +3,7 @@ import { clerkMiddleware, createRouteMatcher } from '@clerk/nextjs/server';
 // 定义需要保护的路由
 const isProtectedRoute = createRouteMatcher([
   '/project(.*)',
+  '/settings(.*)',
   '/api/chat(.*)',
   '/api/projects(.*)',
 ]);

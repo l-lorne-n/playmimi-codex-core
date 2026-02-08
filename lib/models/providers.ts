@@ -4,8 +4,10 @@
  */
 import { createGoogleGenerativeAI } from '@ai-sdk/google';
 import { createAnthropic } from '@ai-sdk/anthropic';
+import { createOpenAI } from '@ai-sdk/openai';
+import { createOpenRouter } from '@openrouter/ai-sdk-provider';
 import type { LanguageModel } from 'ai';
-import type { ModelConfig, ProviderEntry } from './config';
+import type { ModelConfig, ProviderEntry, CustomModelConfig, CustomProviderType } from './config';
 
 // SDK instances keyed by provider name
 // Each provider has its own credentials / baseURL
@@ -76,4 +78,52 @@ export function resolveModel(modelConfig: ModelConfig): LanguageModel {
 export function getGoogleModel(modelId: string): LanguageModel {
   const google = sdkInstances.google;
   return google(modelId) as LanguageModel;
+}
+
+// --- Custom model resolution (user-provided API keys) ---
+
+export interface UserApiKeys {
+  anthropic?: string;
+  google?: string;
+  openai?: string;
+  openrouter?: string;
+}
+
+/**
+ * Resolve a custom model config to an AI SDK LanguageModel.
+ * Creates SDK instance on-the-fly with the user's own API key.
+ */
+export function resolveCustomModel(
+  modelConfig: CustomModelConfig,
+  userApiKeys: UserApiKeys
+): LanguageModel {
+  const { providerType, providerModelId } = modelConfig;
+  const apiKey = userApiKeys[providerType];
+
+  if (!apiKey) {
+    throw new Error(`No API key configured for provider: ${providerType}`);
+  }
+
+  console.log(`[resolveCustomModel] ${modelConfig.id} -> ${providerType}:${providerModelId}`);
+
+  switch (providerType) {
+    case 'anthropic': {
+      const anthropic = createAnthropic({ apiKey });
+      return anthropic(providerModelId) as LanguageModel;
+    }
+    case 'google': {
+      const google = createGoogleGenerativeAI({ apiKey });
+      return google(providerModelId) as LanguageModel;
+    }
+    case 'openai': {
+      const openai = createOpenAI({ apiKey });
+      return openai(providerModelId) as LanguageModel;
+    }
+    case 'openrouter': {
+      const openrouter = createOpenRouter({ apiKey });
+      return openrouter.chat(providerModelId) as LanguageModel;
+    }
+    default:
+      throw new Error(`Unknown custom provider type: ${providerType satisfies never}`);
+  }
 }

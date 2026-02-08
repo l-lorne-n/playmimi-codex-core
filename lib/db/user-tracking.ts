@@ -1,5 +1,4 @@
-import { db } from './index';
-import { users } from './schema';
+import { db, users } from './index';
 import { eq } from 'drizzle-orm';
 
 /**

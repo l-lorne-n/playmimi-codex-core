@@ -6,7 +6,9 @@ import { eq, and, isNull } from "drizzle-orm";
 import { buildSystemPrompt } from "@/lib/agent/system-prompt/index";
 import * as blob from "@/lib/blob";
 import { chatWorkflow } from "@/lib/agent/chat-workflow";
-import { isValidModelId, DEFAULT_MODEL, type ModelId, isModelFree, isModelAvailable } from "@/lib/models/config";
+import { isValidModelId, isValidAnyModelId, isOfficialModelId, isCustomModelId, DEFAULT_MODEL, type ModelId, type AnyModelId, isModelFree, isModelAvailable } from "@/lib/models/config";
+import { db as userDb, users } from "@/lib/db";
+import { eq as eqOp } from "drizzle-orm";
 
 // PlayKit API for server-side balance check
 const PLAYKIT_PRODUCTION = 'https://api.playkit.ai';
@@ -58,18 +60,36 @@ export async function POST(request: Request) {
   const projectId = url.searchParams.get("projectId");
   const requestedModel = url.searchParams.get("model");
 
-  // Validate model (fallback to project's model or default)
-  let selectedModel: ModelId = DEFAULT_MODEL;
-  if (requestedModel && isValidModelId(requestedModel)) {
+  // Validate model (support both official and custom models)
+  let selectedModel: AnyModelId = DEFAULT_MODEL;
+  if (requestedModel && isValidAnyModelId(requestedModel)) {
     selectedModel = requestedModel;
   }
 
-  // Reject disabled (hidden) or unavailable models
-  if (!isModelAvailable(selectedModel)) {
-    return Response.json(
-      { error: 'model_unavailable', message: 'This model is currently unavailable. Please select a different model.' },
-      { status: 400 }
-    );
+  // Determine if custom model
+  let isCustomModel = false;
+
+  if (isOfficialModelId(selectedModel)) {
+    // Reject disabled (hidden) or unavailable official models
+    if (!isModelAvailable(selectedModel)) {
+      return Response.json(
+        { error: 'model_unavailable', message: 'This model is currently unavailable. Please select a different model.' },
+        { status: 400 }
+      );
+    }
+  } else if (isCustomModelId(selectedModel)) {
+    isCustomModel = true;
+    // Validate user has this model enabled
+    const user = await userDb.query.users.findFirst({
+      where: eqOp(users.clerkId, userId),
+      columns: { enabledCustomModels: true },
+    });
+    if (!user?.enabledCustomModels?.includes(selectedModel)) {
+      return Response.json(
+        { error: 'model_not_enabled', message: 'This custom model is not enabled in your settings.' },
+        { status: 400 }
+      );
+    }
   }
 
   const body = await request.json();
@@ -144,26 +164,28 @@ export async function POST(request: Request) {
     return new Response("Forbidden", { status: 403 });
   }
 
-  // Rate limiting check
-  // Fetch balance server-side from PlayKit using player token (read-only, no token rotation)
-  // The player token is passed from the frontend via X-Player-Token header
-  const playerToken = request.headers.get('X-Player-Token');
-  let balance: number | null = null;
+  // Rate limiting check (skip for custom models — user pays their own provider)
+  if (!isCustomModel) {
+    // Fetch balance server-side from PlayKit using player token (read-only, no token rotation)
+    // The player token is passed from the frontend via X-Player-Token header
+    const playerToken = request.headers.get('X-Player-Token');
+    let balance: number | null = null;
 
-  if (playerToken) {
-    balance = await fetchBalanceFromPlayKit(playerToken);
+    if (playerToken) {
+      balance = await fetchBalanceFromPlayKit(playerToken);
+    }
+
+    // Check if using a paid model with zero balance
+    if (balance !== null && balance <= 0 && isOfficialModelId(selectedModel) && !isModelFree(selectedModel)) {
+      return Response.json(
+        { error: 'insufficient_balance', message: 'Please top up or switch to a free model' },
+        { status: 402 }
+      );
+    }
   }
 
-  // Check if using a paid model with zero balance
-  if (balance !== null && balance <= 0 && !isModelFree(selectedModel)) {
-    return Response.json(
-      { error: 'insufficient_balance', message: 'Please top up or switch to a free model' },
-      { status: 402 }
-    );
-  }
-
-  // For free models, always apply cooldown (regardless of balance)
-  if (isModelFree(selectedModel)) {
+  // For free official models, always apply cooldown (regardless of balance)
+  if (!isCustomModel && isOfficialModelId(selectedModel) && isModelFree(selectedModel)) {
     const rateLimit = await db.query.userRateLimits.findFirst({
       where: eq(userRateLimits.userId, userId),
     });
@@ -255,6 +277,7 @@ export async function POST(request: Request) {
     userId,
     selectedModel,
     conventionVer,
+    isCustomModel,
   }]);
 
   console.log("[chat] Workflow started, runId:", run.runId, "startingVersion:", project.currentVersion);

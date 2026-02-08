@@ -20,8 +20,23 @@ export interface ParsedPrompt {
   constName: string;
   /** Whether the constant uses `export` (ESM) */
   isExport: boolean;
-  /** The raw prompt text content (without surrounding backticks) */
+  /** The prompt text content (unescaped for display) */
   content: string;
+}
+
+function unescapeTemplateLiteral(raw: string): string {
+  return raw.replace(/\\([`$\\])/g, '$1');
+}
+
+function unescapeQuotedString(raw: string): string {
+  return raw.replace(/\\(['"\\])/g, '$1');
+}
+
+function escapeForTemplateLiteral(content: string): string {
+  return content
+    .replace(/\\/g, '\\\\')
+    .replace(/`/g, '\\`')
+    .replace(/\$\{/g, '\\${');
 }
 
 /**
@@ -40,13 +55,13 @@ export function parsePromptFile(source: string): ParsedPrompt | null {
   const name = nameMatch?.[1]?.trim() || '';
   const description = descMatch?.[1]?.trim() || '';
 
-  // Match: [export] const PROMPT_XXX = `...`;
+  // Match: [export] const PROMPT_XXX = `...`; (escape-aware)
   const constMatch = source.match(
-    /(export\s+)?const\s+(PROMPT_\w+)\s*=\s*`([\s\S]*?)`;/
+    /(export\s+)?const\s+(PROMPT_\w+)\s*=\s*`((?:[^`\\]|\\[\s\S])*)`;/
   );
-  // Also try regular quotes as fallback (single or double)
+  // Also try regular quotes as fallback (single or double, escape-aware)
   const constMatchQuotes = !constMatch
-    ? source.match(/(export\s+)?const\s+(PROMPT_\w+)\s*=\s*(['"])([\s\S]*?)\3;/)
+    ? source.match(/(export\s+)?const\s+(PROMPT_\w+)\s*=\s*(['"])((?:[^'"\\]|\\[\s\S])*)\3;/)
     : null;
 
   if (!constMatch && !constMatchQuotes) return null;
@@ -57,7 +72,7 @@ export function parsePromptFile(source: string): ParsedPrompt | null {
       description,
       constName: constMatch[2],
       isExport: !!constMatch[1],
-      content: constMatch[3],
+      content: unescapeTemplateLiteral(constMatch[3]),
     };
   }
 
@@ -67,7 +82,7 @@ export function parsePromptFile(source: string): ParsedPrompt | null {
     description,
     constName: constMatchQuotes![2],
     isExport: !!constMatchQuotes![1],
-    content: constMatchQuotes![4],
+    content: unescapeQuotedString(constMatchQuotes![4]),
   };
 }
 
@@ -81,6 +96,6 @@ export function buildPromptFile(prompt: ParsedPrompt): string {
  * @prompt ${prompt.name}
  * @description ${prompt.description}
  */
-${exportPrefix}const ${prompt.constName} = \`${prompt.content}\`;
+${exportPrefix}const ${prompt.constName} = \`${escapeForTemplateLiteral(prompt.content)}\`;
 `;
 }

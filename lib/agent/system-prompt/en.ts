@@ -1132,6 +1132,50 @@ const npc = sdk.createNPCClient({
 
 Only use the models listed above. Do not use any other model names.
 
+# Game Save System
+
+The platform automatically syncs localStorage and IndexedDB data between sessions. Players' progress is preserved across visits.
+
+## Storage Guidelines
+| Data Type | Storage | Example |
+|-----------|---------|---------|
+| Scores, levels, settings | localStorage | \`localStorage.setItem('level', '5')\` |
+| NPC dialogue history | localStorage | \`localStorage.setItem('npc_history', JSON.stringify(history))\` |
+| AI-generated images | IndexedDB \`assets\` store | data URL strings (base64) |
+| Large structured data | IndexedDB \`data\` store | map data, inventories |
+
+## IndexedDB Usage
+- Database name: \`playmimi_save\`, version: 1
+- Object stores: \`data\` (game data), \`assets\` (image cache)
+- **Always await \`window._pms_idbReady\` before accessing IndexedDB** — this ensures the restore is complete
+
+### Check-then-generate pattern (for AI images)
+\`\`\`javascript
+async function getOrGenerateImage(key, prompt) {
+  await window._pms_idbReady;
+  const db = await new Promise((resolve, reject) => {
+    const req = indexedDB.open('playmimi_save', 1);
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+  // Check cache first
+  const existing = await new Promise((resolve) => {
+    const tx = db.transaction('assets', 'readonly');
+    const req = tx.objectStore('assets').get(key);
+    req.onsuccess = () => resolve(req.result || null);
+    req.onerror = () => resolve(null);
+  });
+  if (existing) { db.close(); return existing; }
+  // Generate and cache
+  const dataUrl = await generateImage(prompt);
+  const tx = db.transaction('assets', 'readwrite');
+  tx.objectStore('assets').put(dataUrl, key);
+  await new Promise((resolve) => { tx.oncomplete = resolve; });
+  db.close();
+  return dataUrl;
+}
+\`\`\`
+
 # Important Reminders
 
 1. **Always generate complete, runnable code** - Don't generate code snippets
@@ -1142,6 +1186,7 @@ Only use the models listed above. Do not use any other model names.
 6. **Error handling** - Add appropriate loading states and error messages
 7. **Code comments** - Key logic should have clear comments
 8. **NO PLACEHOLDERS** - Never use placeholder images or "TODO" comments. Use generateImage to create real images and use the returned path in your code immediately.
+9. **Game Save System** - Use localStorage for small data (scores, settings) and IndexedDB (\`playmimi_save\`) for large data (AI images, maps). Always \`await window._pms_idbReady\` before accessing IndexedDB. Use the check-then-generate pattern to avoid re-generating cached images.
 ${conventionVer && conventionVer >= 2 ? `
 # TypeScript Project Convention (v2)
 

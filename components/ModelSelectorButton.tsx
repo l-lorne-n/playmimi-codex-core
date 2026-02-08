@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect, useRef } from 'react';
 import { useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
 import {
@@ -8,11 +8,23 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from '@/components/ui/popover';
-import { MODELS, type ModelId, type ModelConfig, getAvailableModels, isModelFree } from '@/lib/models/config';
-import { Check, ChevronDown, AlertCircle } from 'lucide-react';
+import {
+  MODELS,
+  type ModelId,
+  type ModelConfig,
+  type AnyModelId,
+  type CustomModelId,
+  getAvailableModels,
+  isModelFree,
+  isOfficialModelId,
+  isCustomModelId,
+  parseCustomModelId,
+} from '@/lib/models/config';
+import { Check, ChevronDown, ChevronRight, AlertCircle, Settings } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { CustomModelSettings } from './CustomModelSettings';
 
-// 模型标签组件 — 只显示免费标签，付费不标注
+// Model label component — only show free label, paid models have no label
 function ModelLabel({ labelType }: { labelType: ModelConfig['labelType'] }) {
   if (labelType === 'limited-free') {
     return (
@@ -24,9 +36,15 @@ function ModelLabel({ labelType }: { labelType: ModelConfig['labelType'] }) {
   return null;
 }
 
+interface CustomModelEntry {
+  id: CustomModelId;
+  provider: string;
+  modelId: string;
+}
+
 interface ModelSelectorButtonProps {
-  selectedModel: ModelId;
-  onModelChange: (modelId: ModelId) => void;
+  selectedModel: AnyModelId;
+  onModelChange: (modelId: AnyModelId) => void;
   disabled?: boolean;
   className?: string;
 }
@@ -38,23 +56,88 @@ export function ModelSelectorButton({
   className,
 }: ModelSelectorButtonProps) {
   const [open, setOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [customModels, setCustomModels] = useState<CustomModelEntry[]>([]);
+  const [hovering, setHovering] = useState(false);
+  const hoverTimeoutRef = useRef<ReturnType<typeof setTimeout>>(undefined);
   const t = useTranslations();
-  const currentModel = MODELS[selectedModel];
-  const isFreeModel = isModelFree(selectedModel);
+  const mt = useTranslations('models');
 
-  // 获取可用模型列表
-  const availableModels = useMemo(() => {
-    return getAvailableModels();
+  const isFreeModel = isOfficialModelId(selectedModel) && isModelFree(selectedModel);
+
+  // Get display name for current model
+  const currentDisplayName = useMemo(() => {
+    if (isOfficialModelId(selectedModel)) {
+      return MODELS[selectedModel].displayName;
+    }
+    if (isCustomModelId(selectedModel)) {
+      try {
+        const { modelId } = parseCustomModelId(selectedModel);
+        return modelId;
+      } catch {
+        return selectedModel;
+      }
+    }
+    return 'Unknown';
+  }, [selectedModel]);
+
+  // Get current model label type (only for official models)
+  const currentLabelType = useMemo(() => {
+    if (isOfficialModelId(selectedModel)) {
+      return MODELS[selectedModel].labelType;
+    }
+    return undefined;
+  }, [selectedModel]);
+
+  // Fetch user's enabled custom models
+  const fetchCustomModels = () => {
+    fetch('/api/user/model-config')
+      .then(r => r.json())
+      .then(data => {
+        const models: CustomModelEntry[] = (data.enabledModels ?? []).map((id: string) => {
+          try {
+            const parsed = parseCustomModelId(id as CustomModelId);
+            return { id: id as CustomModelId, ...parsed };
+          } catch {
+            return null;
+          }
+        }).filter(Boolean);
+        setCustomModels(models);
+      })
+      .catch(() => {});
+  };
+
+  useEffect(() => {
+    fetchCustomModels();
   }, []);
 
-  // 找到第一个付费模型作为升级目标
+  // Refetch after settings close
+  useEffect(() => {
+    if (!settingsOpen) {
+      fetchCustomModels();
+    }
+  }, [settingsOpen]);
+
+  const availableModels = useMemo(() => getAvailableModels(), []);
+  const hasCustomModels = customModels.length > 0;
+
+  // Find first paid model for upgrade prompt
   const paidModel = availableModels.find(m => m.isPaid);
+
+  const handleMouseEnter = () => {
+    if (hoverTimeoutRef.current) clearTimeout(hoverTimeoutRef.current);
+    setHovering(true);
+  };
+
+  const handleMouseLeave = () => {
+    hoverTimeoutRef.current = setTimeout(() => setHovering(false), 150);
+  };
 
   return (
     <div className="flex items-center gap-2">
       {isFreeModel && paidModel && (
         <>
-          {/* 宽屏显示完整文字 (基于容器宽度) */}
+          {/* Wide screen: full text */}
           <button
             onClick={() => onModelChange(paidModel.id as ModelId)}
             disabled={disabled}
@@ -63,7 +146,7 @@ export function ModelSelectorButton({
             {t('chat.noImageGeneration')}，
             <span className="text-blue-600 hover:underline">{t('chat.upgradeToPaid')}</span>
           </button>
-          {/* 窄屏显示图标 + popover (基于容器宽度) */}
+          {/* Narrow screen: icon + popover */}
           <Popover>
             <PopoverTrigger asChild>
               <button
@@ -98,37 +181,117 @@ export function ModelSelectorButton({
               className
             )}
           >
-            <span className="text-xs font-medium">{currentModel.displayName}</span>
-            <ModelLabel labelType={currentModel.labelType} />
+            <span className="text-xs font-medium">{currentDisplayName}</span>
+            {currentLabelType && <ModelLabel labelType={currentLabelType} />}
             <ChevronDown className="h-3 w-3 opacity-50" />
           </Button>
         </PopoverTrigger>
-      <PopoverContent align="start" className="w-[280px] p-1">
-        <div className="space-y-0.5">
-          {availableModels.map((model) => (
-            <button
-              key={model.id}
-              onClick={() => {
-                onModelChange(model.id as ModelId);
-                setOpen(false);
-              }}
-              className={cn(
-                'w-full flex items-center gap-2 px-3 py-2 rounded-md text-sm transition-colors',
-                selectedModel === model.id
-                  ? 'bg-zinc-100'
-                  : 'hover:bg-zinc-50'
-              )}
-            >
-              <span className="flex-1 text-left">{model.displayName}</span>
-              <ModelLabel labelType={model.labelType} />
-              {selectedModel === model.id && (
-                <Check className="h-4 w-4 text-green-600" />
-              )}
+        <PopoverContent align="start" className="w-[280px] p-1">
+          {/* Level 1: Official models */}
+          <div className="space-y-0.5">
+            {availableModels.map((model) => (
+              <button
+                key={model.id}
+                onClick={() => {
+                  onModelChange(model.id as ModelId);
+                  setOpen(false);
+                }}
+                className={cn(
+                  'w-full flex items-center gap-2 px-3 py-2 rounded-md text-sm transition-colors',
+                  selectedModel === model.id
+                    ? 'bg-zinc-100'
+                    : 'hover:bg-zinc-50'
+                )}
+              >
+                <span className="flex-1 text-left">{model.displayName}</span>
+                <ModelLabel labelType={model.labelType} />
+                {selectedModel === model.id && (
+                  <Check className="h-4 w-4 text-green-600" />
+                )}
+              </button>
+            ))}
+          </div>
+
+          {/* Separator */}
+          <div className="my-1 border-t border-border" />
+
+          {/* Level 2 trigger: "My Models >" */}
+          <div
+            className="relative"
+            onMouseEnter={handleMouseEnter}
+            onMouseLeave={handleMouseLeave}
+          >
+            <button className="w-full flex items-center gap-2 px-3 py-2 rounded-md text-sm hover:bg-zinc-50 transition-colors">
+              <span className="flex-1 text-left text-muted-foreground">
+                {mt('myModels')}
+              </span>
+              <ChevronRight className="h-3 w-3 opacity-50" />
             </button>
-          ))}
-        </div>
-      </PopoverContent>
-    </Popover>
+
+            {/* Hover submenu */}
+            {hovering && (
+              <div
+                className="absolute left-full top-0 ml-1 w-[260px] bg-popover border rounded-md shadow-md p-1 z-50"
+                onMouseEnter={handleMouseEnter}
+                onMouseLeave={handleMouseLeave}
+              >
+                {hasCustomModels ? (
+                  <div className="space-y-0.5">
+                    {customModels.map((cm) => (
+                      <button
+                        key={cm.id}
+                        onClick={() => {
+                          onModelChange(cm.id);
+                          setOpen(false);
+                          setHovering(false);
+                        }}
+                        className={cn(
+                          'w-full flex items-center gap-2 px-3 py-2 rounded-md text-sm transition-colors',
+                          selectedModel === cm.id
+                            ? 'bg-zinc-100'
+                            : 'hover:bg-zinc-50'
+                        )}
+                      >
+                        <span className="flex-1 text-left truncate text-xs">{cm.modelId}</span>
+                        <span className="text-[10px] text-muted-foreground shrink-0">{cm.provider}</span>
+                        {selectedModel === cm.id && (
+                          <Check className="h-4 w-4 text-green-600 shrink-0" />
+                        )}
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="px-3 py-2 text-xs text-muted-foreground">
+                    {mt('noCustomModels')}
+                  </p>
+                )}
+
+                {/* Settings link */}
+                <div className="border-t border-border mt-1 pt-1">
+                  <button
+                    onClick={() => {
+                      setOpen(false);
+                      setHovering(false);
+                      setSettingsOpen(true);
+                    }}
+                    className="w-full flex items-center gap-2 px-3 py-2 rounded-md text-sm hover:bg-zinc-50 text-muted-foreground transition-colors"
+                  >
+                    <Settings className="h-3.5 w-3.5" />
+                    <span>{mt('configureModels')}</span>
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </PopoverContent>
+      </Popover>
+
+      {/* Settings modal */}
+      <CustomModelSettings
+        open={settingsOpen}
+        onOpenChange={setSettingsOpen}
+        onModelsChanged={fetchCustomModels}
+      />
     </div>
   );
 }

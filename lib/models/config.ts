@@ -66,9 +66,67 @@ export const MODELS = {
 } as const;
 
 export type ModelId = keyof typeof MODELS;
+export type OfficialModelId = ModelId;
 export type ModelConfig = typeof MODELS[ModelId];
+export type OfficialModelConfig = ModelConfig & { isCustom?: false };
 
 export const DEFAULT_MODEL: ModelId = 'gemini-3-flash-paid';
+
+// --- Custom model types ---
+
+export type CustomModelId = `custom:${string}`;
+export type AnyModelId = OfficialModelId | CustomModelId;
+export type CustomProviderType = 'anthropic' | 'google' | 'openai' | 'openrouter';
+
+export interface CustomModelConfig {
+  id: CustomModelId;
+  displayName: string;
+  providerType: CustomProviderType;
+  providerModelId: string;
+  isPaid: false;
+  isCustom: true;
+}
+
+export type AnyModelConfig = OfficialModelConfig | CustomModelConfig;
+
+export function isOfficialModelId(modelId: string): modelId is OfficialModelId {
+  return modelId in MODELS;
+}
+
+export function isCustomModelId(modelId: string): modelId is CustomModelId {
+  return modelId.startsWith('custom:');
+}
+
+export function isValidAnyModelId(modelId: string): modelId is AnyModelId {
+  return isOfficialModelId(modelId) || isCustomModelId(modelId);
+}
+
+/**
+ * Parse a custom model ID into provider and model ID.
+ * "custom:anthropic/claude-sonnet-4" -> { provider: "anthropic", modelId: "claude-sonnet-4" }
+ * "custom:openrouter/meta-llama/llama-3-70b" -> { provider: "openrouter", modelId: "meta-llama/llama-3-70b" }
+ */
+export function parseCustomModelId(id: CustomModelId): { provider: CustomProviderType; modelId: string } {
+  const withoutPrefix = id.slice('custom:'.length);
+  const slashIndex = withoutPrefix.indexOf('/');
+  if (slashIndex === -1) throw new Error(`Invalid custom model ID: ${id}`);
+
+  const provider = withoutPrefix.slice(0, slashIndex) as CustomProviderType;
+  const modelId = withoutPrefix.slice(slashIndex + 1);
+  return { provider, modelId };
+}
+
+export function buildCustomModelConfig(customModelId: CustomModelId): CustomModelConfig {
+  const { provider, modelId } = parseCustomModelId(customModelId);
+  return {
+    id: customModelId,
+    displayName: modelId,
+    providerType: provider,
+    providerModelId: provider === 'openrouter' ? modelId : modelId,
+    isPaid: false,
+    isCustom: true,
+  };
+}
 
 /**
  * Check if a model has at least one active provider (weight > 0)

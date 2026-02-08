@@ -1,4 +1,6 @@
-import { put, del, list, head, copy } from '@vercel/blob';
+import { getProvider } from './providers';
+
+export type { StorageFileEntry, StorageProvider, PutOptions } from './types';
 
 /**
  * 获取项目版本的 Blob 路径前缀
@@ -17,26 +19,6 @@ function getFilePath(projectId: string, version: number, filePath: string): stri
 }
 
 /**
- * 写入文件到 Blob
- */
-export async function writeFile(
-  projectId: string,
-  version: number,
-  filePath: string,
-  content: string
-): Promise<string> {
-  const blobPath = getFilePath(projectId, version, filePath);
-
-  const blob = await put(blobPath, content, {
-    access: 'public',
-    addRandomSuffix: false,
-    allowOverwrite: true,
-  });
-
-  return blob.url;
-}
-
-/**
  * Strip data URL prefix from base64 string if present
  * e.g., "data:image/png;base64,iVBOR..." -> "iVBOR..."
  */
@@ -46,6 +28,20 @@ function stripDataUrlPrefix(base64: string): string {
     return dataUrlMatch[1];
   }
   return base64;
+}
+
+/**
+ * 写入文件到 Blob
+ */
+export async function writeFile(
+  projectId: string,
+  version: number,
+  filePath: string,
+  content: string
+): Promise<string> {
+  const provider = getProvider();
+  const blobPath = getFilePath(projectId, version, filePath);
+  return provider.put(blobPath, content);
 }
 
 /**
@@ -86,18 +82,13 @@ export async function writeBinaryFile(
     throw new Error(`文件过大: ${buffer.length} bytes (最大 10MB)`);
   }
 
+  const provider = getProvider();
   const blobPath = getFilePath(projectId, version, filePath);
+  const url = await provider.put(blobPath, buffer, { contentType: mimeType });
 
-  const blob = await put(blobPath, buffer, {
-    access: 'public',
-    contentType: mimeType,
-    addRandomSuffix: false,
-    allowOverwrite: true,
-  });
+  console.log(`[blob] Binary file uploaded: ${filePath} -> ${url}, size: ${buffer.length} bytes`);
 
-  console.log(`[blob] Binary file uploaded: ${filePath} -> ${blob.url}, size: ${buffer.length} bytes`);
-
-  return blob.url;
+  return url;
 }
 
 /**
@@ -108,19 +99,9 @@ export async function readFile(
   version: number,
   filePath: string
 ): Promise<string | null> {
+  const provider = getProvider();
   const blobPath = getFilePath(projectId, version, filePath);
-  
-  try {
-    const blobInfo = await head(blobPath);
-    if (!blobInfo) return null;
-    
-    const response = await fetch(blobInfo.url);
-    if (!response.ok) return null;
-    
-    return await response.text();
-  } catch {
-    return null;
-  }
+  return provider.get(blobPath);
 }
 
 /**
@@ -130,23 +111,9 @@ export async function listFiles(
   projectId: string,
   version: number
 ): Promise<{ path: string; url: string; size: number }[]> {
+  const provider = getProvider();
   const prefix = getVersionPath(projectId, version);
-  const allBlobs: { path: string; url: string; size: number }[] = [];
-  let cursor: string | undefined;
-
-  do {
-    const result = await list({ prefix, cursor });
-    allBlobs.push(
-      ...result.blobs.map((blob) => ({
-        path: blob.pathname.replace(`${prefix}/`, ''),
-        url: blob.url,
-        size: blob.size,
-      }))
-    );
-    cursor = result.hasMore ? result.cursor : undefined;
-  } while (cursor);
-
-  return allBlobs;
+  return provider.list(prefix);
 }
 
 /**
@@ -157,8 +124,9 @@ export async function deleteFile(
   version: number,
   filePath: string
 ): Promise<void> {
+  const provider = getProvider();
   const blobPath = getFilePath(projectId, version, filePath);
-  await del(blobPath);
+  return provider.del(blobPath);
 }
 
 /**
@@ -169,21 +137,13 @@ export async function copyVersion(
   fromVersion: number,
   toVersion: number
 ): Promise<void> {
+  const provider = getProvider();
   const files = await listFiles(projectId, fromVersion);
 
   await Promise.all(
     files.map(async (file) => {
-      const response = await fetch(file.url);
-      const contentType = response.headers.get('content-type') || '';
-
-      if (contentType.startsWith('image/') || contentType.startsWith('audio/') || contentType.startsWith('video/')) {
-        const arrayBuffer = await response.arrayBuffer();
-        const base64 = Buffer.from(arrayBuffer).toString('base64');
-        await writeBinaryFile(projectId, toVersion, file.path, base64, contentType);
-      } else {
-        const content = await response.text();
-        await writeFile(projectId, toVersion, file.path, content);
-      }
+      const destPath = getFilePath(projectId, toVersion, file.path);
+      await provider.copy(file.url, destPath);
     })
   );
 }
@@ -195,14 +155,9 @@ export async function getPreviewUrl(
   projectId: string,
   version: number
 ): Promise<string | null> {
+  const provider = getProvider();
   const blobPath = getFilePath(projectId, version, 'index.html');
-
-  try {
-    const blobInfo = await head(blobPath);
-    return blobInfo?.url ?? null;
-  } catch {
-    return null;
-  }
+  return provider.head(blobPath);
 }
 
 /**
@@ -219,16 +174,12 @@ export async function writeCoverImage(
   const ext = mimeType === 'image/png' ? 'png' : 'jpg';
   const blobPath = `projects/${projectId}/cover.${ext}`;
 
-  const blob = await put(blobPath, buffer, {
-    access: 'public',
-    contentType: mimeType,
-    addRandomSuffix: false,
-    allowOverwrite: true,
-  });
+  const provider = getProvider();
+  const url = await provider.put(blobPath, buffer, { contentType: mimeType });
 
-  console.log(`[blob] Cover image uploaded: ${blobPath} -> ${blob.url}`);
+  console.log(`[blob] Cover image uploaded: ${blobPath} -> ${url}`);
 
-  return blob.url;
+  return url;
 }
 
 /**
@@ -238,34 +189,19 @@ export async function writeCoverImage(
 export async function listSampleFiles(
   template: string
 ): Promise<{ path: string; url: string; size: number }[]> {
-  const prefix = `samples/${template}`;
-  const allBlobs: { path: string; url: string; size: number }[] = [];
-  let cursor: string | undefined;
-
-  do {
-    const result = await list({ prefix, cursor });
-    allBlobs.push(
-      ...result.blobs.map((blob) => ({
-        path: blob.pathname.replace(`${prefix}/`, ''),
-        url: blob.url,
-        size: blob.size,
-      }))
-    );
-    cursor = result.hasMore ? result.cursor : undefined;
-  } while (cursor);
-
-  return allBlobs;
+  const provider = getProvider();
+  return provider.list(`samples/${template}`);
 }
 
 /**
  * 将样本模板的文件复制到项目版本中
- * 使用 Vercel Blob copy API 进行服务端复制（无需下载/上传）
  */
 export async function copySampleToProject(
   template: string,
   projectId: string,
   version: number
 ): Promise<{ copiedFiles: string[] }> {
+  const provider = getProvider();
   const sampleFiles = await listSampleFiles(template);
 
   if (sampleFiles.length === 0) {
@@ -277,10 +213,7 @@ export async function copySampleToProject(
   await Promise.all(
     sampleFiles.map(async (file) => {
       const destPath = getFilePath(projectId, version, file.path);
-      await copy(file.url, destPath, {
-        access: 'public',
-        addRandomSuffix: false,
-      });
+      await provider.copy(file.url, destPath);
       copiedFiles.push(file.path);
     })
   );

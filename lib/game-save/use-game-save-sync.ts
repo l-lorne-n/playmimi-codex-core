@@ -1,5 +1,6 @@
 import { useEffect, useCallback, useRef } from 'react';
-import { LOCALSTORAGE_SYNC_MESSAGE_TYPE, getGameSaveKey } from './constants';
+import { LOCALSTORAGE_SYNC_MESSAGE_TYPE, INDEXEDDB_SYNC_MESSAGE_TYPE, getGameSaveKey } from './constants';
+import { saveIDBSnapshot, getIDBSnapshot } from './idb-host-storage';
 
 interface UseGameSaveSyncOptions {
   /** 游戏或项目 ID */
@@ -9,10 +10,10 @@ interface UseGameSaveSyncOptions {
 }
 
 /**
- * 监听 Sandpack iframe 通过 postMessage 发送的 localStorage 变化，
- * 并将游戏存档数据存储到宿主页面的 localStorage。
+ * 监听 Sandpack iframe 通过 postMessage 发送的 localStorage / IndexedDB 变化，
+ * 并将游戏存档数据存储到宿主页面。
  *
- * 返回 getSavedData() 方法，用于获取已保存的存档数据（供恢复注入使用）。
+ * 返回 getSavedData() 和 getIDBSavedData() 方法，用于获取已保存的存档数据（供恢复注入使用）。
  */
 export function useGameSaveSync({ id, enabled = true }: UseGameSaveSyncOptions) {
   const idRef = useRef(id);
@@ -22,22 +23,32 @@ export function useGameSaveSync({ id, enabled = true }: UseGameSaveSyncOptions) 
     if (!enabled) return;
 
     function handleMessage(event: MessageEvent) {
-      if (
-        !event.data ||
-        typeof event.data !== 'object' ||
-        event.data.type !== LOCALSTORAGE_SYNC_MESSAGE_TYPE
-      ) {
+      if (!event.data || typeof event.data !== 'object') return;
+
+      // localStorage 同步
+      if (event.data.type === LOCALSTORAGE_SYNC_MESSAGE_TYPE) {
+        const { data } = event.data;
+        if (!data || typeof data !== 'object') return;
+
+        try {
+          const saveKey = getGameSaveKey(idRef.current);
+          localStorage.setItem(saveKey, JSON.stringify(data));
+        } catch (e) {
+          console.error('[GameSaveSync] Failed to save localStorage:', e);
+        }
         return;
       }
 
-      const { data } = event.data;
-      if (!data || typeof data !== 'object') return;
+      // IndexedDB 同步
+      if (event.data.type === INDEXEDDB_SYNC_MESSAGE_TYPE) {
+        const { data } = event.data;
+        if (!data || typeof data !== 'object') return;
 
-      try {
-        const saveKey = getGameSaveKey(idRef.current);
-        localStorage.setItem(saveKey, JSON.stringify(data));
-      } catch (e) {
-        console.error('[GameSaveSync] Failed to save:', e);
+        try {
+          saveIDBSnapshot(idRef.current, JSON.stringify(data));
+        } catch (e) {
+          console.error('[GameSaveSync] Failed to save IDB snapshot:', e);
+        }
       }
     }
 
@@ -47,7 +58,7 @@ export function useGameSaveSync({ id, enabled = true }: UseGameSaveSyncOptions) 
     };
   }, [enabled]);
 
-  /** 获取当前 ID 对应的已保存存档数据 */
+  /** 获取当前 ID 对应的已保存 localStorage 存档数据 */
   const getSavedData = useCallback((): Record<string, string> => {
     try {
       const saveKey = getGameSaveKey(id);
@@ -61,5 +72,15 @@ export function useGameSaveSync({ id, enabled = true }: UseGameSaveSyncOptions) 
     return {};
   }, [id]);
 
-  return { getSavedData };
+  /** 获取当前 ID 对应的已保存 IndexedDB 快照 */
+  const getIDBSavedData = useCallback(async (): Promise<string | null> => {
+    try {
+      return await getIDBSnapshot(id);
+    } catch (e) {
+      console.error('[GameSaveSync] Failed to read IDB snapshot:', e);
+      return null;
+    }
+  }, [id]);
+
+  return { getSavedData, getIDBSavedData };
 }

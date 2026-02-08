@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { db, projects } from '@/lib/db';
+import { db, projects, users } from '@/lib/db';
 import { eq, and, isNull } from 'drizzle-orm';
-import { isValidModelId, isModelAvailable } from '@/lib/models/config';
+import { isValidAnyModelId, isOfficialModelId, isCustomModelId, isModelAvailable } from '@/lib/models/config';
 import { getUserRole, isMaintainerOrAbove } from '@/lib/auth';
 
 // Update project model
@@ -19,14 +19,25 @@ export async function PUT(
   const body = await request.json();
   const { selectedModel } = body as { selectedModel?: string };
 
-  // Validate model
-  if (!selectedModel || !isValidModelId(selectedModel)) {
+  // Validate model (official or custom)
+  if (!selectedModel || !isValidAnyModelId(selectedModel)) {
     return NextResponse.json({ error: 'Invalid model' }, { status: 400 });
   }
 
-  // Reject disabled (hidden) or unavailable models
-  if (!isModelAvailable(selectedModel)) {
+  // For official models, check availability
+  if (isOfficialModelId(selectedModel) && !isModelAvailable(selectedModel)) {
     return NextResponse.json({ error: 'This model is currently unavailable' }, { status: 400 });
+  }
+
+  // For custom models, verify the user has it enabled
+  if (isCustomModelId(selectedModel)) {
+    const user = await db.query.users.findFirst({
+      where: eq(users.clerkId, userId),
+      columns: { enabledCustomModels: true },
+    });
+    if (!user?.enabledCustomModels?.includes(selectedModel)) {
+      return NextResponse.json({ error: 'Custom model not enabled' }, { status: 400 });
+    }
   }
 
   // maintainer 及以上可操作任意项目

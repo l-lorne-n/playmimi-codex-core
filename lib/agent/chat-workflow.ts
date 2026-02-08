@@ -8,8 +8,8 @@ import { z } from "zod";
 import * as blob from "@/lib/blob";
 import { generateImage as aiGenerateImage } from "./image";
 import type { ModelMessage } from "ai";
-import { MODELS, getModelConfig, DEFAULT_MODEL, type ModelId, type ModelConfig } from "@/lib/models/config";
-import { resolveModel, getGoogleModel } from "@/lib/models/providers";
+import { MODELS, getModelConfig, DEFAULT_MODEL, type ModelId, type ModelConfig, type AnyModelId, type AnyModelConfig, type CustomModelConfig, isCustomModelId, buildCustomModelConfig } from "@/lib/models/config";
+import { resolveModel, getGoogleModel, resolveCustomModel, type UserApiKeys } from "@/lib/models/providers";
 
 // ============================================
 // Step Functions (with automatic retry capability)
@@ -107,7 +107,7 @@ async function saveAssistantMessageStep(
     })),
     // Store complete AI SDK messages for proper multi-turn reconstruction
     // This preserves thought signatures needed by Gemini 3 models
-    rawMessages: rawMessages as unknown as import("@/lib/db/schema").StoredModelMessage[],
+    rawMessages: rawMessages as unknown as import("@/lib/db").StoredModelMessage[],
     versionCreated,
     versionBefore,
   });
@@ -236,6 +236,45 @@ async function chargeImageBillingStep(
 }
 
 /**
+ * Fetch and decrypt user's custom model API keys from database
+ */
+async function fetchUserApiKeysStep(userId: string): Promise<UserApiKeys> {
+  "use step";
+
+  const { db, users } = await import("@/lib/db");
+  const { eq } = await import("drizzle-orm");
+  const { decrypt } = await import("@/lib/crypto");
+
+  const user = await db.query.users.findFirst({
+    where: eq(users.clerkId, userId),
+    columns: {
+      anthropicKeyEncrypted: true, anthropicKeyIv: true,
+      googleKeyEncrypted: true, googleKeyIv: true,
+      openaiKeyEncrypted: true, openaiKeyIv: true,
+      openrouterKeyEncrypted: true, openrouterKeyIv: true,
+    },
+  });
+
+  if (!user) throw new Error('User not found');
+
+  const keys: UserApiKeys = {};
+  if (user.anthropicKeyEncrypted && user.anthropicKeyIv) {
+    keys.anthropic = decrypt(user.anthropicKeyEncrypted, user.anthropicKeyIv);
+  }
+  if (user.googleKeyEncrypted && user.googleKeyIv) {
+    keys.google = decrypt(user.googleKeyEncrypted, user.googleKeyIv);
+  }
+  if (user.openaiKeyEncrypted && user.openaiKeyIv) {
+    keys.openai = decrypt(user.openaiKeyEncrypted, user.openaiKeyIv);
+  }
+  if (user.openrouterKeyEncrypted && user.openrouterKeyIv) {
+    keys.openrouter = decrypt(user.openrouterKeyEncrypted, user.openrouterKeyIv);
+  }
+
+  return keys;
+}
+
+/**
  * Billing step - charge user wallet for paid models
  */
 async function chargeBillingStep(
@@ -306,9 +345,10 @@ async function generateStep(
   messages: ModelMessage[],
   projectId: string,
   version: number,
-  modelConfig: ModelConfig,
+  modelConfig: AnyModelConfig,
   userId: string,
-  conventionVer?: number
+  conventionVer?: number,
+  userApiKeys?: UserApiKeys
 ): Promise<{
   text: string;
   toolCalls: Array<{ toolCallId: string; toolName: string; args: Record<string, unknown> }>;
@@ -328,35 +368,47 @@ async function generateStep(
   // Version management state
   let workingVersion = version;
   let newVersionCreated: number | undefined = undefined;
+  let versionCreationPromise: Promise<number> | undefined = undefined;
 
   /**
    * Ensure new version is created (called on first write operation)
    * Copy current version to new version and update DB
+   *
+   * Uses promise deduplication to prevent race conditions when multiple
+   * tool calls execute concurrently (AI SDK runs tool executions via Promise.all).
+   * Without this, concurrent calls could each trigger copyVersion, causing
+   * the second copy to overwrite files written by the first tool call.
    */
   async function ensureNewVersion(): Promise<number> {
     if (newVersionCreated !== undefined) {
       return newVersionCreated;
     }
 
-    const newVersion = version + 1;
-    console.log(`[generateStep] First write detected, creating version ${newVersion}`);
+    if (!versionCreationPromise) {
+      versionCreationPromise = (async () => {
+        const newVersion = version + 1;
+        console.log(`[generateStep] First write detected, creating version ${newVersion}`);
 
-    // Copy current version to new version
-    await blob.copyVersion(projectId, version, newVersion);
+        // Copy current version to new version
+        await blob.copyVersion(projectId, version, newVersion);
 
-    // Update database version number
-    const { db, projects } = await import("@/lib/db");
-    const { eq } = await import("drizzle-orm");
-    await db.update(projects).set({
-      currentVersion: newVersion,
-      updatedAt: new Date(),
-    }).where(eq(projects.id, projectId));
+        // Update database version number
+        const { db, projects } = await import("@/lib/db");
+        const { eq } = await import("drizzle-orm");
+        await db.update(projects).set({
+          currentVersion: newVersion,
+          updatedAt: new Date(),
+        }).where(eq(projects.id, projectId));
 
-    workingVersion = newVersion;
-    newVersionCreated = newVersion;
+        workingVersion = newVersion;
+        newVersionCreated = newVersion;
 
-    console.log(`[generateStep] Version ${newVersion} created and DB updated`);
-    return newVersion;
+        console.log(`[generateStep] Version ${newVersion} created and DB updated`);
+        return newVersion;
+      })();
+    }
+
+    return versionCreationPromise;
   }
 
   // Define tools
@@ -1044,16 +1096,19 @@ Make it practical and directly usable for implementation.`;
   };
 
   // Use streamText to generate response
-  const model = resolveModel(modelConfig);
+  const isCustom = modelConfig.isCustom === true;
+  const model = isCustom
+    ? resolveCustomModel(modelConfig as CustomModelConfig, userApiKeys!)
+    : resolveModel(modelConfig as ModelConfig);
 
-  console.log("[generateStep] Using model:", modelConfig.id, "isPaid:", modelConfig.isPaid);
+  console.log("[generateStep] Using model:", modelConfig.id, "isPaid:", modelConfig.isPaid, "isCustom:", isCustom);
 
-  // Remove generateImage tool for free models
-  const availableTools = modelConfig.isPaid
-    ? tools
-    : Object.fromEntries(
+  // Remove generateImage tool for free models and custom models (user's key doesn't cover our image gen)
+  const availableTools = (isCustom || !modelConfig.isPaid)
+    ? Object.fromEntries(
         Object.entries(tools).filter(([key]) => key !== 'generateImage')
-      );
+      )
+    : tools;
 
   const result = streamText({
     model,
@@ -1148,8 +1203,9 @@ export interface ChatWorkflowInput {
   projectId: string;
   version: number;
   userId: string;
-  selectedModel?: ModelId;
+  selectedModel?: AnyModelId;
   conventionVer?: number;
+  isCustomModel?: boolean;
 }
 
 export interface ChatWorkflowResult {
@@ -1170,15 +1226,23 @@ export async function chatWorkflow(
 ): Promise<ChatWorkflowResult> {
   "use workflow";
 
-  const { messages, systemPrompt, projectId, version, userId, selectedModel, conventionVer } = input;
+  const { messages, systemPrompt, projectId, version, userId, selectedModel, conventionVer, isCustomModel } = input;
 
   // Get model configuration
-  const modelConfig = getModelConfig(selectedModel);
+  let modelConfig: AnyModelConfig;
+  let userApiKeys: UserApiKeys | undefined;
 
-  console.log("[chatWorkflow] Starting workflow for project:", projectId, "version:", version, "model:", modelConfig.id, "conventionVer:", conventionVer);
+  if (isCustomModel && selectedModel && isCustomModelId(selectedModel)) {
+    modelConfig = buildCustomModelConfig(selectedModel);
+    userApiKeys = await fetchUserApiKeysStep(userId);
+  } else {
+    modelConfig = getModelConfig(selectedModel);
+  }
+
+  console.log("[chatWorkflow] Starting workflow for project:", projectId, "version:", version, "model:", modelConfig.id, "isCustom:", isCustomModel, "conventionVer:", conventionVer);
 
   // 1. Execute LLM generation step
-  const result = await generateStep(systemPrompt, messages, projectId, version, modelConfig, userId, conventionVer);
+  const result = await generateStep(systemPrompt, messages, projectId, version, modelConfig, userId, conventionVer, userApiKeys);
 
   console.log("[chatWorkflow] LLM generation completed:", {
     textLength: result.text?.length,
@@ -1201,8 +1265,8 @@ export async function chatWorkflow(
     version
   );
 
-  // 3. Charge billing for paid models
-  if (modelConfig.isPaid && result.usage) {
+  // 3. Charge billing for paid official models (skip for custom models)
+  if (!isCustomModel && modelConfig.isPaid && result.usage) {
     console.log("[chatWorkflow] Charging billing for paid model...");
     await chargeBillingStep(
       userId,

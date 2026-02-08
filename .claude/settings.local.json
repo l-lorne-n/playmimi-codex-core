@@ -44,7 +44,13 @@
       "WebFetch(domain:www.npmjs.com)",
       "Bash(git show:*)",
       "Bash(wc:*)",
-      "Bash(node:*)"
+      "Bash(node:*)",
+      "Bash(git -C D:Projectplaymimi status)",
+      "Bash(npm install:*)",
+      "WebFetch(domain:clerk.com)",
+      "Bash(git mv:*)",
+      "Bash(pnpm approve-builds:*)",
+      "Bash(pnpm rebuild:*)"
     ]
   }
 }

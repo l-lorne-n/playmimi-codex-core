@@ -2,7 +2,8 @@
 
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
-import { useUser, useAuth, UserButton, OrganizationSwitcher } from '@clerk/nextjs';
+import { useUser, useAuth, OrganizationSwitcher } from '@clerk/nextjs';
+import { UserMenu } from '@/components/user-menu';
 import { LoginModal } from '@/components/auth/login-modal';
 import { useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
@@ -16,7 +17,7 @@ import { cn } from '@/lib/utils';
 import { Plus, MessageSquare, ChevronDown, MoreHorizontal, Trash2, Gamepad2, Menu, GitFork, HelpCircle, Pencil } from 'lucide-react';
 import Image from 'next/image';
 import { ModelSelectorButton } from '@/components/ModelSelectorButton';
-import { type ModelId, isModelFree } from '@/lib/models/config';
+import { type ModelId, type AnyModelId, isModelFree, isOfficialModelId } from '@/lib/models/config';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -123,7 +124,7 @@ export default function HomePage() {
   const [currentIdea, setCurrentIdea] = useState(PRESET_IDEAS[0]);
   const [prevIdea, setPrevIdea] = useState<string | null>(null);
   const [balance, setBalance] = useState<number | null>(null);
-  const [selectedModel, setSelectedModel] = useState<ModelId>('gemini-3-flash-paid'); // 默认 Mimo Tiny+
+  const [selectedModel, setSelectedModel] = useState<AnyModelId>('gemini-3-flash-paid'); // 默认 Mimo Tiny+
   const hasInitializedModelRef = useRef(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [remixingGameId, setRemixingGameId] = useState<string | null>(null);
@@ -148,7 +149,7 @@ export default function HomePage() {
 
     const savedModel = localStorage.getItem(MODEL_SELECTED_KEY);
     if (savedModel && (savedModel === 'gemini-3-flash' || savedModel === 'gemini-3-flash-paid' || savedModel === 'gemini-3-pro' || savedModel === 'claude-opus-4.5')) {
-      setSelectedModel(savedModel as ModelId);
+      setSelectedModel(savedModel as AnyModelId);
     }
     // 首次访问不存在 savedModel，保持默认的 'gemini-3-flash-paid' (Mimo Tiny+)
   }, []);
@@ -349,7 +350,7 @@ export default function HomePage() {
     return 0;
   }
 
-  async function submitProject(prompt: string, model: ModelId = selectedModel) {
+  async function submitProject(prompt: string, model: AnyModelId = selectedModel) {
     if (!prompt.trim() || isCreating) return;
 
     // Check if using paid model with zero balance
@@ -689,7 +690,7 @@ export default function HomePage() {
                     afterSelectOrganizationUrl="/"
                   />
                 </div>
-                <UserButton afterSignOutUrl="/" />
+                <UserMenu />
               </>
             )}
           </div>

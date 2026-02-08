@@ -2,7 +2,8 @@
 
 import { useEffect, useState, useCallback, use, useRef } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useUser, useAuth, UserButton, OrganizationSwitcher } from '@clerk/nextjs';
+import { useUser, useAuth, OrganizationSwitcher } from '@clerk/nextjs';
+import { UserMenu } from '@/components/user-menu';
 import { useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
 import { ChatWindow } from '@/components/ChatWindow';
@@ -31,10 +32,11 @@ import {
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { getStoredToken, getStoredBalance, fetchAndStorePlayerToken, normalizePlaykitUrl } from '@/lib/playkit/auth';
 import { buildLocalStorageSyncScript, buildLocalStorageRestoreScript } from '@/lib/game-save/injection';
+import { buildIDBRestoreScript, buildIDBSyncScript } from '@/lib/game-save/idb-injection';
 import { useGameSaveSync } from '@/lib/game-save/use-game-save-sync';
 import { PublishPopover } from '@/components/PublishPopover';
 import { ModelSelectorButton } from '@/components/ModelSelectorButton';
-import { DEFAULT_MODEL, type ModelId, isModelFree } from '@/lib/models/config';
+import { DEFAULT_MODEL, type ModelId, type AnyModelId, isModelFree, isOfficialModelId } from '@/lib/models/config';
 import { AnimatePresence, motion } from 'motion/react';
 import { ProjectIconRail, type TabId } from '@/components/project/ProjectIconRail';
 import { ProjectsPanel } from '@/components/project/ProjectsPanel';
@@ -130,7 +132,7 @@ export default function ProjectEditorPage({
   const [forkPopoverOpen, setForkPopoverOpen] = useState(false);
   const [balance, setBalance] = useState<number | null>(null);
   const [isStreaming, setIsStreaming] = useState(false);
-  const [selectedModel, setSelectedModel] = useState<ModelId>(DEFAULT_MODEL);
+  const [selectedModel, setSelectedModel] = useState<AnyModelId>(DEFAULT_MODEL);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [mobileTab, setMobileTab] = useState<'chat' | 'prompts' | 'assets' | 'versions' | 'preview'>('chat');
   const [previewingVersion, setPreviewingVersion] = useState<number | null>(null);
@@ -160,7 +162,7 @@ export default function ProjectEditorPage({
   const hasFiles = !!(gameFiles.html || gameFiles.css || gameFiles.js || gameFiles['App.js'] || gameFiles['App.tsx']);
 
   // 游戏存档同步：监听 iframe postMessage，存储到宿主 localStorage
-  const { getSavedData } = useGameSaveSync({ id, enabled: hasFiles });
+  const { getSavedData, getIDBSavedData } = useGameSaveSync({ id, enabled: hasFiles });
 
   // 加载侧边栏项目
   const loadSidebarProjects = useCallback(async () => {
@@ -238,7 +240,7 @@ export default function ProjectEditorPage({
 
       // Sync selected model from project
       if (data.project.selectedModel) {
-        setSelectedModel(data.project.selectedModel as ModelId);
+        setSelectedModel(data.project.selectedModel as AnyModelId);
       }
 
       // 同步标题生成状态
@@ -420,7 +422,7 @@ if (typeof localStorage !== 'undefined') {
         console.warn('[loadGameFiles] No token available for injection!');
       }
 
-      // 注入游戏存档恢复 + 同步轮询脚本
+      // 注入游戏存档恢复 + 同步轮询脚本（localStorage）
       const savedData = getSavedData();
       const restoreScript = buildLocalStorageRestoreScript(savedData);
       const syncScript = buildLocalStorageSyncScript();
@@ -433,6 +435,21 @@ if (typeof localStorage !== 'undefined') {
       }
       if (files['App.tsx']) {
         files['App.tsx'] = restoreScript + syncScript + files['App.tsx'];
+      }
+
+      // 注入 IndexedDB 恢复 + 同步轮询脚本
+      const idbSavedData = await getIDBSavedData();
+      const idbRestoreScript = buildIDBRestoreScript(idbSavedData);
+      const idbSyncScript = buildIDBSyncScript();
+
+      if (files.js) {
+        files.js = idbRestoreScript + idbSyncScript + files.js;
+      }
+      if (files['App.js']) {
+        files['App.js'] = idbRestoreScript + idbSyncScript + files['App.js'];
+      }
+      if (files['App.tsx']) {
+        files['App.tsx'] = idbRestoreScript + idbSyncScript + files['App.tsx'];
       }
 
       setGameFiles(files);
@@ -612,7 +629,7 @@ if (typeof localStorage !== 'undefined') {
   }
 
   // 更新选择的模型
-  async function handleModelChange(newModel: ModelId) {
+  async function handleModelChange(newModel: AnyModelId) {
     if (!project) return;
 
     // Optimistic update
@@ -627,13 +644,13 @@ if (typeof localStorage !== 'undefined') {
       });
       if (!res.ok) {
         // Revert on error
-        setSelectedModel(project.selectedModel as ModelId || DEFAULT_MODEL);
+        setSelectedModel(project.selectedModel as AnyModelId || DEFAULT_MODEL);
         setProject(project);
         console.error('Failed to update model');
       }
     } catch (err) {
       // Revert on error
-      setSelectedModel(project.selectedModel as ModelId || DEFAULT_MODEL);
+      setSelectedModel(project.selectedModel as AnyModelId || DEFAULT_MODEL);
       setProject(project);
       console.error('Failed to update model:', err);
     }
@@ -732,7 +749,7 @@ if (typeof localStorage !== 'undefined') {
 
   // Fetch cooldown when using free model
   useEffect(() => {
-    if (isModelFree(selectedModel)) {
+    if (isOfficialModelId(selectedModel) && isModelFree(selectedModel)) {
       fetchCooldownState();
     } else {
       setCooldownSeconds(0);
@@ -954,7 +971,7 @@ if (typeof localStorage !== 'undefined') {
                 afterSelectOrganizationUrl="/"
               />
             </div>
-            <UserButton afterSignOutUrl="/" />
+            <UserMenu />
           </div>
         </header>
 
@@ -1045,7 +1062,7 @@ if (typeof localStorage !== 'undefined') {
               onFinish={() => {
                 console.log('[ProjectPage] Chat finished');
                 // Refresh cooldown state after message is sent (for free models)
-                if (isModelFree(selectedModel)) {
+                if (isOfficialModelId(selectedModel) && isModelFree(selectedModel)) {
                   fetchCooldownState();
                 }
                 setTimeout(async () => {

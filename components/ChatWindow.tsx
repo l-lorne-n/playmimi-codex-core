@@ -37,8 +37,8 @@ import {
 import { Send, Pencil, X, Check, Square, MoreHorizontal, RotateCcw, Bug } from 'lucide-react';
 import NextImage from 'next/image';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import type { ToolCall } from '@/lib/db/schema';
-import { DEFAULT_MODEL, type ModelId, isModelFree } from '@/lib/models/config';
+import type { ToolCall } from '@/lib/db';
+import { DEFAULT_MODEL, type AnyModelId, isModelFree, isOfficialModelId } from '@/lib/models/config';
 
 // 将数据库中的 toolCalls 转换为 AI SDK 的 DynamicToolUIPart
 function convertToolCallsToUIParts(toolCalls?: ToolCall[]): DynamicToolUIPart[] {
@@ -58,7 +58,7 @@ interface ChatWindowProps {
   projectId: string;
   projectTitle?: string;
   isTitleGenerated?: boolean;  // 标题是否已由 AI 生成（来自数据库）
-  selectedModel?: ModelId;
+  selectedModel?: AnyModelId;
   initialMessages?: Array<{
     id: string;
     role: 'user' | 'assistant';
@@ -1000,7 +1000,7 @@ export function ChatWindow({
         <div className="max-w-3xl mx-auto">
           {/* Balance/Cooldown warning message */}
           {/* Show insufficient balance for paid models when balance <= 0 */}
-          {balance !== undefined && balance !== null && balance <= 0 && !isModelFree(selectedModel) && (
+          {balance !== undefined && balance !== null && balance <= 0 && isOfficialModelId(selectedModel) && !isModelFree(selectedModel) && (
             <div className="mb-3">
               <div className="text-sm text-amber-600 bg-amber-50 border border-amber-200 dark:bg-amber-950/50 dark:border-amber-800 dark:text-amber-400 rounded-lg px-3 py-2">
                 {t('chat.insufficientBalance')}
@@ -1008,7 +1008,7 @@ export function ChatWindow({
             </div>
           )}
           {/* Show cooldown for free models (regardless of balance) */}
-          {isModelFree(selectedModel) && countdown > 0 && (
+          {isOfficialModelId(selectedModel) && isModelFree(selectedModel) && countdown > 0 && (
             <div className="mb-3">
               <div className="text-sm text-blue-600 bg-blue-50 border border-blue-200 dark:bg-blue-950/50 dark:border-blue-800 dark:text-blue-400 rounded-lg px-3 py-2">
                 {t('chat.cooldownMessage', { seconds: countdown })}
@@ -1027,7 +1027,7 @@ export function ChatWindow({
               }}
               placeholder={t('chat.inputPlaceholder')}
               className="min-h-[80px] resize-none border-0 focus-visible:ring-0 rounded-xl pr-4 pb-14"
-              disabled={isLoading || (balance !== undefined && balance !== null && balance <= 0 && !isModelFree(selectedModel)) || (isModelFree(selectedModel) && countdown > 0)}
+              disabled={isLoading || (balance !== undefined && balance !== null && balance <= 0 && isOfficialModelId(selectedModel) && !isModelFree(selectedModel)) || (isOfficialModelId(selectedModel) && isModelFree(selectedModel) && countdown > 0)}
             />
             <div className="absolute bottom-3 right-3 flex items-center gap-2">
               {consoleErrors.length > 0 && !isLoading && (
@@ -1056,7 +1056,7 @@ export function ChatWindow({
                 <Button
                   size="icon"
                   onClick={handleSend}
-                  disabled={!input.trim() || (balance !== undefined && balance !== null && balance <= 0 && !isModelFree(selectedModel)) || (isModelFree(selectedModel) && countdown > 0)}
+                  disabled={!input.trim() || (balance !== undefined && balance !== null && balance <= 0 && isOfficialModelId(selectedModel) && !isModelFree(selectedModel)) || (isOfficialModelId(selectedModel) && isModelFree(selectedModel) && countdown > 0)}
                   className="h-8 w-8 rounded-lg"
                 >
                   <Send className="h-4 w-4" />

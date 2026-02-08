@@ -54,6 +54,7 @@ export async function POST(
       .values({
         userId,
         title: `${sourceProject.title} (Copy)`,
+        isTitleGenerated: true,
         playkitGameId,
         selectedModel: sourceProject.selectedModel,
         currentVersion: 1,

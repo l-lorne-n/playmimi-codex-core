@@ -15,6 +15,7 @@ import {
 import { ArrowLeft, Maximize2, X, ThumbsUp, MessageSquare, Check, GitFork } from 'lucide-react';
 import { getStoredToken, fetchAndStorePlayerToken, normalizePlaykitUrl } from '@/lib/playkit/auth';
 import { buildLocalStorageSyncScript, buildLocalStorageRestoreScript } from '@/lib/game-save/injection';
+import { buildIDBRestoreScript, buildIDBSyncScript } from '@/lib/game-save/idb-injection';
 import { useGameSaveSync } from '@/lib/game-save/use-game-save-sync';
 import { useUser, useAuth } from '@clerk/nextjs';
 
@@ -63,7 +64,7 @@ export default function PlayPage({
   const hasFetchedTokenRef = useRef(false);
 
   // 游戏存档同步：监听 iframe postMessage，存储到宿主 localStorage
-  const { getSavedData } = useGameSaveSync({ id });
+  const { getSavedData, getIDBSavedData } = useGameSaveSync({ id });
 
   // 获取 PlayKit token（如果用户已登录）
   useEffect(() => {
@@ -282,7 +283,7 @@ if (typeof localStorage !== 'undefined') {
       console.warn('[PlayPage] No token available for injection');
     }
 
-    // 注入游戏存档恢复 + 同步轮询脚本
+    // 注入游戏存档恢复 + 同步轮询脚本（localStorage）
     const savedData = getSavedData();
     const restoreScript = buildLocalStorageRestoreScript(savedData);
     const syncScript = buildLocalStorageSyncScript();
@@ -292,6 +293,18 @@ if (typeof localStorage !== 'undefined') {
     }
     if (files['App.js']) {
       files['App.js'] = restoreScript + syncScript + files['App.js'];
+    }
+
+    // 注入 IndexedDB 恢复 + 同步轮询脚本
+    const idbSavedData = await getIDBSavedData();
+    const idbRestoreScript = buildIDBRestoreScript(idbSavedData);
+    const idbSyncScript = buildIDBSyncScript();
+
+    if (files.js) {
+      files.js = idbRestoreScript + idbSyncScript + files.js;
+    }
+    if (files['App.js']) {
+      files['App.js'] = idbRestoreScript + idbSyncScript + files['App.js'];
     }
 
     setGameFiles(files);
