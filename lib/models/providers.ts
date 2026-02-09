@@ -80,6 +80,19 @@ export function getGoogleModel(modelId: string): LanguageModel {
   return google(modelId) as LanguageModel;
 }
 
+// --- Utility model for internal sub-agent tasks ---
+
+const UTILITY_MODEL_ID = 'gemini-2.0-flash';
+
+/**
+ * Get the utility model used for internal sub-agent tasks
+ * (game design, architecture, art direction, character design, prompt engineering).
+ * Centralized here so the model ID is easy to change.
+ */
+export function getUtilityModel(): LanguageModel {
+  return getGoogleModel(UTILITY_MODEL_ID);
+}
+
 // --- Custom model resolution (user-provided API keys) ---
 
 export interface UserApiKeys {
@@ -88,6 +101,17 @@ export interface UserApiKeys {
   openai?: string;
   openrouter?: string;
 }
+
+/**
+ * Factory registry for custom model providers.
+ * Each entry creates a LanguageModel from a user-provided API key and model ID.
+ */
+const customModelFactories: Record<CustomProviderType, (apiKey: string, modelId: string) => LanguageModel> = {
+  anthropic: (apiKey, modelId) => createAnthropic({ apiKey })(modelId) as LanguageModel,
+  google: (apiKey, modelId) => createGoogleGenerativeAI({ apiKey })(modelId) as LanguageModel,
+  openai: (apiKey, modelId) => createOpenAI({ apiKey })(modelId) as LanguageModel,
+  openrouter: (apiKey, modelId) => createOpenRouter({ apiKey }).chat(modelId) as LanguageModel,
+};
 
 /**
  * Resolve a custom model config to an AI SDK LanguageModel.
@@ -106,24 +130,10 @@ export function resolveCustomModel(
 
   console.log(`[resolveCustomModel] ${modelConfig.id} -> ${providerType}:${providerModelId}`);
 
-  switch (providerType) {
-    case 'anthropic': {
-      const anthropic = createAnthropic({ apiKey });
-      return anthropic(providerModelId) as LanguageModel;
-    }
-    case 'google': {
-      const google = createGoogleGenerativeAI({ apiKey });
-      return google(providerModelId) as LanguageModel;
-    }
-    case 'openai': {
-      const openai = createOpenAI({ apiKey });
-      return openai(providerModelId) as LanguageModel;
-    }
-    case 'openrouter': {
-      const openrouter = createOpenRouter({ apiKey });
-      return openrouter.chat(providerModelId) as LanguageModel;
-    }
-    default:
-      throw new Error(`Unknown custom provider type: ${providerType satisfies never}`);
+  const factory = customModelFactories[providerType];
+  if (!factory) {
+    throw new Error(`Unknown custom provider type: ${providerType}`);
   }
+
+  return factory(apiKey, providerModelId);
 }

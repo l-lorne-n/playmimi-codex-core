@@ -9,7 +9,7 @@ import * as blob from "@/lib/blob";
 import { generateImage as aiGenerateImage } from "./image";
 import type { ModelMessage } from "ai";
 import { MODELS, getModelConfig, DEFAULT_MODEL, type ModelId, type ModelConfig, type AnyModelId, type AnyModelConfig, type CustomModelConfig, isCustomModelId, buildCustomModelConfig } from "@/lib/models/config";
-import { resolveModel, getGoogleModel, resolveCustomModel, type UserApiKeys } from "@/lib/models/providers";
+import { resolveModel, getUtilityModel, resolveCustomModel, type UserApiKeys } from "@/lib/models/providers";
 
 // ============================================
 // Step Functions (with automatic retry capability)
@@ -744,7 +744,7 @@ Be practical and focus on what can be implemented. Keep it concise.`;
 
         try {
           const result = await generateText({
-            model: getGoogleModel("gemini-2.0-flash"),
+            model: getUtilityModel(),
             prompt: designPrompt,
           });
 
@@ -793,7 +793,7 @@ Keep it practical and straightforward.`;
 
         try {
           const result = await generateText({
-            model: getGoogleModel("gemini-2.0-flash"),
+            model: getUtilityModel(),
             prompt: architectPrompt,
           });
 
@@ -841,7 +841,7 @@ Be creative and specific. This will guide all visual assets for the game.`;
 
         try {
           const result = await generateText({
-            model: getGoogleModel("gemini-2.0-flash"),
+            model: getUtilityModel(),
             prompt: artPrompt,
           });
 
@@ -904,7 +904,7 @@ Be creative and make each character distinct and memorable.`;
 
         try {
           const result = await generateText({
-            model: getGoogleModel("gemini-2.0-flash"),
+            model: getUtilityModel(),
             prompt: characterPrompt,
           });
 
@@ -979,7 +979,7 @@ Make it practical and directly usable for implementation.`;
 
         try {
           const result = await generateText({
-            model: getGoogleModel("gemini-2.0-flash"),
+            model: getUtilityModel(),
             prompt: promptEngPrompt,
           });
 

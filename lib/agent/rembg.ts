@@ -1,38 +1,14 @@
-import { createReplicate } from "@ai-sdk/replicate";
-import { generateImage } from "ai";
-
-const REMBG_MODEL = "cjwbw/rembg:fb8af171cfa1616ddcf1242c093f9c46bcada5ad4cf6f2fbe8b81b330ec5c003";
+import { removeBackground as rembgRemoveBackground } from '@/lib/rembg';
 
 /**
- * Remove background from an image using Replicate's rembg model
+ * Remove background from an image using the configured rembg provider.
+ * Delegates to lib/rembg which supports multiple providers (local, replicate).
  * @param imageBase64 - Base64-encoded input image (without data URL prefix)
  * @returns Base64-encoded image with background removed
  */
 export async function removeBackground(imageBase64: string): Promise<string> {
-  const apiToken = process.env.REPLICATE_API_TOKEN;
-  if (!apiToken) {
-    throw new Error("REPLICATE_API_TOKEN environment variable is not set");
-  }
-
-  const replicate = createReplicate({
-    apiToken,
-  });
-
   console.log(`[rembg] Removing background from image...`);
-
-  const { images } = await generateImage({
-    model: replicate.image(REMBG_MODEL),
-    prompt: {
-      images: [imageBase64],
-    },
-  });
-
-  if (!images || images.length === 0) {
-    throw new Error("No image returned from rembg model");
-  }
-
-  const resultImage = images[0];
+  const result = await rembgRemoveBackground(imageBase64);
   console.log(`[rembg] Background removed successfully`);
-
-  return resultImage.base64;
+  return result.imageBase64;
 }
