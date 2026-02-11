@@ -6,9 +6,9 @@ import { encrypt } from '@/lib/crypto';
 import type { CustomProviderType } from '@/lib/models/config';
 import type { ProviderConfigMap, ProviderApiKey, LocalModelConfig } from '@/lib/models/provider-config-types';
 
-const VALID_PROVIDERS: CustomProviderType[] = ['anthropic', 'google', 'openai', 'openrouter', 'openai-compatible', 'ollama'];
+const VALID_PROVIDERS: CustomProviderType[] = ['anthropic', 'google', 'openai', 'openrouter', 'minimax', 'openai-compatible', 'ollama'];
 const LOCAL_PROVIDERS: CustomProviderType[] = ['openai-compatible', 'ollama'];
-const API_KEY_PROVIDERS: CustomProviderType[] = ['anthropic', 'google', 'openai', 'openrouter'];
+const API_KEY_PROVIDERS: CustomProviderType[] = ['anthropic', 'google', 'openai', 'openrouter', 'minimax'];
 
 function generateKeyId(): string {
   return `key_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
