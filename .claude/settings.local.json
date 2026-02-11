@@ -50,7 +50,9 @@
       "WebFetch(domain:clerk.com)",
       "Bash(git mv:*)",
       "Bash(pnpm approve-builds:*)",
-      "Bash(pnpm rebuild:*)"
+      "Bash(pnpm rebuild:*)",
+      "Bash(pnpm remove:*)",
+      "Bash(pnpm install:*)"
     ]
   }
 }

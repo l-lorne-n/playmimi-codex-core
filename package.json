@@ -21,6 +21,7 @@
     "@braintrust/otel": "^0.2.0",
     "@clerk/nextjs": "^6.36.10",
     "@clerk/themes": "^2.4.51",
+    "@clerk/types": "^4.101.14",
     "@codesandbox/sandpack-react": "^2.20.0",
     "@neondatabase/serverless": "^1.0.2",
     "@openrouter/ai-sdk-provider": "^2.1.1",
