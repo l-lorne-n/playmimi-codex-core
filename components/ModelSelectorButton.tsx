@@ -22,7 +22,7 @@ import {
 } from '@/lib/models/config';
 import { Check, ChevronDown, ChevronRight, AlertCircle, Settings } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { CustomModelSettings } from './CustomModelSettings';
+import { useRouter } from 'next/navigation';
 
 // Model label component — only show free label, paid models have no label
 function ModelLabel({ labelType }: { labelType: ModelConfig['labelType'] }) {
@@ -56,10 +56,10 @@ export function ModelSelectorButton({
   className,
 }: ModelSelectorButtonProps) {
   const [open, setOpen] = useState(false);
-  const [settingsOpen, setSettingsOpen] = useState(false);
   const [customModels, setCustomModels] = useState<CustomModelEntry[]>([]);
   const [hovering, setHovering] = useState(false);
   const hoverTimeoutRef = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const router = useRouter();
   const t = useTranslations();
   const mt = useTranslations('models');
 
@@ -111,12 +111,12 @@ export function ModelSelectorButton({
     fetchCustomModels();
   }, []);
 
-  // Refetch after settings close
+  // Refetch when popover opens
   useEffect(() => {
-    if (!settingsOpen) {
+    if (open) {
       fetchCustomModels();
     }
-  }, [settingsOpen]);
+  }, [open]);
 
   const availableModels = useMemo(() => getAvailableModels(), []);
   const hasCustomModels = customModels.length > 0;
@@ -272,7 +272,7 @@ export function ModelSelectorButton({
                     onClick={() => {
                       setOpen(false);
                       setHovering(false);
-                      setSettingsOpen(true);
+                      router.push('/settings?section=providers');
                     }}
                     className="w-full flex items-center gap-2 px-3 py-2 rounded-md text-sm hover:bg-zinc-50 text-muted-foreground transition-colors"
                   >
@@ -286,12 +286,6 @@ export function ModelSelectorButton({
         </PopoverContent>
       </Popover>
 
-      {/* Settings modal */}
-      <CustomModelSettings
-        open={settingsOpen}
-        onOpenChange={setSettingsOpen}
-        onModelsChanged={fetchCustomModels}
-      />
     </div>
   );
 }

@@ -1,4 +1,5 @@
 import { pgTable, text, timestamp, integer, json, uuid, boolean } from 'drizzle-orm/pg-core';
+import type { ProviderConfigMap } from '@/lib/models/provider-config-types';
 
 // ToolCall 类型 (legacy, for backward compatibility)
 export interface ToolCall {
@@ -24,15 +25,8 @@ export const users = pgTable('users', {
   githubTokenEncrypted: text('github_token_encrypted'),
   githubTokenIv: text('github_token_iv'),
   githubUsername: text('github_username'),
-  // Custom model provider API keys (AES-256-GCM encrypted)
-  anthropicKeyEncrypted: text('anthropic_key_encrypted'),
-  anthropicKeyIv: text('anthropic_key_iv'),
-  googleKeyEncrypted: text('google_key_encrypted'),
-  googleKeyIv: text('google_key_iv'),
-  openaiKeyEncrypted: text('openai_key_encrypted'),
-  openaiKeyIv: text('openai_key_iv'),
-  openrouterKeyEncrypted: text('openrouter_key_encrypted'),
-  openrouterKeyIv: text('openrouter_key_iv'),
+  // Provider configurations: multi-key support, local models, etc.
+  providerConfigs: json('provider_configs').$type<ProviderConfigMap>(),
   // JSON array of enabled custom model IDs, e.g. ["custom:anthropic/claude-sonnet-4", "custom:openai/gpt-4o"]
   enabledCustomModels: json('enabled_custom_models').$type<string[]>(),
 });

@@ -1,3 +1,40 @@
+# AGENT.md — playmimi (闭源云端版)
+
+## 项目定位
+
+本项目 `playmimi` 是 **闭源云端版**，部署于 Vercel，使用以下核心技术栈：
+
+- **框架**: Next.js
+- **数据库**: PostgreSQL (Neon Serverless)
+- **ORM**: Drizzle ORM (仅 PostgreSQL dialect)
+- **认证**: Clerk
+- **存储**: Vercel Blob / AWS S3
+
+本项目 **不** 支持 SQLite，**不** 支持 Better Auth。不要花费精力在这两者上，专注于云端版本的稳定性和功能开发。
+
+## 开源版 (`../playmimi_open`)
+
+`playmimi_open` 是本项目的 **开源版本**，技术栈有所不同：
+
+- **框架**: Nitro + Hono
+- **数据库**: 支持 SQLite + PostgreSQL (多 dialect)
+- **认证**: Better Auth
+- **定位**: 可自托管的开源替代方案，并且可以存在桌面端。
+
+## 开发工作流
+
+1. **所有新功能、新界面、新特性，均需要在本项目 (`playmimi`) 中先行实现和验证。**
+2. 功能稳定后，通过 **cherry-pick** 的方式移植到开源版 (`playmimi_open`) 中。
+3. 移植时需注意技术栈差异（Next.js → Nitro+Hono，Clerk → Better Auth，PostgreSQL-only → 多 dialect）。
+
+## 注意事项
+
+- 本项目数据库只需维护 `schema-pg.ts`，无需维护 SQLite schema。
+- 不要引入 `better-sqlite3` 或任何 SQLite 相关依赖。
+- 不要引入 `better-auth` 或相关适配代码。
+- 环境变量中不需要 `DB_DIALECT` 或 `SQLITE_PATH`。
+
+
 These examples should be used as guidance when configuring Sentry functionality within a project.
 
 # Exception Catching

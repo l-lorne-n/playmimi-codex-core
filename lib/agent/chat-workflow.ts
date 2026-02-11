@@ -236,7 +236,8 @@ async function chargeImageBillingStep(
 }
 
 /**
- * Fetch and decrypt user's custom model API keys from database
+ * Fetch and decrypt user's custom model API keys from database.
+ * Reads from the providerConfigs JSON column, decrypting only the active key per provider.
  */
 async function fetchUserApiKeysStep(userId: string): Promise<UserApiKeys> {
   "use step";
@@ -248,27 +249,23 @@ async function fetchUserApiKeysStep(userId: string): Promise<UserApiKeys> {
   const user = await db.query.users.findFirst({
     where: eq(users.clerkId, userId),
     columns: {
-      anthropicKeyEncrypted: true, anthropicKeyIv: true,
-      googleKeyEncrypted: true, googleKeyIv: true,
-      openaiKeyEncrypted: true, openaiKeyIv: true,
-      openrouterKeyEncrypted: true, openrouterKeyIv: true,
+      providerConfigs: true,
     },
   });
 
   if (!user) throw new Error('User not found');
 
+  const configs = user.providerConfigs ?? {};
   const keys: UserApiKeys = {};
-  if (user.anthropicKeyEncrypted && user.anthropicKeyIv) {
-    keys.anthropic = decrypt(user.anthropicKeyEncrypted, user.anthropicKeyIv);
-  }
-  if (user.googleKeyEncrypted && user.googleKeyIv) {
-    keys.google = decrypt(user.googleKeyEncrypted, user.googleKeyIv);
-  }
-  if (user.openaiKeyEncrypted && user.openaiKeyIv) {
-    keys.openai = decrypt(user.openaiKeyEncrypted, user.openaiKeyIv);
-  }
-  if (user.openrouterKeyEncrypted && user.openrouterKeyIv) {
-    keys.openrouter = decrypt(user.openrouterKeyEncrypted, user.openrouterKeyIv);
+  const providers = ['anthropic', 'google', 'openai', 'openrouter'] as const;
+
+  for (const provider of providers) {
+    const config = configs[provider];
+    if (!config?.apiKeys?.length) continue;
+    const activeKey = config.apiKeys.find(k => k.isActive) ?? config.apiKeys[0];
+    if (activeKey?.encrypted && activeKey?.iv) {
+      keys[provider] = decrypt(activeKey.encrypted, activeKey.iv);
+    }
   }
 
   return keys;

@@ -6,6 +6,7 @@ import { createGoogleGenerativeAI } from '@ai-sdk/google';
 import { createAnthropic } from '@ai-sdk/anthropic';
 import { createOpenAI } from '@ai-sdk/openai';
 import { createOpenRouter } from '@openrouter/ai-sdk-provider';
+import { createOpenAICompatible } from '@ai-sdk/openai-compatible';
 import type { LanguageModel } from 'ai';
 import type { ModelConfig, ProviderEntry, CustomModelConfig, CustomProviderType } from './config';
 
@@ -100,18 +101,44 @@ export interface UserApiKeys {
   google?: string;
   openai?: string;
   openrouter?: string;
+  'openai-compatible'?: string;
+  ollama?: string;
 }
 
 /**
  * Factory registry for custom model providers.
  * Each entry creates a LanguageModel from a user-provided API key and model ID.
+ * The `local` factory uses @ai-sdk/openai-compatible for LM Studio / local servers.
  */
-const customModelFactories: Record<CustomProviderType, (apiKey: string, modelId: string) => LanguageModel> = {
+const customModelFactories: Record<
+  Exclude<CustomProviderType, 'openai-compatible' | 'ollama'>,
+  (apiKey: string, modelId: string) => LanguageModel
+> = {
   anthropic: (apiKey, modelId) => createAnthropic({ apiKey })(modelId) as LanguageModel,
   google: (apiKey, modelId) => createGoogleGenerativeAI({ apiKey })(modelId) as LanguageModel,
   openai: (apiKey, modelId) => createOpenAI({ apiKey })(modelId) as LanguageModel,
   openrouter: (apiKey, modelId) => createOpenRouter({ apiKey }).chat(modelId) as LanguageModel,
 };
+
+/** Local provider types that use @ai-sdk/openai-compatible under the hood */
+const LOCAL_PROVIDER_TYPES: CustomProviderType[] = ['openai-compatible', 'ollama'];
+
+export function isLocalProviderType(type: string): boolean {
+  return LOCAL_PROVIDER_TYPES.includes(type as CustomProviderType);
+}
+
+/**
+ * Create a local model using @ai-sdk/openai-compatible.
+ * Used for LM Studio, Ollama, or any OpenAI-compatible local server.
+ */
+function createLocalModel(baseUrl: string, modelId: string, providerName: string, apiKey?: string): LanguageModel {
+  const provider = createOpenAICompatible({
+    name: providerName,
+    baseURL: baseUrl,
+    apiKey: apiKey || 'not-needed',
+  });
+  return provider.chatModel(modelId) as LanguageModel;
+}
 
 /**
  * Resolve a custom model config to an AI SDK LanguageModel.
@@ -122,15 +149,25 @@ export function resolveCustomModel(
   userApiKeys: UserApiKeys
 ): LanguageModel {
   const { providerType, providerModelId } = modelConfig;
-  const apiKey = userApiKeys[providerType];
 
+  // Local-type providers (openai-compatible / ollama): use baseUrl from model config
+  if (isLocalProviderType(providerType)) {
+    const defaultUrl = providerType === 'ollama' ? 'http://localhost:11434/v1' : 'http://localhost:1234/v1';
+    const baseUrl = modelConfig.baseUrl || defaultUrl;
+    console.log(`[resolveCustomModel] ${modelConfig.id} -> ${providerType}:${providerModelId} @ ${baseUrl}`);
+    return createLocalModel(baseUrl, providerModelId, providerType, userApiKeys[providerType]);
+  }
+
+  // At this point providerType is an API-key provider
+  const apiKeyProvider = providerType as Exclude<CustomProviderType, 'openai-compatible' | 'ollama'>;
+  const apiKey = userApiKeys[apiKeyProvider];
   if (!apiKey) {
     throw new Error(`No API key configured for provider: ${providerType}`);
   }
 
   console.log(`[resolveCustomModel] ${modelConfig.id} -> ${providerType}:${providerModelId}`);
 
-  const factory = customModelFactories[providerType];
+  const factory = customModelFactories[apiKeyProvider];
   if (!factory) {
     throw new Error(`Unknown custom provider type: ${providerType}`);
   }

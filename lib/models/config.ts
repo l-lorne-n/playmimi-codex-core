@@ -76,7 +76,7 @@ export const DEFAULT_MODEL: ModelId = 'gemini-3-flash-paid';
 
 export type CustomModelId = `custom:${string}`;
 export type AnyModelId = OfficialModelId | CustomModelId;
-export type CustomProviderType = 'anthropic' | 'google' | 'openai' | 'openrouter';
+export type CustomProviderType = 'anthropic' | 'google' | 'openai' | 'openrouter' | 'openai-compatible' | 'ollama';
 
 export interface CustomModelConfig {
   id: CustomModelId;
@@ -85,6 +85,9 @@ export interface CustomModelConfig {
   providerModelId: string;
   isPaid: false;
   isCustom: true;
+  // Local provider specific (openai-compatible / ollama)
+  baseUrl?: string;
+  contextLength?: number;
 }
 
 export type AnyModelConfig = OfficialModelConfig | CustomModelConfig;

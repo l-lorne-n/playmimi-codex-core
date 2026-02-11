@@ -4,19 +4,19 @@ import { eq } from 'drizzle-orm';
 import { getUserRole } from '@/lib/auth';
 import { encrypt } from '@/lib/crypto';
 import type { CustomProviderType } from '@/lib/models/config';
+import type { ProviderConfigMap, ProviderApiKey, LocalModelConfig } from '@/lib/models/provider-config-types';
 
-const VALID_PROVIDERS: CustomProviderType[] = ['anthropic', 'google', 'openai', 'openrouter'];
+const VALID_PROVIDERS: CustomProviderType[] = ['anthropic', 'google', 'openai', 'openrouter', 'openai-compatible', 'ollama'];
+const LOCAL_PROVIDERS: CustomProviderType[] = ['openai-compatible', 'ollama'];
+const API_KEY_PROVIDERS: CustomProviderType[] = ['anthropic', 'google', 'openai', 'openrouter'];
 
-const PROVIDER_COLUMNS: Record<CustomProviderType, { encrypted: keyof typeof users.$inferSelect; iv: keyof typeof users.$inferSelect }> = {
-  anthropic: { encrypted: 'anthropicKeyEncrypted', iv: 'anthropicKeyIv' },
-  google: { encrypted: 'googleKeyEncrypted', iv: 'googleKeyIv' },
-  openai: { encrypted: 'openaiKeyEncrypted', iv: 'openaiKeyIv' },
-  openrouter: { encrypted: 'openrouterKeyEncrypted', iv: 'openrouterKeyIv' },
-};
+function generateKeyId(): string {
+  return `key_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+}
 
 /**
  * GET /api/user/model-config
- * Returns provider connection status and enabled models (never returns actual keys)
+ * Returns provider connection status, enabled models, and local models (never returns actual keys)
  */
 export async function GET() {
   const userInfo = await getUserRole();
@@ -28,21 +28,48 @@ export async function GET() {
     where: eq(users.clerkId, userInfo.userId),
   });
 
+  const configs: ProviderConfigMap = user?.providerConfigs ?? {};
+
+  // Build provider status from providerConfigs
+  const providers: Record<string, {
+    connected: boolean;
+    keyCount: number;
+    activeKeyName: string | null;
+    localModels?: LocalModelConfig[];
+  }> = {};
+
+  // API key providers
+  for (const p of API_KEY_PROVIDERS) {
+    const config = configs[p];
+    const keys = config?.apiKeys ?? [];
+    const activeKey = keys.find(k => k.isActive);
+    providers[p] = {
+      connected: keys.length > 0,
+      keyCount: keys.length,
+      activeKeyName: activeKey?.name ?? null,
+    };
+  }
+
+  // Local-type providers: "connected" means has local models configured
+  for (const p of LOCAL_PROVIDERS) {
+    const localModels = configs[p]?.localModels ?? [];
+    providers[p] = {
+      connected: localModels.length > 0,
+      keyCount: 0,
+      activeKeyName: null,
+      localModels,
+    };
+  }
+
   return NextResponse.json({
-    providers: {
-      anthropic: !!user?.anthropicKeyEncrypted,
-      google: !!user?.googleKeyEncrypted,
-      openai: !!user?.openaiKeyEncrypted,
-      openrouter: !!user?.openrouterKeyEncrypted,
-    },
+    providers,
     enabledModels: user?.enabledCustomModels ?? [],
   });
 }
 
 /**
  * PUT /api/user/model-config
- * Save or disconnect an API key for a provider
- * Body: { provider: 'anthropic'|'google'|'openai'|'openrouter', apiKey: string|null }
+ * Handle various provider configuration actions
  */
 export async function PUT(request: NextRequest) {
   const userInfo = await getUserRole();
@@ -51,27 +78,149 @@ export async function PUT(request: NextRequest) {
   }
 
   const body = await request.json();
-  const { provider, apiKey } = body as { provider: string; apiKey: string | null };
+  const { action } = body as { action?: string };
 
-  if (!VALID_PROVIDERS.includes(provider as CustomProviderType)) {
-    return NextResponse.json({ error: 'Invalid provider' }, { status: 400 });
+  const user = await db.query.users.findFirst({
+    where: eq(users.clerkId, userInfo.userId),
+    columns: { providerConfigs: true },
+  });
+
+  const configs: ProviderConfigMap = user?.providerConfigs ? { ...user.providerConfigs } : {};
+
+  // Legacy format support: { provider, apiKey } without action
+  if (!action) {
+    const { provider, apiKey } = body as { provider: string; apiKey: string | null };
+    if (!VALID_PROVIDERS.includes(provider as CustomProviderType) || LOCAL_PROVIDERS.includes(provider as CustomProviderType)) {
+      return NextResponse.json({ error: 'Invalid provider' }, { status: 400 });
+    }
+    if (!configs[provider]) configs[provider] = { apiKeys: [] };
+
+    if (apiKey) {
+      // Add or replace the single key (legacy behavior)
+      const { encrypted, iv } = encrypt(apiKey);
+      configs[provider].apiKeys = [{
+        id: generateKeyId(),
+        name: 'API_KEY1',
+        encrypted,
+        iv,
+        isActive: true,
+      }];
+    } else {
+      // Disconnect: clear all keys
+      configs[provider].apiKeys = [];
+    }
+
+    await db.update(users).set({ providerConfigs: configs }).where(eq(users.clerkId, userInfo.userId));
+    return NextResponse.json({ success: true });
   }
 
-  const cols = PROVIDER_COLUMNS[provider as CustomProviderType];
+  switch (action) {
+    case 'save-key': {
+      const { provider, apiKey, keyName } = body as { provider: string; apiKey: string; keyName?: string };
+      if (!VALID_PROVIDERS.includes(provider as CustomProviderType) || LOCAL_PROVIDERS.includes(provider as CustomProviderType)) {
+        return NextResponse.json({ error: 'Invalid provider' }, { status: 400 });
+      }
+      if (!apiKey?.trim()) {
+        return NextResponse.json({ error: 'API key is required' }, { status: 400 });
+      }
 
-  if (apiKey) {
-    const { encrypted, iv } = encrypt(apiKey);
-    await db.update(users).set({
-      [cols.encrypted]: encrypted,
-      [cols.iv]: iv,
-    }).where(eq(users.clerkId, userInfo.userId));
-  } else {
-    // Disconnect: clear key
-    await db.update(users).set({
-      [cols.encrypted]: null,
-      [cols.iv]: null,
-    }).where(eq(users.clerkId, userInfo.userId));
+      if (!configs[provider]) configs[provider] = { apiKeys: [] };
+      const keys = configs[provider].apiKeys;
+      const { encrypted, iv } = encrypt(apiKey.trim());
+      const isFirst = keys.length === 0;
+      const name = keyName?.trim() || `API_KEY${keys.length + 1}`;
+
+      keys.push({
+        id: generateKeyId(),
+        name,
+        encrypted,
+        iv,
+        isActive: isFirst, // first key is automatically active
+      });
+
+      await db.update(users).set({ providerConfigs: configs }).where(eq(users.clerkId, userInfo.userId));
+      return NextResponse.json({ success: true });
+    }
+
+    case 'remove-key': {
+      const { provider, keyId } = body as { provider: string; keyId: string };
+      if (!configs[provider]) return NextResponse.json({ success: true });
+
+      const keys = configs[provider].apiKeys;
+      const removedIdx = keys.findIndex(k => k.id === keyId);
+      if (removedIdx === -1) return NextResponse.json({ success: true });
+
+      const wasActive = keys[removedIdx].isActive;
+      keys.splice(removedIdx, 1);
+
+      // If the removed key was active and there are remaining keys, activate the first one
+      if (wasActive && keys.length > 0) {
+        keys[0].isActive = true;
+      }
+
+      await db.update(users).set({ providerConfigs: configs }).where(eq(users.clerkId, userInfo.userId));
+      return NextResponse.json({ success: true });
+    }
+
+    case 'set-active-key': {
+      const { provider, keyId } = body as { provider: string; keyId: string };
+      if (!configs[provider]) return NextResponse.json({ error: 'Provider not found' }, { status: 404 });
+
+      for (const key of configs[provider].apiKeys) {
+        key.isActive = key.id === keyId;
+      }
+
+      await db.update(users).set({ providerConfigs: configs }).where(eq(users.clerkId, userInfo.userId));
+      return NextResponse.json({ success: true });
+    }
+
+    case 'save-local-model': {
+      const { provider, model } = body as { provider?: string; model: LocalModelConfig };
+      if (!model?.name || !model?.baseUrl || !model?.modelId) {
+        return NextResponse.json({ error: 'Model name, baseUrl, and modelId are required' }, { status: 400 });
+      }
+
+      // Determine which local provider to store under
+      const targetProvider = (provider && LOCAL_PROVIDERS.includes(provider as CustomProviderType))
+        ? provider
+        : 'openai-compatible';
+
+      if (!configs[targetProvider]) configs[targetProvider] = { apiKeys: [], localModels: [] };
+      if (!configs[targetProvider].localModels) configs[targetProvider].localModels = [];
+
+      // Check for duplicate ID or generate new one
+      const existingIdx = configs[targetProvider].localModels!.findIndex(m => m.id === model.id);
+      if (existingIdx !== -1) {
+        configs[targetProvider].localModels![existingIdx] = model;
+      } else {
+        configs[targetProvider].localModels!.push({
+          ...model,
+          id: model.id || `local_${Date.now()}`,
+        });
+      }
+
+      await db.update(users).set({ providerConfigs: configs }).where(eq(users.clerkId, userInfo.userId));
+      return NextResponse.json({ success: true });
+    }
+
+    case 'remove-local-model': {
+      const { provider, modelId } = body as { provider?: string; modelId: string };
+      // Try to remove from the specified provider, or search both
+      const providersToSearch = (provider && LOCAL_PROVIDERS.includes(provider as CustomProviderType))
+        ? [provider]
+        : LOCAL_PROVIDERS as string[];
+
+      for (const p of providersToSearch) {
+        if (configs[p]?.localModels) {
+          configs[p].localModels = configs[p].localModels!.filter(m => m.id !== modelId);
+        }
+      }
+
+      await db.update(users).set({ providerConfigs: configs }).where(eq(users.clerkId, userInfo.userId));
+      return NextResponse.json({ success: true });
+    }
+
+    default:
+      return NextResponse.json({ error: 'Unknown action' }, { status: 400 });
   }
-
-  return NextResponse.json({ success: true });
 }
