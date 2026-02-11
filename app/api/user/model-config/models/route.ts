@@ -15,6 +15,7 @@ const PREFIX_MAP: Record<string, string> = {
   anthropic: 'anthropic/',
   google: 'google/',
   openai: 'openai/',
+  minimax: 'minimax/',
 };
 
 /**
