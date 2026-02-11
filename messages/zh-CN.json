@@ -54,7 +54,7 @@
     "console": "控制台",
     "updating": "更新中...",
     "chat": "对话",
-    "remix": "Remix",
+    "remix": "二创",
     "fullscreen": "全屏",
     "fork": "复制",
     "forking": "复制中...",
@@ -117,8 +117,8 @@
     "templateHint": "使用模板快速搭建",
     "templateDialog": {
       "title": "使用模板快速搭建 AI 游戏",
-      "description": "你可以从下面的游戏中选择喜欢的游戏，点击 Remix 来基于该游戏搭建新游戏。",
-      "hint": "将鼠标移到游戏封面上，点击 Remix 按钮即可开始。"
+      "description": "你可以从下面的游戏中选择喜欢的游戏，点击二创来基于该游戏搭建新游戏。",
+      "hint": "将鼠标移到游戏封面上，点击二创按钮即可开始。"
     },
 "mimo": {
       "art": [
@@ -251,7 +251,7 @@
     "newVersionAvailable": "有新版本可更新！",
     "newVersion": "新版本可用",
     "updateVersion": "更新版本",
-    "allowRemix": "允许 Remix",
+    "allowRemix": "允许二创",
     "allowRemixDescription": "他人可以复制代码创建新项目",
     "status": "状态",
     "draft": "草稿",

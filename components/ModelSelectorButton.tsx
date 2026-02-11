@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useMemo, useEffect, useRef } from 'react';
+import { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import { useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
 import {
@@ -124,6 +124,10 @@ export function ModelSelectorButton({
   // Find first paid model for upgrade prompt
   const paidModel = availableModels.find(m => m.isPaid);
 
+  const submenuRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLDivElement>(null);
+  const [submenuSide, setSubmenuSide] = useState<'right' | 'left'>('right');
+
   const handleMouseEnter = () => {
     if (hoverTimeoutRef.current) clearTimeout(hoverTimeoutRef.current);
     setHovering(true);
@@ -132,6 +136,15 @@ export function ModelSelectorButton({
   const handleMouseLeave = () => {
     hoverTimeoutRef.current = setTimeout(() => setHovering(false), 150);
   };
+
+  // Determine whether submenu should open left or right
+  const updateSubmenuSide = useCallback(() => {
+    if (!triggerRef.current) return;
+    const rect = triggerRef.current.getBoundingClientRect();
+    const submenuWidth = 268; // 260 + margin
+    const spaceRight = window.innerWidth - rect.right;
+    setSubmenuSide(spaceRight >= submenuWidth ? 'right' : 'left');
+  }, []);
 
   return (
     <div className="flex items-center gap-2">
@@ -217,8 +230,9 @@ export function ModelSelectorButton({
 
           {/* Level 2 trigger: "My Models >" */}
           <div
+            ref={triggerRef}
             className="relative"
-            onMouseEnter={handleMouseEnter}
+            onMouseEnter={() => { updateSubmenuSide(); handleMouseEnter(); }}
             onMouseLeave={handleMouseLeave}
           >
             <button className="w-full flex items-center gap-2 px-3 py-2 rounded-md text-sm hover:bg-zinc-50 transition-colors">
@@ -228,10 +242,14 @@ export function ModelSelectorButton({
               <ChevronRight className="h-3 w-3 opacity-50" />
             </button>
 
-            {/* Hover submenu */}
+            {/* Hover submenu — opens left or right depending on available space */}
             {hovering && (
               <div
-                className="absolute left-full top-0 ml-1 w-[260px] bg-popover border rounded-md shadow-md p-1 z-50"
+                ref={submenuRef}
+                className={cn(
+                  'absolute top-0 w-[260px] bg-popover border rounded-md shadow-md p-1 z-50',
+                  submenuSide === 'right' ? 'left-full ml-1' : 'right-full mr-1'
+                )}
                 onMouseEnter={handleMouseEnter}
                 onMouseLeave={handleMouseLeave}
               >

@@ -77,16 +77,36 @@ export function ProviderModelsList({
     }
   }, [provider])
 
+  // Merge in any enabled models that are no longer in the OpenRouter list (e.g. delisted)
+  const mergedModels = useMemo(() => {
+    const prefix = `custom:${provider}/`
+    const fetchedIds = new Set(models.map((m) => m.id))
+
+    const missingEnabled: ModelEntry[] = enabledModels
+      .filter((id) => id.startsWith(prefix))
+      .map((id) => id.slice(prefix.length))
+      .filter((modelId) => !fetchedIds.has(modelId))
+      .map((modelId) => ({
+        id: modelId,
+        displayName: modelId,
+        fullName: modelId,
+        contextLength: 0,
+        pricing: { prompt: '0', completion: '0' },
+      }))
+
+    return [...missingEnabled, ...models]
+  }, [models, enabledModels, provider])
+
   const filtered = useMemo(() => {
-    if (!search.trim()) return models
+    if (!search.trim()) return mergedModels
     const q = search.toLowerCase()
-    return models.filter(
+    return mergedModels.filter(
       (m) =>
         m.displayName.toLowerCase().includes(q) ||
         m.fullName.toLowerCase().includes(q) ||
         m.id.toLowerCase().includes(q)
     )
-  }, [models, search])
+  }, [mergedModels, search])
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE))
   const paged = useMemo(() => {
