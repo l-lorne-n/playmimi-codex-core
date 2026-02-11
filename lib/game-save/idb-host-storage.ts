@@ -1,6 +1,6 @@
 import { getGameIDBKey } from './constants';
 
-const DB_NAME = 'playmimi_host_saves';
+const DB_NAME = 'mimo_host_saves';
 const STORE_NAME = 'idb_snapshots';
 const DB_VERSION = 1;
 

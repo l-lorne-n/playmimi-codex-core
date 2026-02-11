@@ -1,6 +1,6 @@
 // postMessage 消息类型标识
-export const LOCALSTORAGE_SYNC_MESSAGE_TYPE = 'playmimi-localstorage-sync';
-export const INDEXEDDB_SYNC_MESSAGE_TYPE = 'playmimi-indexeddb-sync';
+export const LOCALSTORAGE_SYNC_MESSAGE_TYPE = 'mimo-localstorage-sync';
+export const INDEXEDDB_SYNC_MESSAGE_TYPE = 'mimo-indexeddb-sync';
 
 // 平台注入的系统 key，不应作为游戏存档同步
 export const SYSTEM_LOCALSTORAGE_KEYS = new Set([

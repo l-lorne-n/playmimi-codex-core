@@ -7,7 +7,7 @@ import { LOCALSTORAGE_SYNC_MESSAGE_TYPE, SYSTEM_LOCALSTORAGE_KEYS } from './cons
 export function buildLocalStorageSyncScript(): string {
   const systemKeysArray = JSON.stringify(Array.from(SYSTEM_LOCALSTORAGE_KEYS));
 
-  return `// PlayMimi Game Save Sync
+  return `// Mimo Game Save Sync
 (function() {
   if (typeof localStorage === 'undefined' || typeof window === 'undefined') return;
 
@@ -75,7 +75,7 @@ export function buildLocalStorageRestoreScript(savedData: Record<string, string>
 
   const entries = JSON.stringify(savedData);
 
-  return `// PlayMimi Game Save Restore
+  return `// Mimo Game Save Restore
 (function() {
   if (typeof localStorage === 'undefined') return;
   try {

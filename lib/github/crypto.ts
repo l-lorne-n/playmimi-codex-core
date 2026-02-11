@@ -1,2 +1,2 @@
-// Re-export from generic crypto module
-export { encrypt, decrypt } from '@/lib/crypto';
+// Re-export GitHub-specific crypto functions
+export { encryptGithubToken as encrypt, decryptGithubToken as decrypt } from '@/lib/crypto';
