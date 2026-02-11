@@ -1,7 +1,7 @@
 "use client"
 
 import { useTranslations } from "next-intl"
-import { Cpu, User, Mail, Phone, Link2, AlertTriangle, type LucideIcon } from "lucide-react"
+import { Pencil, User, Mail, Phone, Link2, AlertTriangle, type LucideIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 
@@ -17,7 +17,7 @@ interface NavItem {
 }
 
 const workspaceItems: NavItem[] = [
-  { id: "providers", labelKey: "modelProviders", icon: Cpu },
+  { id: "providers", labelKey: "modelProviders", icon: Pencil },
 ]
 
 const generalItems: NavItem[] = [

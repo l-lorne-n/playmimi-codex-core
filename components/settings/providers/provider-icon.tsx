@@ -11,7 +11,6 @@ const ICON_MAP: Record<string, IconComponent> = {
   google: Google,
   openai: OpenAI,
   openrouter: OpenRouter,
-  'openai-compatible': OpenAI,
   ollama: Ollama,
 }
 
