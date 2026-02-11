@@ -26,7 +26,7 @@ export async function POST(request: Request) {
 
   try {
     const body = await request.json()
-    const { packageId, customAmount } = body
+    const { packageId, customAmount, isChinaUser } = body
 
     // 调用主站 API
     const response = await fetch(`${PLAYKIT_API}/api/service/create-payment-intent`, {
@@ -39,7 +39,7 @@ export async function POST(request: Request) {
         userId,
         packageId,
         customAmount,
-        isChinaUser: false, // mimo 暂不支持中国支付方式
+        isChinaUser: !!isChinaUser,
         returnUrl: `${process.env.NEXT_PUBLIC_APP_URL || 'https://playmimo.com'}/payment/success`,
       }),
     })

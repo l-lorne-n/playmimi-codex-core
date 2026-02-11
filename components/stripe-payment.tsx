@@ -17,6 +17,7 @@ import { loadStripe, type Stripe, type StripeElementsOptions } from "@stripe/str
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Loader2, CheckCircle, AlertCircle, DollarSign } from "lucide-react"
+import { useRegion } from "@/hooks/use-region"
 
 // 延迟初始化 Stripe
 let stripePromise: Promise<Stripe | null> | null = null
@@ -38,11 +39,12 @@ const RECHARGE_PACKAGES = [
 
 interface PaymentFormContentProps {
   amountUsd: number
+  isChinaUser: boolean
   onSuccess: () => void
   onCancel: () => void
 }
 
-function PaymentFormContent({ amountUsd, onSuccess, onCancel }: PaymentFormContentProps) {
+function PaymentFormContent({ amountUsd, isChinaUser, onSuccess, onCancel }: PaymentFormContentProps) {
   const t = useTranslations()
   const stripe = useStripe()
   const elements = useElements()
@@ -130,7 +132,12 @@ function PaymentFormContent({ amountUsd, onSuccess, onCancel }: PaymentFormConte
       </div>
 
       <PaymentElement
-        options={{ layout: "tabs" }}
+        options={{
+          layout: "tabs",
+          ...(isChinaUser && {
+            paymentMethodOrder: ["alipay", "wechat_pay", "card"],
+          }),
+        }}
         onReady={() => setElementReady(true)}
       />
 
@@ -173,11 +180,12 @@ function PaymentFormContent({ amountUsd, onSuccess, onCancel }: PaymentFormConte
 interface StripePaymentProps {
   clientSecret: string
   amountUsd: number
+  isChinaUser: boolean
   onSuccess: () => void
   onCancel: () => void
 }
 
-function StripePaymentWrapper({ clientSecret, amountUsd, onSuccess, onCancel }: StripePaymentProps) {
+function StripePaymentWrapper({ clientSecret, amountUsd, isChinaUser, onSuccess, onCancel }: StripePaymentProps) {
   const { resolvedTheme } = useTheme()
   const isDark = resolvedTheme === 'dark'
 
@@ -200,6 +208,7 @@ function StripePaymentWrapper({ clientSecret, amountUsd, onSuccess, onCancel }: 
     <Elements stripe={getStripe()} options={options}>
       <PaymentFormContent
         amountUsd={amountUsd}
+        isChinaUser={isChinaUser}
         onSuccess={onSuccess}
         onCancel={onCancel}
       />
@@ -217,6 +226,7 @@ const RECHARGE_LIMITS = { minUsd: 1, maxUsd: 1000 }
 
 export function RechargeModal({ onSuccess, onCancel }: RechargeModalProps) {
   const t = useTranslations()
+  const { isChina } = useRegion()
   const [selectedPackage, setSelectedPackage] = useState<string>("usd_10")
   const [customAmount, setCustomAmount] = useState<string>("")
   const [viewState, setViewState] = useState<'select' | 'payment'>('select')
@@ -246,8 +256,8 @@ export function RechargeModal({ onSuccess, onCancel }: RechargeModalProps) {
 
     try {
       const body = selectedPackage === 'custom'
-        ? { packageId: 'custom', customAmount: parseFloat(customAmount) }
-        : { packageId: selectedPackage }
+        ? { packageId: 'custom', customAmount: parseFloat(customAmount), isChinaUser: isChina }
+        : { packageId: selectedPackage, isChinaUser: isChina }
 
       const response = await fetch("/api/wallet/create-payment-intent", {
         method: "POST",
@@ -363,6 +373,7 @@ export function RechargeModal({ onSuccess, onCancel }: RechargeModalProps) {
       <StripePaymentWrapper
         clientSecret={clientSecret}
         amountUsd={paymentInfo.amountUsd}
+        isChinaUser={isChina}
         onSuccess={onSuccess}
         onCancel={() => setViewState('select')}
       />

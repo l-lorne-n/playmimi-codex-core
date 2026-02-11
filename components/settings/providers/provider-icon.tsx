@@ -1,6 +1,6 @@
 'use client'
 
-import { Anthropic, Google, OpenAI, OpenRouter, Ollama } from '@lobehub/icons'
+import { Anthropic, Google, OpenAI, OpenRouter, Ollama, Minimax } from '@lobehub/icons'
 import { Cpu } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
@@ -11,6 +11,7 @@ const ICON_MAP: Record<string, IconComponent> = {
   google: Google,
   openai: OpenAI,
   openrouter: OpenRouter,
+  minimax: Minimax,
   ollama: Ollama,
 }
 

@@ -32,6 +32,7 @@ const PROVIDER_METAS: ProviderMeta[] = [
   { id: 'google', name: 'Google', capabilities: [] },
   { id: 'openai', name: 'OpenAI', capabilities: [] },
   { id: 'openrouter', name: 'OpenRouter', capabilities: [] },
+  { id: 'minimax', name: 'MiniMax', capabilities: [] },
   { id: 'ollama', name: 'Ollama / LMStudio', capabilities: [] },
   { id: 'openai-compatible', name: 'OpenAI Compatible', capabilities: [] },
 ]

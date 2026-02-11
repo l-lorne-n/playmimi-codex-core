@@ -60,6 +60,7 @@
     "@types/react-dom": "^19",
     "@types/three": "^0.182.0",
     "@vercel/blob": "^2.0.1",
+    "@vercel/functions": "^3.4.2",
     "@vercel/otel": "^2.1.0",
     "@workflow/ai": "4.0.1-beta.51",
     "@xyflow/react": "^12.10.0",

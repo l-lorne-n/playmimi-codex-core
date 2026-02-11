@@ -101,6 +101,7 @@ export interface UserApiKeys {
   google?: string;
   openai?: string;
   openrouter?: string;
+  minimax?: string;
   'openai-compatible'?: string;
   ollama?: string;
 }
@@ -114,10 +115,25 @@ const customModelFactories: Record<
   Exclude<CustomProviderType, 'openai-compatible' | 'ollama'>,
   (apiKey: string, modelId: string) => LanguageModel
 > = {
-  anthropic: (apiKey, modelId) => createAnthropic({ apiKey })(modelId) as LanguageModel,
+  anthropic: (apiKey, modelId) => createAnthropic({
+    apiKey,
+    headers: {
+      'anthropic-beta': 'interleaved-thinking-2025-05-14,fine-grained-tool-streaming-2025-05-14',
+    },
+  })(modelId) as LanguageModel,
   google: (apiKey, modelId) => createGoogleGenerativeAI({ apiKey })(modelId) as LanguageModel,
-  openai: (apiKey, modelId) => createOpenAI({ apiKey })(modelId) as LanguageModel,
-  openrouter: (apiKey, modelId) => createOpenRouter({ apiKey }).chat(modelId) as LanguageModel,
+  openai: (apiKey, modelId) => createOpenAI({ apiKey }).responses(modelId) as LanguageModel,
+  openrouter: (apiKey, modelId) => createOpenRouter({
+    apiKey,
+    headers: {
+      'HTTP-Referer': 'https://mimo.playkit.ai/',
+      'X-Title': 'Mimo',
+    },
+  }).chat(modelId) as LanguageModel,
+  minimax: (apiKey, modelId) => createAnthropic({
+    apiKey,
+    baseURL: 'https://api.minimaxi.com/anthropic/v1',
+  })(modelId) as LanguageModel,
 };
 
 /** Local provider types that use @ai-sdk/openai-compatible under the hood */
