@@ -1,5 +1,5 @@
 /**
- * PlayMimi Chat Workflow
+ * Mimo Chat Workflow
  * Resumable AI conversation workflow using Workflow DevKit
  */
 import { streamText, generateText, stepCountIs } from "ai";
@@ -94,7 +94,8 @@ async function saveAssistantMessageStep(
 ) {
   "use step";
 
-  const { db, messages } = await import("@/lib/db");
+  const { db, messages, projects } = await import("@/lib/db");
+  const { eq } = await import("drizzle-orm");
 
   await db.insert(messages).values({
     projectId,
@@ -111,6 +112,9 @@ async function saveAssistantMessageStep(
     versionCreated,
     versionBefore,
   });
+
+  // Touch project updatedAt so sidebar ordering stays fresh
+  await db.update(projects).set({ updatedAt: new Date() }).where(eq(projects.id, projectId));
 
   console.log("[saveAssistantMessageStep] Assistant message saved to database, rawMessages:", rawMessages?.length || 0);
 

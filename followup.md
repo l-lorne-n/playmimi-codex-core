@@ -1,14 +1,14 @@
-# PlayMimi × PlayKit 协作需求
+# Mimo × PlayKit 协作需求
 
-> 本文档用于 PlayMimi 团队与 PlayKit 团队的对齐，列出 PlayMimi MVP 开发过程中需要 PlayKit 团队支持的事项。
+> 本文档用于 Mimo 团队与 PlayKit 团队的对齐，列出 Mimo MVP 开发过程中需要 PlayKit 团队支持的事项。
 >
-> **更新**：PlayKit 团队已回复，见 `reply_playmimi.md`。本文档已更新状态。
+> **更新**：PlayKit 团队已回复，见 `reply_mimo.md`。本文档已更新状态。
 
 ---
 
 ## 项目背景
 
-**PlayMimi** 是一个 AI 原生游戏创作平台，目标是让内容创作者（文游/Roleplaying 群体）通过自然语言对话，零门槛创建基于 PlayKit SDK 的 HTML 游戏。
+**Mimo** 是一个 AI 原生游戏创作平台，目标是让内容创作者（文游/Roleplaying 群体）通过自然语言对话，零门槛创建基于 PlayKit SDK 的 HTML 游戏。
 
 ### 什么是 AI 原生游戏？
 
@@ -33,7 +33,7 @@ Next.js 15 + Vercel AI SDK 6 + PlayKit SDK (UMD)
 
 | 配置项 | 值 | 状态 |
 |--------|-----|------|
-| 部署域名 | `playmimi.playkit.ai` | **待 PlayKit 配置 DNS** |
+| 部署域名 | `mimo.playkit.ai` | **待 PlayKit 配置 DNS** |
 | 认证方式 | 共享 PlayKit Clerk（Satellite Domain） | **待 PlayKit 配置 Clerk** |
 | Game ID | MVP 统一使用的 gameId | **待 PlayKit 提供** |
 | MACHINE_TOKEN | 不需要 | 已确认 |
@@ -53,8 +53,8 @@ Next.js 15 + Vercel AI SDK 6 + PlayKit SDK (UMD)
 
 | 序号 | 配置项 | 描述 | 状态 |
 |------|--------|------|------|
-| 1 | **Clerk Satellite Domain** | 在 Clerk Dashboard 添加 `playmimi.playkit.ai` | 待配置 |
-| 2 | **DNS 配置** | `playmimi.playkit.ai` 指向 Vercel | 待配置 |
+| 1 | **Clerk Satellite Domain** | 在 Clerk Dashboard 添加 `mimo.playkit.ai` | 待配置 |
+| 2 | **DNS 配置** | `mimo.playkit.ai` 指向 Vercel | 待配置 |
 | 3 | **MVP Game ID** | 提供 MVP 统一使用的 gameId | 待提供 |
 | 4 | **Clerk Keys** | 提供 `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | 待提供 |
 
@@ -78,7 +78,7 @@ GET https://docs.playkit.ai/llms.mdx/en/javascript/vibe-coding
 
 ### Clerk 认证共享
 
-已确认采用 Satellite Domain 模式，PlayMimi 使用 PlayKit 的 Clerk 实例。
+已确认采用 Satellite Domain 模式，Mimo 使用 PlayKit 的 Clerk 实例。
 
 ---
 
@@ -125,7 +125,7 @@ Authorization: Bearer {playerToken}
 | 问题 | 答案 |
 |------|------|
 | API 认证方式 | 使用 Clerk JWT Token 换取 player token，无需 MACHINE_TOKEN |
-| Clerk 租户关系 | PlayMimi 使用 PlayKit 的 Clerk（Satellite Domain 模式） |
+| Clerk 租户关系 | Mimo 使用 PlayKit 的 Clerk（Satellite Domain 模式） |
 | 用户身份与 Game 映射 | MVP 使用统一 Game ID（选项 C） |
 
 ---
@@ -142,15 +142,15 @@ Authorization: Bearer {playerToken}
 
 ---
 
-## PlayMimi 的架构说明（供参考）
+## Mimo 的架构说明（供参考）
 
 ### Agent 上下文结构
 
-PlayMimi 的 AI Agent 使用以下 System Prompt 结构：
+Mimo 的 AI Agent 使用以下 System Prompt 结构：
 
 ```markdown
 # 角色定义
-你是 PlayMimi，一个 AI 游戏开发助手。你帮助用户创建基于 PlayKit SDK 的 HTML 游戏。
+你是 Mimo，一个 AI 游戏开发助手。你帮助用户创建基于 PlayKit SDK 的 HTML 游戏。
 
 # PlayKit SDK 文档
 {从 PlayKit API 获取的 sdkDocumentation}
@@ -171,7 +171,7 @@ PlayMimi 的 AI Agent 使用以下 System Prompt 结构：
 
 ### AI 工具集
 
-PlayMimi 的 AI Agent 有以下工具：
+Mimo 的 AI Agent 有以下工具：
 
 | 工具名 | 描述 |
 |--------|------|
@@ -198,11 +198,11 @@ PlayMimi 的 AI Agent 有以下工具：
 
 如有问题，请联系：
 
-- PlayMimi 负责人：[填写]
+- Mimo 负责人：[填写]
 - 技术对接人：[填写]
 
 ---
 
-## 附录：PlayMimi 完整技术方案
+## 附录：Mimo 完整技术方案
 
 详见 `plan.md`

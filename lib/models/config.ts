@@ -177,6 +177,10 @@ export function getAvailableModels(): ModelConfig[] {
  * 隐藏（禁用）的模型也视为不可用
  */
 export function isModelAvailable(modelId: string): boolean {
+  // Custom models (custom:provider/model-id) are always available
+  if (isCustomModelId(modelId)) {
+    return true;
+  }
   if (!isValidModelId(modelId)) {
     return false;
   }

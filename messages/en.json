@@ -310,12 +310,6 @@
     "connected": "Connected",
     "disconnect": "Disconnect",
     "disconnectConfirm": "Remove GitHub connection? Repo settings will be kept.",
-    "enterPAT": "Personal Access Token",
-    "patPlaceholder": "github_pat_...",
-    "patHint": "Create a fine-grained token with \"Contents\" read/write permission.",
-    "createToken": "Create token on GitHub",
-    "connecting": "Connecting...",
-    "invalidToken": "Invalid token. Check and try again.",
     "repoLabel": "Repository",
     "repoPlaceholder": "owner/repo",
     "repoHint": "e.g. username/my-game",
@@ -329,8 +323,8 @@
     "pushFailed": "Push failed",
     "retry": "Retry",
     "lastPushed": "Last push: v{version}",
-    "tokenExpired": "Token expired. Please reconnect.",
-    "noPermission": "No push permission. Check token.",
+    "tokenExpired": "GitHub authorization expired. Please reconnect.",
+    "noPermission": "No push permission. Please reconnect with repo access.",
     "changeRepo": "Change"
   },
   "credits": {

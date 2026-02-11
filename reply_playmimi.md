@@ -1,13 +1,13 @@
-# PlayMimi × PlayKit MVP 集成指南
+# Mimo × PlayKit MVP 集成指南
 
 ## 概述
 
-PlayMimi 部署到 `playmimi.playkit.ai`，利用 PlayKit 子域名的优势，**共享 PlayKit 的 Clerk 认证**，自行实现登录和 token 获取流程。
+Mimo 部署到 `mimo.playkit.ai`，利用 PlayKit 子域名的优势，**共享 PlayKit 的 Clerk 认证**，自行实现登录和 token 获取流程。
 
 **核心原理**：
 ```
 ┌─────────────────────────────────────────────────────────────────────┐
-│  playmimi.playkit.ai                                                │
+│  mimo.playkit.ai                                                │
 │                                                                     │
 │  1. 使用 PlayKit 的 Clerk                                           │
 │  2. 用户登录 → 获取 Clerk session token                             │
@@ -28,11 +28,11 @@ PlayMimi 部署到 `playmimi.playkit.ai`，利用 PlayKit 子域名的优势，*
 
 | 配置项 | 说明 | 负责人 |
 |--------|------|--------|
-| **Clerk Satellite Domain** | 在 Clerk Dashboard 添加 `playmimi.playkit.ai` | PlayKit |
-| **DNS 配置** | 配置 `playmimi.playkit.ai` 指向 PlayMimi 服务 | PlayKit 运维 |
+| **Clerk Satellite Domain** | 在 Clerk Dashboard 添加 `mimo.playkit.ai` | PlayKit |
+| **DNS 配置** | 配置 `mimo.playkit.ai` 指向 Mimo 服务 | PlayKit 运维 |
 | **Game ID** | MVP 统一使用的 gameId：`______________` | PlayKit |
 
-### PlayMimi 侧准备
+### Mimo 侧准备
 
 - 前端集成 Clerk SDK（使用 PlayKit 的 Clerk keys）
 
@@ -44,8 +44,8 @@ PlayMimi 部署到 `playmimi.playkit.ai`，利用 PlayKit 子域名的优势，*
 
 ```
 ┌─────────────────────┐                    ┌─────────────────────┐
-│  PlayMimi 前端       │                    │  PlayKit API        │
-│  (playmimi.playkit.ai)                   │  (playkit.ai)       │
+│  Mimo 前端       │                    │  PlayKit API        │
+│  (mimo.playkit.ai)                   │  (playkit.ai)       │
 └──────────┬──────────┘                    └──────────┬──────────┘
            │                                          │
            │ 1. Clerk 登录 (PlayKit Clerk)            │
@@ -69,7 +69,7 @@ PlayMimi 部署到 `playmimi.playkit.ai`，利用 PlayKit 子域名的优势，*
 
 **优势**：
 - ✅ 不需要 MACHINE_TOKEN
-- ✅ PlayMimi 可以纯前端调用（无需自己的后端）
+- ✅ Mimo 可以纯前端调用（无需自己的后端）
 - ✅ 安全性由 Clerk 保证（同一 Clerk 实例）
 
 ---
@@ -78,7 +78,7 @@ PlayMimi 部署到 `playmimi.playkit.ai`，利用 PlayKit 子域名的优势，*
 
 ### Step 1: 配置 Clerk
 
-PlayMimi 使用 PlayKit 的 Clerk，需要在 Clerk Dashboard 配置 satellite domain。
+Mimo 使用 PlayKit 的 Clerk，需要在 Clerk Dashboard 配置 satellite domain。
 
 ```typescript
 // .env.local
@@ -240,9 +240,9 @@ export async function getPlayerInfo() {
 
 | 资源 | 用途 |
 |------|------|
-| **Clerk Satellite Domain 配置** | 允许 `playmimi.playkit.ai` 使用 PlayKit Clerk |
+| **Clerk Satellite Domain 配置** | 允许 `mimo.playkit.ai` 使用 PlayKit Clerk |
 | **Game ID** | MVP 统一使用的 gameId |
-| **DNS 配置** | `playmimi.playkit.ai` 子域名 |
+| **DNS 配置** | `mimo.playkit.ai` 子域名 |
 
 ---
 
@@ -287,7 +287,7 @@ Authorization: Bearer {playerToken}
 ## 测试清单
 
 - [ ] Clerk satellite domain 配置完成
-- [ ] PlayMimi 可使用 PlayKit Clerk 登录
+- [ ] Mimo 可使用 PlayKit Clerk 登录
 - [ ] `/api/auth/get-player-global-token` 正确返回 player token
 - [ ] token 正确存储到 localStorage
 - [ ] 可调用 PlayKit External API
@@ -295,7 +295,7 @@ Authorization: Bearer {playerToken}
 
 ---
 
-## 环境变量清单 (PlayMimi)
+## 环境变量清单 (Mimo)
 
 ```bash
 # Clerk (使用 PlayKit 的 keys)

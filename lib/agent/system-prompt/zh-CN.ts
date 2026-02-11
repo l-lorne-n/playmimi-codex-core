@@ -1145,7 +1145,7 @@ const npc = sdk.createNPCClient({
 | 大型结构化数据 | IndexedDB \`data\` store | 地图数据、物品栏 |
 
 ## IndexedDB 使用方法
-- 数据库名：\`playmimi_save\`，版本：1
+- 数据库名：\`mimo_save\`，版本：1
 - Object stores：\`data\`（游戏数据）、\`assets\`（图片缓存）
 - **访问 IndexedDB 前必须 \`await window._pms_idbReady\`** — 确保数据恢复完成
 
@@ -1154,7 +1154,7 @@ const npc = sdk.createNPCClient({
 async function getOrGenerateImage(key, prompt) {
   await window._pms_idbReady;
   const db = await new Promise((resolve, reject) => {
-    const req = indexedDB.open('playmimi_save', 1);
+    const req = indexedDB.open('mimo_save', 1);
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
   });
@@ -1186,7 +1186,7 @@ async function getOrGenerateImage(key, prompt) {
 6. **错误处理** - 添加适当的加载状态和错误消息
 7. **代码注释** - 关键逻辑应有清晰注释
 8. **禁止占位符** - 绝不使用占位图像或 "TODO" 注释。使用 generateImage 创建真实图像，并立即在代码中使用返回的路径。
-9. **游戏存档系统** - 小数据（分数、设置）使用 localStorage，大数据（AI 图片、地图）使用 IndexedDB（\`playmimi_save\`）。访问 IndexedDB 前必须 \`await window._pms_idbReady\`。使用先查缓存再生成模式避免重复生成已缓存的图片。
+9. **游戏存档系统** - 小数据（分数、设置）使用 localStorage，大数据（AI 图片、地图）使用 IndexedDB（\`mimo_save\`）。访问 IndexedDB 前必须 \`await window._pms_idbReady\`。使用先查缓存再生成模式避免重复生成已缓存的图片。
 ${conventionVer && conventionVer >= 2 ? `
 # TypeScript 项目规范 (v2)
 

@@ -39,8 +39,8 @@ export async function POST(request: Request) {
         userId,
         packageId,
         customAmount,
-        isChinaUser: false, // playmimi 暂不支持中国支付方式
-        returnUrl: `${process.env.NEXT_PUBLIC_APP_URL || 'https://playmimi.com'}/payment/success`,
+        isChinaUser: false, // mimo 暂不支持中国支付方式
+        returnUrl: `${process.env.NEXT_PUBLIC_APP_URL || 'https://playmimo.com'}/payment/success`,
       }),
     })
 

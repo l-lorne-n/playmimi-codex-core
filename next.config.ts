@@ -27,7 +27,7 @@ export default withSentryConfig(withWorkflow(withNextIntl(nextConfig)), {
 
   org: "playkit-ai",
 
-  project: "playmimi",
+  project: "mimo",
 
   // Only print logs for uploading source maps in CI
   silent: !process.env.CI,

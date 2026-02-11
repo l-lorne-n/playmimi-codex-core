@@ -573,21 +573,21 @@ export default function HomePage() {
                   {displayedProjects.map((project) => (
                     <div
                       key={project.id}
-                      className="group flex items-center gap-1 px-2 py-1 rounded-md cursor-pointer hover:bg-foreground/[0.05] transition-colors"
+                      className="group relative px-2 py-1 rounded-md cursor-pointer hover:bg-foreground/[0.05] transition-colors"
                     >
                       <button
                         onClick={() => {
                           router.push(`/project/${project.id}`);
                           setMobileMenuOpen(false);
                         }}
-                        className="flex-1 flex items-center gap-2 py-2 md:py-1 text-sm text-foreground text-left min-w-0 overflow-hidden"
+                        className="w-full flex items-center gap-2 py-2 md:py-1 pr-6 text-sm text-foreground text-left min-w-0 overflow-hidden"
                       >
                         <MessageSquare className="h-4 w-4 flex-shrink-0 opacity-50" />
                         <span className="truncate">{project.title}</span>
                       </button>
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
-                          <button className="flex-shrink-0 p-2 md:p-1 rounded opacity-100 md:opacity-0 group-hover:opacity-100 hover:bg-accent transition-opacity">
+                          <button className="absolute right-1 top-1/2 -translate-y-1/2 p-2 md:p-1 rounded opacity-100 md:opacity-0 group-hover:opacity-100 hover:bg-accent transition-opacity">
                             <MoreHorizontal className="h-4 w-4 text-muted-foreground" />
                           </button>
                         </DropdownMenuTrigger>

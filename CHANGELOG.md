@@ -1,16 +1,16 @@
-# PlayMimi (Mimo) — Retrospective Changelog
+# Mimo (Mimo) — Retrospective Changelog
 
-> **Project:** PlayMimi (Mimo) — AI-Native Game Creation Platform
+> **Project:** Mimo (Mimo) — AI-Native Game Creation Platform
 > **Timeline:** January 26 – 29, 2026 (~75 hours)
 > **Total Commits:** 146
-> **Author:** PlayMimi Team (human + AI pair programming)
+> **Author:** Mimo Team (human + AI pair programming)
 > **Stack:** Next.js 16 · React 19 · Workflow DevKit · Vercel Blob · Neon Postgres · Clerk · PlayKit SDK · Sandpack · Stripe
-> **Repository:** `playmimi`
+> **Repository:** `mimo`
 
-> **项目:** PlayMimi (Mimo) — AI 原生游戏创作平台
+> **项目:** Mimo (Mimo) — AI 原生游戏创作平台
 > **时间线:** 2026年1月26日至29日（约75小时）
 > **总提交数:** 146
-> **作者:** PlayMimi 团队（人机结对编程）
+> **作者:** Mimo 团队（人机结对编程）
 > **技术栈:** Next.js 16 · React 19 · Workflow DevKit · Vercel Blob · Neon Postgres · Clerk · PlayKit SDK · Sandpack · Stripe
 
 ---
@@ -25,9 +25,9 @@ This document is bilingual: each section provides an **English** paragraph first
 
 ## Section 0: Project Summary / 项目概述
 
-PlayMimi (branded as "Mimo") is a serverless AI-native game creation platform built in a 72-hour sprint. Users chat with an AI agent named Mimo to design, code, and publish browser-based games — all without writing code themselves. The platform combines a resumable workflow engine, a virtual file system on Vercel Blob, multi-model AI support (Gemini 3 Flash/Pro, Claude Opus 4.5), real-time game preview via Sandpack, and a full publish-to-play pipeline with cover generation, content moderation, and social features.
+Mimo (branded as "Mimo") is a serverless AI-native game creation platform built in a 72-hour sprint. Users chat with an AI agent named Mimo to design, code, and publish browser-based games — all without writing code themselves. The platform combines a resumable workflow engine, a virtual file system on Vercel Blob, multi-model AI support (Gemini 3 Flash/Pro, Claude Opus 4.5), real-time game preview via Sandpack, and a full publish-to-play pipeline with cover generation, content moderation, and social features.
 
-PlayMimi（品牌名 "Mimo"）是一个在72小时冲刺中构建的无服务器 AI 原生游戏创作平台。用户通过与名为 Mimo 的 AI 智能体对话来设计、编码和发布浏览器游戏——完全无需自己编写代码。平台结合了可恢复的工作流引擎、基于 Vercel Blob 的虚拟文件系统、多模型 AI 支持（Gemini 3 Flash/Pro、Claude Opus 4.5）、通过 Sandpack 实现的实时游戏预览，以及包含封面生成、内容审核和社交功能的完整发布流水线。
+Mimo（品牌名 "Mimo"）是一个在72小时冲刺中构建的无服务器 AI 原生游戏创作平台。用户通过与名为 Mimo 的 AI 智能体对话来设计、编码和发布浏览器游戏——完全无需自己编写代码。平台结合了可恢复的工作流引擎、基于 Vercel Blob 的虚拟文件系统、多模型 AI 支持（Gemini 3 Flash/Pro、Claude Opus 4.5）、通过 Sandpack 实现的实时游戏预览，以及包含封面生成、内容审核和社交功能的完整发布流水线。
 
 ---
 
@@ -208,15 +208,15 @@ The virtual filesystem uses copy-on-write semantics with lazy version creation. 
 **提交数:** 4
 **关键决策:** 项目脚手架、规划文档、初始全栈骨架
 
-This phase bootstrapped the entire project from zero. The first commit scaffolded a Next.js app with an extensive set of pre-built UI components (ai-elements, Radix UI). Planning documents (`plan.md`, `followup.md`, `reply_playmimi.md`) captured the product vision and stakeholder requirements. The fourth commit (`a145741`) was the "big bang" — it introduced the complete initial architecture: database schema with Drizzle ORM, Vercel Blob storage layer, AI agent tools, the chat workflow skeleton, system prompt, all core UI components (ChatWindow, GamePreview, PlayKitAuthProvider), API routes for chat and project CRUD, Clerk authentication middleware, and Sentry error tracking setup.
+This phase bootstrapped the entire project from zero. The first commit scaffolded a Next.js app with an extensive set of pre-built UI components (ai-elements, Radix UI). Planning documents (`plan.md`, `followup.md`, `reply_mimo.md`) captured the product vision and stakeholder requirements. The fourth commit (`a145741`) was the "big bang" — it introduced the complete initial architecture: database schema with Drizzle ORM, Vercel Blob storage layer, AI agent tools, the chat workflow skeleton, system prompt, all core UI components (ChatWindow, GamePreview, PlayKitAuthProvider), API routes for chat and project CRUD, Clerk authentication middleware, and Sentry error tracking setup.
 
-此阶段从零开始启动了整个项目。首次提交搭建了一个 Next.js 应用，附带大量预构建的 UI 组件（ai-elements、Radix UI）。规划文档（`plan.md`、`followup.md`、`reply_playmimi.md`）记录了产品愿景和利益相关者需求。第四次提交（`a145741`）是"大爆炸"——它引入了完整的初始架构：Drizzle ORM 数据库模式、Vercel Blob 存储层、AI 智能体工具、聊天工作流骨架、系统提示词、所有核心 UI 组件（ChatWindow、GamePreview、PlayKitAuthProvider）、聊天和项目 CRUD 的 API 路由、Clerk 身份验证中间件，以及 Sentry 错误追踪配置。
+此阶段从零开始启动了整个项目。首次提交搭建了一个 Next.js 应用，附带大量预构建的 UI 组件（ai-elements、Radix UI）。规划文档（`plan.md`、`followup.md`、`reply_mimo.md`）记录了产品愿景和利益相关者需求。第四次提交（`a145741`）是"大爆炸"——它引入了完整的初始架构：Drizzle ORM 数据库模式、Vercel Blob 存储层、AI 智能体工具、聊天工作流骨架、系统提示词、所有核心 UI 组件（ChatWindow、GamePreview、PlayKitAuthProvider）、聊天和项目 CRUD 的 API 路由、Clerk 身份验证中间件，以及 Sentry 错误追踪配置。
 
 | # | Hash | Time | EN Description | ZH 描述 | Key Files |
 |---|------|------|---------------|---------|-----------|
 | 1 | `65813f5` | Jan 26 17:17 | Initial commit — Next.js scaffold with ai-elements & Radix UI components | 初始提交——Next.js 脚手架，含 ai-elements 和 Radix UI 组件 | `app/`, `components/`, `package.json` |
 | 2 | `02e8595` | Jan 26 17:20 | Planning documents: product vision & technical plan | 规划文档：产品愿景与技术方案 | `plan.md`, `followup.md` |
-| 3 | `d104601` | Jan 26 19:40 | Stakeholder reply document | 利益相关者回复文档 | `reply_playmimi.md` |
+| 3 | `d104601` | Jan 26 19:40 | Stakeholder reply document | 利益相关者回复文档 | `reply_mimo.md` |
 | 4 | `a145741` | Jan 26 20:12 | Full initial implementation: DB schema, blob storage, agent tools, chat workflow, system prompt, UI, API routes, auth, Sentry | 完整初始实现：数据库模式、Blob 存储、智能体工具、聊天工作流、系统提示词、UI、API 路由、认证、Sentry | `lib/agent/`, `lib/db/`, `lib/blob/`, `app/api/`, `components/`, `middleware.ts` |
 
 **Architecture decisions:**
@@ -493,27 +493,27 @@ The final phase focused on UX polish and production resilience. A dark/light the
 
 ### 3.1 `"use workflow"` / `"use step"` Paradigm
 
-The Workflow DevKit's directive-based paradigm was the backbone of PlayMimi's reliability. By annotating the main chat function with `"use workflow"` and each side-effecting operation (file writes, DB inserts, billing calls) with `"use step"`, the system gained automatic retry on transient failures and full resumability from the last completed step. This meant that even if Vercel's serverless function timed out mid-generation, the client could reconnect and the workflow would continue from where it left off — no duplicate writes, no lost billing records.
+The Workflow DevKit's directive-based paradigm was the backbone of Mimo's reliability. By annotating the main chat function with `"use workflow"` and each side-effecting operation (file writes, DB inserts, billing calls) with `"use step"`, the system gained automatic retry on transient failures and full resumability from the last completed step. This meant that even if Vercel's serverless function timed out mid-generation, the client could reconnect and the workflow would continue from where it left off — no duplicate writes, no lost billing records.
 
-Workflow DevKit 基于指令的范式是 PlayMimi 可靠性的基石。通过用 `"use workflow"` 标注主聊天函数，用 `"use step"` 标注每个有副作用的操作（文件写入、数据库插入、计费调用），系统获得了瞬时故障自动重试和从最后完成步骤的完全恢复能力。这意味着即使 Vercel 的无服务器函数在生成过程中超时，客户端也可以重新连接，工作流会从中断处继续——不会重复写入，不会丢失计费记录。
+Workflow DevKit 基于指令的范式是 Mimo 可靠性的基石。通过用 `"use workflow"` 标注主聊天函数，用 `"use step"` 标注每个有副作用的操作（文件写入、数据库插入、计费调用），系统获得了瞬时故障自动重试和从最后完成步骤的完全恢复能力。这意味着即使 Vercel 的无服务器函数在生成过程中超时，客户端也可以重新连接，工作流会从中断处继续——不会重复写入，不会丢失计费记录。
 
 ### 3.2 Virtual Filesystem on Vercel Blob
 
-Instead of storing game files in a database or a Git repository, PlayMimi uses Vercel Blob as a virtual filesystem with the path convention `projects/{id}/v{n}/{path}`. The `copyVersion()` function implements copy-on-write semantics: when the agent first writes a file in a conversation turn, `ensureNewVersion()` copies all files from the current version to a new version number, then all subsequent writes within that turn target the new version. This lazy creation approach means read-only interactions (where the agent only reads files or answers questions) don't create unnecessary version snapshots.
+Instead of storing game files in a database or a Git repository, Mimo uses Vercel Blob as a virtual filesystem with the path convention `projects/{id}/v{n}/{path}`. The `copyVersion()` function implements copy-on-write semantics: when the agent first writes a file in a conversation turn, `ensureNewVersion()` copies all files from the current version to a new version number, then all subsequent writes within that turn target the new version. This lazy creation approach means read-only interactions (where the agent only reads files or answers questions) don't create unnecessary version snapshots.
 
-PlayMimi 没有将游戏文件存储在数据库或 Git 仓库中，而是使用 Vercel Blob 作为虚拟文件系统，路径约定为 `projects/{id}/v{n}/{path}`。`copyVersion()` 函数实现了写时复制语义：当智能体在对话回合中首次写入文件时，`ensureNewVersion()` 将当前版本的所有文件复制到新版本号，然后该回合内的所有后续写入都指向新版本。这种延迟创建方式意味着只读交互（智能体仅读取文件或回答问题）不会创建不必要的版本快照。
+Mimo 没有将游戏文件存储在数据库或 Git 仓库中，而是使用 Vercel Blob 作为虚拟文件系统，路径约定为 `projects/{id}/v{n}/{path}`。`copyVersion()` 函数实现了写时复制语义：当智能体在对话回合中首次写入文件时，`ensureNewVersion()` 将当前版本的所有文件复制到新版本号，然后该回合内的所有后续写入都指向新版本。这种延迟创建方式意味着只读交互（智能体仅读取文件或回答问题）不会创建不必要的版本快照。
 
 ### 3.3 Multi-Agent Tool Architecture
 
-PlayMimi implements a hierarchical agent system where the main conversation agent can delegate to 5 specialized sub-agents via tool calls: `game_design`, `architect`, `art_design`, `character_design`, and `prompt_engineering`. Each sub-agent is a lightweight `generateText()` call to Gemini Flash that produces a `.mimo/*.md` markdown document (e.g., `.mimo/game-design.md`, `.mimo/architecture.md`). The main agent then uses these design documents as context when writing actual code files. This "plan-then-code" pattern significantly improves code quality for complex game projects.
+Mimo implements a hierarchical agent system where the main conversation agent can delegate to 5 specialized sub-agents via tool calls: `game_design`, `architect`, `art_design`, `character_design`, and `prompt_engineering`. Each sub-agent is a lightweight `generateText()` call to Gemini Flash that produces a `.mimo/*.md` markdown document (e.g., `.mimo/game-design.md`, `.mimo/architecture.md`). The main agent then uses these design documents as context when writing actual code files. This "plan-then-code" pattern significantly improves code quality for complex game projects.
 
-PlayMimi 实现了一个层次化的智能体系统，主对话智能体可以通过工具调用委派给5个专门的子智能体：`game_design`、`architect`、`art_design`、`character_design` 和 `prompt_engineering`。每个子智能体是一个轻量级的 `generateText()` 调用（使用 Gemini Flash），产出 `.mimo/*.md` 格式的 Markdown 文档（如 `.mimo/game-design.md`、`.mimo/architecture.md`）。然后主智能体在编写实际代码文件时使用这些设计文档作为上下文。这种"先规划后编码"的模式显著提升了复杂游戏项目的代码质量。
+Mimo 实现了一个层次化的智能体系统，主对话智能体可以通过工具调用委派给5个专门的子智能体：`game_design`、`architect`、`art_design`、`character_design` 和 `prompt_engineering`。每个子智能体是一个轻量级的 `generateText()` 调用（使用 Gemini Flash），产出 `.mimo/*.md` 格式的 Markdown 文档（如 `.mimo/game-design.md`、`.mimo/architecture.md`）。然后主智能体在编写实际代码文件时使用这些设计文档作为上下文。这种"先规划后编码"的模式显著提升了复杂游戏项目的代码质量。
 
 ### 3.4 Bilingual System Prompt Strategy
 
-Rather than using template interpolation (e.g., `{t('instruction.writeFile')}`), PlayMimi maintains entirely separate system prompt files: `lib/agent/system-prompt/en.ts` and `lib/agent/system-prompt/zh-CN.ts`. Each file exports a complete system prompt function that returns a fully-formed prompt string in its target language. This approach was chosen because AI model behavior is highly sensitive to prompt phrasing and context flow — a mechanically translated prompt performs worse than a natively written one. The prompt files are selected at runtime based on the user's locale detected via `next-intl`.
+Rather than using template interpolation (e.g., `{t('instruction.writeFile')}`), Mimo maintains entirely separate system prompt files: `lib/agent/system-prompt/en.ts` and `lib/agent/system-prompt/zh-CN.ts`. Each file exports a complete system prompt function that returns a fully-formed prompt string in its target language. This approach was chosen because AI model behavior is highly sensitive to prompt phrasing and context flow — a mechanically translated prompt performs worse than a natively written one. The prompt files are selected at runtime based on the user's locale detected via `next-intl`.
 
-PlayMimi 没有使用模板插值（如 `{t('instruction.writeFile')}`），而是维护完全独立的系统提示词文件：`lib/agent/system-prompt/en.ts` 和 `lib/agent/system-prompt/zh-CN.ts`。每个文件导出一个完整的系统提示词函数，返回目标语言的完整提示词字符串。选择这种方式是因为 AI 模型行为对提示词措辞和上下文流高度敏感——机械翻译的提示词效果不如原生编写的。提示词文件在运行时根据通过 `next-intl` 检测的用户语言环境来选择。
+Mimo 没有使用模板插值（如 `{t('instruction.writeFile')}`），而是维护完全独立的系统提示词文件：`lib/agent/system-prompt/en.ts` 和 `lib/agent/system-prompt/zh-CN.ts`。每个文件导出一个完整的系统提示词函数，返回目标语言的完整提示词字符串。选择这种方式是因为 AI 模型行为对提示词措辞和上下文流高度敏感——机械翻译的提示词效果不如原生编写的。提示词文件在运行时根据通过 `next-intl` 检测的用户语言环境来选择。
 
 ### 3.5 Sandpack as Game Runtime + Error Reporter
 
@@ -764,7 +764,7 @@ Privacy control: allows published games to be unlisted (accessible via URL but n
 ## Section 8: File Tree Overview / 文件树概览
 
 ```
-playmimi/
+mimo/
 ├── app/                              # Next.js App Router pages & API routes
 │   ├── api/
 │   │   ├── chat/

@@ -1,4 +1,4 @@
-# PlayMimi MVP 产品计划（技术评审后更新版）
+# Mimo MVP 产品计划（技术评审后更新版）
 
 ## 产品定位
 
@@ -37,23 +37,23 @@
 
 ### 用户产出物
 
-- **创作阶段**：在 PlayMimi 编辑器中实时预览
+- **创作阶段**：在 Mimo 编辑器中实时预览
 - **发布后**（MVP 暂不实现）：
-  - 托管链接：`playmimi.com/play/{projectId}`
+  - 托管链接：`mimo.com/play/{projectId}`
   - 导出 HTML：下载完整游戏文件，可自行部署
 
 ---
 
 ## 竞品分析
 
-| 产品 | 定位 | 优势 | 劣势 | PlayMimi 差异化 |
+| 产品 | 定位 | 优势 | 劣势 | Mimo 差异化 |
 |------|------|------|------|----------------|
 | V0 | 生成 React 组件/网页 | 生态成熟、质量高 | 面向开发者，不针对游戏 | 专注游戏 + PlayKit SDK |
 | Bolt.new | 全栈应用生成 | 功能强大 | 复杂度高，非游戏场景 | 游戏专用 + AI 原生能力 |
 | Replit Agent | 代码生成 + 部署 | 完整开发环境 | 需要编程知识 | 零代码、对话驱动 |
 | Rosebud | AI 游戏生成 | 专注游戏 | 偏向 2D 像素游戏 | AI 原生玩法、文游场景 |
 
-**PlayMimi 的独特价值**：
+**Mimo 的独特价值**：
 1. **专注 AI 原生游戏**：不是"能做游戏"，而是"专门做 AI 驱动的游戏"
 2. **PlayKit SDK 集成**：内置 NPC 对话、图像生成等 AI 能力，无需额外配置
 3. **文游/RP 场景优化**：针对故事驱动、对话驱动的游戏类型优化
@@ -64,22 +64,22 @@
 
 ### MVP 阶段：共享 PlayKit 域名
 
-**部署域名**：`playmimi.playkit.ai`
+**部署域名**：`mimo.playkit.ai`
 
 **认证方案**：共享 PlayKit 的 Clerk 认证（Satellite Domain 模式）
 
 ```mermaid
 sequenceDiagram
     participant User
-    participant PlayMimi as PlayMimi<br/>playmimi.playkit.ai
+    participant Mimo as Mimo<br/>mimo.playkit.ai
     participant PlayKit as PlayKit API
 
-    User->>PlayMimi: 访问
-    PlayMimi->>PlayMimi: Clerk 登录（PlayKit Clerk）
-    PlayMimi->>PlayKit: POST /api/auth/get-player-global-token<br/>Authorization: Bearer {clerkToken}
-    PlayKit-->>PlayMimi: { globalToken, userId }
-    PlayMimi->>PlayMimi: localStorage shared_token = globalToken
-    Note over PlayMimi: SDK 自动使用 shared_token
+    User->>Mimo: 访问
+    Mimo->>Mimo: Clerk 登录（PlayKit Clerk）
+    Mimo->>PlayKit: POST /api/auth/get-player-global-token<br/>Authorization: Bearer {clerkToken}
+    PlayKit-->>Mimo: { globalToken, userId }
+    Mimo->>Mimo: localStorage shared_token = globalToken
+    Note over Mimo: SDK 自动使用 shared_token
 ```
 
 **优势**：
@@ -91,8 +91,8 @@ sequenceDiagram
 **PlayKit 侧需配置**：
 | 配置项 | 说明 | 状态 |
 |--------|------|------|
-| Clerk Satellite Domain | 在 Clerk Dashboard 添加 `playmimi.playkit.ai` | 待配置 |
-| DNS 配置 | 指向 PlayMimi 服务（Vercel） | 待配置 |
+| Clerk Satellite Domain | 在 Clerk Dashboard 添加 `mimo.playkit.ai` | 待配置 |
+| DNS 配置 | 指向 Mimo 服务（Vercel） | 待配置 |
 | Game ID | MVP 统一使用的 gameId | 待提供 |
 
 **环境变量（MVP）**：
@@ -167,7 +167,7 @@ export function PlayKitAuthProvider({ children }: { children: React.ReactNode })
 
 ### 后续阶段：独立域名（可选）
 
-如需迁移到独立域名（如 `playmimi.com`），需要：
+如需迁移到独立域名（如 `mimo.com`），需要：
 
 1. **配置独立 Clerk**
    - 创建新的 Clerk Application
@@ -248,7 +248,7 @@ graph TB
 | 文件存储 | Vercel Blob | 游戏代码托管 |
 | 游戏预览 | Sandpack | CodeSandbox 开源组件，内置 console |
 | 图像生成 | google/gemini-2.5-flash-image via AI Gateway | 不用 generateImage |
-| 部署域名 | `playmimi.playkit.ai` | MVP 使用 PlayKit 子域名 |
+| 部署域名 | `mimo.playkit.ai` | MVP 使用 PlayKit 子域名 |
 | Workflow DevKit | **使用** | 实现可恢复流、断线重连、工具自动重试 |
 
 ---
@@ -308,7 +308,7 @@ MVP 使用完整快照方案，简单但有成本风险。后续可迁移到**�
 ```mermaid
 flowchart TB
     subgraph systemPrompt [System Prompt 构成]
-        A[1. 角色定义: PlayMimi 游戏开发助手]
+        A[1. 角色定义: Mimo 游戏开发助手]
         B[2. PlayKit SDK 文档摘要 - 硬编码]
         C[3. PlayKit 配置: gameId + 可用模型 - 硬编码]
         D[4. PlayKit Agent Rule - 硬编码]
@@ -326,7 +326,7 @@ flowchart TB
 
 ```markdown
 # 角色定义
-你是 PlayMimi，一个 AI 游戏开发助手。你帮助用户创建基于 PlayKit SDK 的 HTML 游戏。
+你是 Mimo，一个 AI 游戏开发助手。你帮助用户创建基于 PlayKit SDK 的 HTML 游戏。
 
 # PlayKit SDK 文档（MVP: 硬编码，后续可从 API 获取）
 {HARDCODED_PLAYKIT_DOCUMENTATION}
@@ -540,7 +540,7 @@ interface ToolCall {
 ## 文件结构
 
 ```
-playmimi/
+mimo/
 ├── app/
 │   ├── layout.tsx                 # ClerkProvider + 全局布局
 │   ├── page.tsx                   # 首页
@@ -658,7 +658,7 @@ MVP 完成后，用户应该能够：
     console[type] = function(...args) {
       originalConsole[type](...args);
       parent.postMessage({
-        type: 'playmimi-console',
+        type: 'mimo-console',
         method: type,
         args: args.map(arg => 
           typeof arg === 'object' ? JSON.stringify(arg) : String(arg)
@@ -670,7 +670,7 @@ MVP 完成后，用户应该能够：
   
   window.onerror = function(msg, url, line, col) {
     parent.postMessage({
-      type: 'playmimi-console',
+      type: 'mimo-console',
       method: 'error',
       args: [`${msg} at line ${line}:${col}`],
       timestamp: Date.now()
@@ -679,7 +679,7 @@ MVP 完成后，用户应该能够：
   
   window.onunhandledrejection = function(event) {
     parent.postMessage({
-      type: 'playmimi-console',
+      type: 'mimo-console',
       method: 'error',
       args: [`Unhandled Promise: ${event.reason}`],
       timestamp: Date.now()
@@ -855,7 +855,7 @@ flowchart LR
 ```javascript
 sdk.on('error', (error) => {
   parent.postMessage({
-    type: 'playmimi-sdk-error',
+    type: 'mimo-sdk-error',
     error: error.message
   }, '*');
 });
@@ -905,11 +905,11 @@ sdk.on('error', (error) => {
 ### PlayKit 集成
 **等待 PlayKit 团队**：
 - [ ] Clerk Satellite Domain 配置完成
-- [ ] DNS 配置完成（`playmimi.playkit.ai` → Vercel）
+- [ ] DNS 配置完成（`mimo.playkit.ai` → Vercel）
 - [ ] 获取 MVP 统一 Game ID
 - [ ] 获取 Clerk Publishable Key
 
-**PlayMimi 侧实现**：
+**Mimo 侧实现**：
 - [ ] 实现 `lib/playkit/auth.ts`：Clerk token 换取 player token
 - [ ] 实现 `PlayKitAuthProvider` 组件：登录后自动获取 token
 - [ ] 获取并硬编码 SDK 文档（从 `https://docs.playkit.ai/llms.mdx/en/javascript/vibe-coding`）

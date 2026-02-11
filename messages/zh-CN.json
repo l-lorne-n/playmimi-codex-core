@@ -310,12 +310,6 @@
     "connected": "已连接",
     "disconnect": "断开连接",
     "disconnectConfirm": "确定断开 GitHub 连接？仓库配置将保留。",
-    "enterPAT": "个人访问令牌",
-    "patPlaceholder": "github_pat_...",
-    "patHint": "创建精细化令牌，需要 \"Contents\" 读写权限。",
-    "createToken": "在 GitHub 上创建令牌",
-    "connecting": "连接中...",
-    "invalidToken": "令牌无效，请检查后重试。",
     "repoLabel": "仓库",
     "repoPlaceholder": "用户名/仓库名",
     "repoHint": "例如 username/my-game",
@@ -329,8 +323,8 @@
     "pushFailed": "推送失败",
     "retry": "重试",
     "lastPushed": "上次推送：v{version}",
-    "tokenExpired": "令牌已过期，请重新连接。",
-    "noPermission": "无推送权限，请检查令牌。",
+    "tokenExpired": "GitHub 授权已过期，请重新连接。",
+    "noPermission": "无推送权限，请重新授权。",
     "changeRepo": "修改"
   },
   "credits": {

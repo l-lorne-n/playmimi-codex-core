@@ -5,14 +5,6 @@ import { useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import {
   Github,
   CheckCircle2,
   XCircle,
@@ -40,20 +32,15 @@ interface PushResult {
 
 export function GitHubSection({ projectId, currentVersion }: GitHubSectionProps) {
   const t = useTranslations('github');
-  const tc = useTranslations('common');
 
   const [status, setStatus] = useState<'loading' | 'disconnected' | 'connected'>('loading');
   const [username, setUsername] = useState<string | null>(null);
   const [repo, setRepo] = useState<string | null>(null);
   const [repoInput, setRepoInput] = useState('');
   const [lastPushedVersion, setLastPushedVersion] = useState<number | null>(null);
-  const [connectDialogOpen, setConnectDialogOpen] = useState(false);
-  const [patInput, setPatInput] = useState('');
-  const [isConnecting, setIsConnecting] = useState(false);
   const [isSavingRepo, setIsSavingRepo] = useState(false);
   const [isPushing, setIsPushing] = useState(false);
   const [pushResult, setPushResult] = useState<PushResult | null>(null);
-  const [connectError, setConnectError] = useState<string | null>(null);
   const [repoError, setRepoError] = useState<string | null>(null);
   const [isEditingRepo, setIsEditingRepo] = useState(false);
 
@@ -96,33 +83,11 @@ export function GitHubSection({ projectId, currentVersion }: GitHubSectionProps)
     load();
   }, [loadRepoConfig]);
 
-  async function handleConnect() {
-    if (!patInput.trim()) return;
-    setIsConnecting(true);
-    setConnectError(null);
-
-    try {
-      const res = await fetch('/api/github/connect', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ token: patInput.trim() }),
-      });
-      const data = await res.json();
-
-      if (res.ok) {
-        setUsername(data.username);
-        setStatus('connected');
-        setConnectDialogOpen(false);
-        setPatInput('');
-        await loadRepoConfig();
-      } else {
-        setConnectError(t('invalidToken'));
-      }
-    } catch {
-      setConnectError(t('invalidToken'));
-    } finally {
-      setIsConnecting(false);
-    }
+  function handleConnect() {
+    // Redirect to GitHub OAuth flow, passing current page as redirect target
+    window.location.href =
+      '/api/github/authorize?redirect_to=' +
+      encodeURIComponent(window.location.pathname);
   }
 
   async function handleDisconnect() {
@@ -204,81 +169,17 @@ export function GitHubSection({ projectId, currentVersion }: GitHubSectionProps)
   // Disconnected state
   if (status === 'disconnected') {
     return (
-      <>
-        <div className="px-3 py-2.5">
-          <Button
-            variant="ghost"
-            size="sm"
-            className="h-6 text-[10px] px-2 text-muted-foreground"
-            onClick={() => setConnectDialogOpen(true)}
-          >
-            <Github className="h-3.5 w-3.5 mr-1.5" />
-            {t('connectGitHub')}
-          </Button>
-        </div>
-
-        <Dialog open={connectDialogOpen} onOpenChange={setConnectDialogOpen}>
-          <DialogContent className="sm:max-w-md">
-            <DialogHeader>
-              <DialogTitle>{t('connectGitHub')}</DialogTitle>
-              <DialogDescription>{t('patHint')}</DialogDescription>
-            </DialogHeader>
-            <div className="space-y-3">
-              <div>
-                <label className="text-xs font-medium text-foreground mb-1.5 block">
-                  {t('enterPAT')}
-                </label>
-                <Input
-                  type="password"
-                  placeholder={t('patPlaceholder')}
-                  value={patInput}
-                  onChange={(e) => setPatInput(e.target.value)}
-                  onKeyDown={(e) => e.key === 'Enter' && handleConnect()}
-                />
-              </div>
-              <a
-                href="https://github.com/settings/personal-access-tokens/new"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-xs text-blue-500 hover:underline inline-flex items-center gap-1"
-              >
-                {t('createToken')}
-                <ExternalLink className="h-3 w-3" />
-              </a>
-              {connectError && (
-                <p className="text-xs text-destructive">{connectError}</p>
-              )}
-            </div>
-            <DialogFooter>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  setConnectDialogOpen(false);
-                  setPatInput('');
-                  setConnectError(null);
-                }}
-              >
-                {tc('cancel')}
-              </Button>
-              <Button
-                size="sm"
-                onClick={handleConnect}
-                disabled={!patInput.trim() || isConnecting}
-              >
-                {isConnecting ? (
-                  <>
-                    <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" />
-                    {t('connecting')}
-                  </>
-                ) : (
-                  t('connectGitHub')
-                )}
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
-      </>
+      <div className="px-3 py-2.5">
+        <Button
+          variant="ghost"
+          size="sm"
+          className="h-6 text-[10px] px-2 text-muted-foreground"
+          onClick={handleConnect}
+        >
+          <Github className="h-3.5 w-3.5 mr-1.5" />
+          {t('connectGitHub')}
+        </Button>
+      </div>
     );
   }
 

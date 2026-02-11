@@ -2,14 +2,14 @@ import { INDEXEDDB_SYNC_MESSAGE_TYPE } from './constants';
 
 /**
  * 生成 IndexedDB 恢复脚本。
- * 打开/创建 playmimi_save 数据库（version=1，含 data 和 assets 两个 object store），
+ * 打开/创建 mimo_save 数据库（version=1，含 data 和 assets 两个 object store），
  * 将之前保存的快照写回，完成后通过 window._pms_idbReady resolve。
  * IndexedDB 不可用时直接 resolve（优雅降级）。
  */
 export function buildIDBRestoreScript(savedIDBData: string | null): string {
   const snapshotStr = savedIDBData ? JSON.stringify(savedIDBData) : 'null';
 
-  return `// PlayMimi IDB Restore
+  return `// Mimo IDB Restore
 (function() {
   var _pms_idbResolve;
   window._pms_idbReady = new Promise(function(resolve) { _pms_idbResolve = resolve; });
@@ -17,7 +17,7 @@ export function buildIDBRestoreScript(savedIDBData: string | null): string {
   if (typeof indexedDB === 'undefined') { _pms_idbResolve(); return; }
 
   try {
-    var req = indexedDB.open('playmimi_save', 1);
+    var req = indexedDB.open('mimo_save', 1);
 
     req.onupgradeneeded = function() {
       var db = req.result;
@@ -70,7 +70,7 @@ export function buildIDBRestoreScript(savedIDBData: string | null): string {
  * 通过简单 hash 对比检测变化，有变化时 postMessage 给宿主。
  */
 export function buildIDBSyncScript(): string {
-  return `// PlayMimi IDB Sync
+  return `// Mimo IDB Sync
 (function() {
   if (typeof indexedDB === 'undefined' || typeof window === 'undefined') return;
 
@@ -107,7 +107,7 @@ export function buildIDBSyncScript(): string {
 
   function _pms_pollIDB() {
     try {
-      var req = indexedDB.open('playmimi_save', 1);
+      var req = indexedDB.open('mimo_save', 1);
       req.onsuccess = function() {
         var db = req.result;
 

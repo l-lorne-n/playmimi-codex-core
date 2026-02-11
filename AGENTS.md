@@ -1,8 +1,8 @@
-# AGENT.md — playmimi (闭源云端版)
+# AGENT.md — mimo (闭源云端版)
 
 ## 项目定位
 
-本项目 `playmimi` 是 **闭源云端版**，部署于 Vercel，使用以下核心技术栈：
+本项目 `mimo` 是 **闭源云端版**，部署于 Vercel，使用以下核心技术栈：
 
 - **框架**: Next.js
 - **数据库**: PostgreSQL (Neon Serverless)
@@ -12,9 +12,9 @@
 
 本项目 **不** 支持 SQLite，**不** 支持 Better Auth。不要花费精力在这两者上，专注于云端版本的稳定性和功能开发。
 
-## 开源版 (`../playmimi_open`)
+## 开源版 (`../mimo_open`)
 
-`playmimi_open` 是本项目的 **开源版本**，技术栈有所不同：
+`mimo_open` 是本项目的 **开源版本**，技术栈有所不同：
 
 - **框架**: Nitro + Hono
 - **数据库**: 支持 SQLite + PostgreSQL (多 dialect)
@@ -23,8 +23,8 @@
 
 ## 开发工作流
 
-1. **所有新功能、新界面、新特性，均需要在本项目 (`playmimi`) 中先行实现和验证。**
-2. 功能稳定后，通过 **cherry-pick** 的方式移植到开源版 (`playmimi_open`) 中。
+1. **所有新功能、新界面、新特性，均需要在本项目 (`mimo`) 中先行实现和验证。**
+2. 功能稳定后，通过 **cherry-pick** 的方式移植到开源版 (`mimo_open`) 中。
 3. 移植时需注意技术栈差异（Next.js → Nitro+Hono，Clerk → Better Auth，PostgreSQL-only → 多 dialect）。
 
 ## 注意事项

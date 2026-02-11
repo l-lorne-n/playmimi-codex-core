@@ -1067,6 +1067,7 @@ if (typeof localStorage !== 'undefined') {
                 }
                 setTimeout(async () => {
                   await loadProject();
+                  loadSidebarProjects();
                   // Run tsc-check for convention v2+ projects
                   if (project && (project.conventionVer ?? 1) >= 2 && project.currentVersion > 0) {
                     setIsTscChecking(true);

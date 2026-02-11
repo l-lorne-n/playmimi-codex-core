@@ -99,7 +99,7 @@ export function ProjectsPanel({
               <div
                 key={proj.id}
                 className={cn(
-                  "group flex items-center gap-1 px-2 py-1 rounded-md overflow-hidden",
+                  "group relative px-2 py-1 rounded-md overflow-hidden",
                   proj.id === currentProjectId
                     ? "bg-accent"
                     : "hover:bg-accent/50"
@@ -108,7 +108,7 @@ export function ProjectsPanel({
                 <button
                   onClick={() => handleNavigate(proj.id)}
                   className={cn(
-                    "flex-1 flex items-center gap-2 py-2 md:py-1 text-sm text-left min-w-0",
+                    "w-full flex items-center gap-2 py-2 md:py-1 pr-6 text-sm text-left min-w-0",
                     proj.id === currentProjectId
                       ? "text-foreground"
                       : "text-foreground/80"
@@ -119,7 +119,7 @@ export function ProjectsPanel({
                 </button>
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
-                    <button className="flex-shrink-0 p-2 md:p-1 rounded opacity-100 md:opacity-0 group-hover:opacity-100 hover:bg-accent transition-opacity">
+                    <button className="absolute right-1 top-1/2 -translate-y-1/2 p-2 md:p-1 rounded opacity-100 md:opacity-0 group-hover:opacity-100 hover:bg-accent transition-opacity">
                       <MoreHorizontal className="h-4 w-4 text-muted-foreground" />
                     </button>
                   </DropdownMenuTrigger>
