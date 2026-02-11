@@ -52,7 +52,11 @@
       "Bash(pnpm approve-builds:*)",
       "Bash(pnpm rebuild:*)",
       "Bash(pnpm remove:*)",
-      "Bash(pnpm install:*)"
+      "Bash(pnpm install:*)",
+      "WebFetch(domain:lobehub.com)",
+      "WebFetch(domain:svgl.app)",
+      "WebFetch(domain:icons.lobehub.com)",
+      "WebFetch(domain:api.github.com)"
     ]
   }
 }

@@ -449,6 +449,7 @@
       "errorDisconnectFailed": "Failed to disconnect account"
     },
     "sidebar": {
+      "accountGroup": "Account",
       "modelProviders": "Model Providers",
       "profile": "Profile",
       "email": "Email",
@@ -457,8 +458,9 @@
       "dangerZone": "Danger Zone"
     },
     "providers": {
-      "title": "Model Providers",
-      "description": "Configure AI model providers and API keys",
+      "title": "Make Games",
+      "description": "The AI below can be used to make games",
+      "playkitDescription": "Use PlayKit's AI services to make games",
       "configured": "Configured",
       "pendingConfiguration": "Pending Configuration",
       "configure": "Configure",

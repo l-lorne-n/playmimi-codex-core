@@ -55,14 +55,14 @@ export function SettingsSidebar({ activeSection, onSectionChange }: SettingsSide
     <nav className="flex flex-col gap-1">
       <div className="px-3 py-2">
         <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
-          Workspace
+          AI
         </p>
       </div>
       {workspaceItems.map(renderItem)}
 
       <div className="px-3 py-2 mt-4">
         <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
-          General
+          {t("accountGroup")}
         </p>
       </div>
       {generalItems.map(renderItem)}

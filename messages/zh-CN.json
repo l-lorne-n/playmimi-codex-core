@@ -449,6 +449,7 @@
       "errorDisconnectFailed": "取消关联失败"
     },
     "sidebar": {
+      "accountGroup": "账户",
       "modelProviders": "模型供应商",
       "profile": "个人资料",
       "email": "电子邮箱",
@@ -457,8 +458,9 @@
       "dangerZone": "危险操作"
     },
     "providers": {
-      "title": "模型供应商",
-      "description": "配置 AI 模型供应商和 API 密钥",
+      "title": "做游戏",
+      "description": "下面的AI可以被用于制作游戏",
+      "playkitDescription": "使用PlayKit提供的AI服务制作游戏",
       "configured": "已配置",
       "pendingConfiguration": "待配置",
       "configure": "配置",

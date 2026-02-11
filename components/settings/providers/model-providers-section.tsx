@@ -5,6 +5,7 @@ import { useTranslations } from 'next-intl'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ProviderCard } from './provider-card'
+import { PlayKitCard } from './playkit-card'
 import type { ProviderApiKey } from '@/lib/models/provider-config-types'
 
 export interface ProviderMeta {
@@ -26,12 +27,12 @@ interface ProviderConfigResponse {
 }
 
 const PROVIDER_METAS: ProviderMeta[] = [
-  { id: 'anthropic', name: 'Anthropic', capabilities: ['LLM'] },
-  { id: 'google', name: 'Google', capabilities: ['LLM'] },
-  { id: 'openai', name: 'OpenAI', capabilities: ['LLM'] },
-  { id: 'openrouter', name: 'OpenRouter', capabilities: ['LLM'] },
-  { id: 'openai-compatible', name: 'OpenAI Compatible', capabilities: ['LLM'] },
-  { id: 'ollama', name: 'Ollama / LMStudio', capabilities: ['LLM'] },
+  { id: 'anthropic', name: 'Anthropic', capabilities: [] },
+  { id: 'google', name: 'Google', capabilities: [] },
+  { id: 'openai', name: 'OpenAI', capabilities: [] },
+  { id: 'openrouter', name: 'OpenRouter', capabilities: [] },
+  { id: 'openai-compatible', name: 'OpenAI Compatible', capabilities: [] },
+  { id: 'ollama', name: 'Ollama / LMStudio', capabilities: [] },
 ]
 
 export function ModelProvidersSection() {
@@ -103,6 +104,9 @@ export function ModelProvidersSection() {
         <CardDescription>{t('description')}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-6">
+        {/* PlayKit - always shown at the top */}
+        <PlayKitCard />
+
         {configured.length > 0 && (
           <div className="space-y-3">
             <h3 className="text-sm font-medium text-muted-foreground">
