@@ -6,13 +6,10 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Skeleton } from '@/components/ui/skeleton'
 import { ProviderCard } from './provider-card'
 import { PlayKitCard } from './playkit-card'
-import type { ProviderApiKey } from '@/lib/models/provider-config-types'
+import { PROVIDER_REGISTRY } from '@/lib/models/provider-registry'
+import type { ProviderDefinition } from '@/lib/models/provider-registry'
 
-export interface ProviderMeta {
-  id: string
-  name: string
-  capabilities: string[]
-}
+export type ProviderMeta = ProviderDefinition
 
 export interface ProviderStatus {
   connected: boolean
@@ -27,15 +24,7 @@ interface ProviderConfigResponse {
   enabledModels: string[]
 }
 
-const PROVIDER_METAS: ProviderMeta[] = [
-  { id: 'anthropic', name: 'Anthropic', capabilities: [] },
-  { id: 'google', name: 'Google', capabilities: [] },
-  { id: 'openai', name: 'OpenAI', capabilities: [] },
-  { id: 'openrouter', name: 'OpenRouter', capabilities: [] },
-  { id: 'minimax', name: 'MiniMax', capabilities: [] },
-  { id: 'ollama', name: 'Ollama / LMStudio', capabilities: [] },
-  { id: 'openai-compatible', name: 'OpenAI Compatible', capabilities: [] },
-]
+const PROVIDER_METAS = PROVIDER_REGISTRY
 
 export function ModelProvidersSection() {
   const t = useTranslations('settings.providers')

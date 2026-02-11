@@ -5,10 +5,9 @@ import { getUserRole } from '@/lib/auth';
 import { encrypt } from '@/lib/crypto';
 import type { CustomProviderType } from '@/lib/models/config';
 import type { ProviderConfigMap, ProviderApiKey, LocalModelConfig } from '@/lib/models/provider-config-types';
+import { ALL_PROVIDER_IDS, API_KEY_PROVIDERS, LOCAL_PROVIDERS } from '@/lib/models/provider-registry';
 
-const VALID_PROVIDERS: CustomProviderType[] = ['anthropic', 'google', 'openai', 'openrouter', 'minimax', 'openai-compatible', 'ollama'];
-const LOCAL_PROVIDERS: CustomProviderType[] = ['openai-compatible', 'ollama'];
-const API_KEY_PROVIDERS: CustomProviderType[] = ['anthropic', 'google', 'openai', 'openrouter', 'minimax'];
+const VALID_PROVIDERS = ALL_PROVIDER_IDS;
 
 function generateKeyId(): string {
   return `key_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;

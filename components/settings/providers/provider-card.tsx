@@ -10,6 +10,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { ProviderIcon } from './provider-icon'
 import { ProviderModelsList } from './provider-models-list'
 import { ProviderConfigureDialog } from './provider-configure-dialog'
+import { LOCAL_PROVIDERS } from '@/lib/models/provider-registry'
 import type { ProviderMeta, ProviderStatus } from './model-providers-section'
 
 interface ProviderCardProps {
@@ -31,7 +32,7 @@ export function ProviderCard({
   const [modelsOpen, setModelsOpen] = useState(false)
   const [configOpen, setConfigOpen] = useState(false)
   const isConnected = status?.connected ?? false
-  const isLocal = provider.id === 'openai-compatible' || provider.id === 'ollama'
+  const isLocal = LOCAL_PROVIDERS.includes(provider.id as any)
 
   const handleConfigOpen = useCallback(() => {
     setConfigOpen(true)

@@ -16,6 +16,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { AddModelDialog } from './add-model-dialog'
+import { LOCAL_PROVIDERS } from '@/lib/models/provider-registry'
 import type { LocalModelConfig } from '@/lib/models/provider-config-types'
 
 interface ProviderConfigureDialogProps {
@@ -51,7 +52,7 @@ export function ProviderConfigureDialog({
   const [settingActiveId, setSettingActiveId] = useState<string | null>(null)
   const [addModelOpen, setAddModelOpen] = useState(false)
 
-  const isLocal = provider.id === 'openai-compatible' || provider.id === 'ollama'
+  const isLocal = LOCAL_PROVIDERS.includes(provider.id as any)
 
   // Fetch fresh data when dialog opens
   useEffect(() => {

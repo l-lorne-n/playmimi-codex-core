@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getUserRole } from '@/lib/auth';
+import { OPENROUTER_PREFIX_MAP } from '@/lib/models/provider-registry';
 
 interface OpenRouterModel {
   id: string;
@@ -11,12 +12,7 @@ interface OpenRouterModel {
 let cachedModels: { data: OpenRouterModel[]; fetchedAt: number } | null = null;
 const CACHE_TTL = 60 * 60 * 1000; // 1 hour
 
-const PREFIX_MAP: Record<string, string> = {
-  anthropic: 'anthropic/',
-  google: 'google/',
-  openai: 'openai/',
-  minimax: 'minimax/',
-};
+const PREFIX_MAP = OPENROUTER_PREFIX_MAP;
 
 /**
  * GET /api/user/model-config/models?provider=anthropic|google|openai|openrouter
@@ -55,8 +51,7 @@ export async function GET(request: NextRequest) {
   }
 
   const result = models.map(m => ({
-    id: m.id,
-    // For specific providers, strip the prefix for display; for openrouter show full ID
+    id: prefix && m.id.startsWith(prefix) ? m.id.slice(prefix.length) : m.id,
     displayName: prefix && m.id.startsWith(prefix) ? m.id.slice(prefix.length) : m.id,
     fullName: m.name,
     contextLength: m.context_length,

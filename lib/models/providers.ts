@@ -96,15 +96,9 @@ export function getUtilityModel(): LanguageModel {
 
 // --- Custom model resolution (user-provided API keys) ---
 
-export interface UserApiKeys {
-  anthropic?: string;
-  google?: string;
-  openai?: string;
-  openrouter?: string;
-  minimax?: string;
-  'openai-compatible'?: string;
-  ollama?: string;
-}
+import { LOCAL_PROVIDERS } from './provider-registry';
+
+export type UserApiKeys = Partial<Record<CustomProviderType, string>>;
 
 /**
  * Factory registry for custom model providers.
@@ -136,11 +130,8 @@ const customModelFactories: Record<
   })(modelId) as LanguageModel,
 };
 
-/** Local provider types that use @ai-sdk/openai-compatible under the hood */
-const LOCAL_PROVIDER_TYPES: CustomProviderType[] = ['openai-compatible', 'ollama'];
-
 export function isLocalProviderType(type: string): boolean {
-  return LOCAL_PROVIDER_TYPES.includes(type as CustomProviderType);
+  return LOCAL_PROVIDERS.includes(type as CustomProviderType);
 }
 
 /**

@@ -10,6 +10,7 @@ import { generateImage as aiGenerateImage } from "./image";
 import type { ModelMessage } from "ai";
 import { MODELS, getModelConfig, DEFAULT_MODEL, type ModelId, type ModelConfig, type AnyModelId, type AnyModelConfig, type CustomModelConfig, isCustomModelId, buildCustomModelConfig } from "@/lib/models/config";
 import { resolveModel, getUtilityModel, resolveCustomModel, type UserApiKeys } from "@/lib/models/providers";
+import { API_KEY_PROVIDERS } from "@/lib/models/provider-registry";
 
 // ============================================
 // Step Functions (with automatic retry capability)
@@ -261,7 +262,7 @@ async function fetchUserApiKeysStep(userId: string): Promise<UserApiKeys> {
 
   const configs = user.providerConfigs ?? {};
   const keys: UserApiKeys = {};
-  const providers = ['anthropic', 'google', 'openai', 'openrouter'] as const;
+  const providers = API_KEY_PROVIDERS;
 
   for (const provider of providers) {
     const config = configs[provider];
