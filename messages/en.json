@@ -477,6 +477,7 @@
       "notConfigured": "Not Configured",
       "setup": "Setup",
       "apiKeyPlaceholder": "Enter your API key",
+      "baseUrlPlaceholder": "Base URL (optional, leave empty for default)",
       "connect": "Connect",
       "disconnect": "Disconnect",
       "searchModels": "Search models...",
@@ -501,7 +502,9 @@
       },
       "local": {
         "title": "Models",
-        "description": "Connect to an OpenAI-compatible API server or local AI runtime",
+        "description": "Connect to an OpenAI-compatible API server",
+        "localWarning": "To use a local AI runtime, try our open-source version",
+        "useOpenSource": "Use Open Source Version",
         "baseUrl": "Base URL",
         "baseUrlPlaceholder": "http://localhost:1234/v1",
         "modelName": "Model Name",

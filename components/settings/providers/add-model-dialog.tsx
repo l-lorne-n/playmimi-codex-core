@@ -1,8 +1,8 @@
 'use client'
 
-import { useState, useCallback } from 'react'
+import { useState, useCallback, useMemo } from 'react'
 import { useTranslations } from 'next-intl'
-import { Loader2 } from 'lucide-react'
+import { Loader2, ExternalLink } from 'lucide-react'
 import {
   Dialog,
   DialogContent,
@@ -14,6 +14,32 @@ import {
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+
+const OPEN_SOURCE_URL = 'https://github.com/playKit-ai/SillyGame'
+
+function isLocalAddress(url: string): boolean {
+  try {
+    const parsed = new URL(url)
+    const hostname = parsed.hostname.toLowerCase()
+    return (
+      hostname === 'localhost' ||
+      hostname === '127.0.0.1' ||
+      hostname === '0.0.0.0' ||
+      hostname === '::1' ||
+      hostname.startsWith('192.168.') ||
+      hostname.startsWith('10.') ||
+      hostname.startsWith('172.16.') ||
+      hostname.startsWith('172.17.') ||
+      hostname.startsWith('172.18.') ||
+      hostname.startsWith('172.19.') ||
+      hostname.startsWith('172.2') ||
+      hostname.startsWith('172.30.') ||
+      hostname.startsWith('172.31.')
+    )
+  } catch {
+    return false
+  }
+}
 
 interface AddModelDialogProps {
   open: boolean
@@ -30,16 +56,17 @@ export function AddModelDialog({
 }: AddModelDialogProps) {
   const t = useTranslations('settings.providers')
   const [name, setName] = useState('')
-  const defaultBaseUrl = providerId === 'ollama' ? 'http://localhost:11434/v1' : ''
-  const [baseUrl, setBaseUrl] = useState(defaultBaseUrl)
+  const [baseUrl, setBaseUrl] = useState('')
   const [modelId, setModelId] = useState('')
   const [contextLength, setContextLength] = useState(4096)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
 
+  const showLocalWarning = useMemo(() => isLocalAddress(baseUrl), [baseUrl])
+
   const resetForm = useCallback(() => {
     setName('')
-    setBaseUrl(providerId === 'ollama' ? 'http://localhost:11434/v1' : '')
+    setBaseUrl('')
     setModelId('')
     setContextLength(4096)
     setError('')
@@ -85,7 +112,7 @@ export function AddModelDialog({
     } finally {
       setSaving(false)
     }
-  }, [name, baseUrl, modelId, contextLength, onModelAdded, onOpenChange, resetForm])
+  }, [name, baseUrl, modelId, contextLength, providerId, onModelAdded, onOpenChange, resetForm])
 
   const handleOpenChange = useCallback(
     (value: boolean) => {
@@ -130,6 +157,23 @@ export function AddModelDialog({
               onChange={(e) => setBaseUrl(e.target.value)}
               placeholder={t('addModelDialog.baseUrlPlaceholder')}
             />
+            {showLocalWarning && (
+              <div className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 p-3 dark:border-amber-900 dark:bg-amber-950">
+                <p className="flex-1 text-xs text-amber-800 dark:text-amber-200">
+                  {t('local.localWarning')}
+                </p>
+                <a
+                  href={OPEN_SOURCE_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  <Button variant="outline" size="sm" className="shrink-0 text-xs gap-1">
+                    {t('local.useOpenSource')}
+                    <ExternalLink className="h-3 w-3" />
+                  </Button>
+                </a>
+              </div>
+            )}
           </div>
 
           <div className="space-y-2">

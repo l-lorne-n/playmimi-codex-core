@@ -18,6 +18,7 @@ export interface ProviderStatus {
   connected: boolean
   keyCount: number
   activeKeyName: string | null
+  keys?: Array<{ id: string; name: string; isActive: boolean; baseUrl?: string }>
   localModels?: Array<{ id: string; name: string; baseUrl: string; modelId: string; contextLength: number }>
 }
 

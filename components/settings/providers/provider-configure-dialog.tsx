@@ -16,13 +16,13 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { AddModelDialog } from './add-model-dialog'
-import type { ProviderApiKey, LocalModelConfig } from '@/lib/models/provider-config-types'
+import type { LocalModelConfig } from '@/lib/models/provider-config-types'
 
 interface ProviderConfigureDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   provider: { id: string; name: string }
-  keys: ProviderApiKey[]
+  keys: Array<{ id: string; name: string; isActive: boolean; baseUrl?: string }>
   onKeysChange: () => void
 }
 
@@ -30,6 +30,7 @@ interface KeyEntry {
   id: string
   name: string
   isActive: boolean
+  baseUrl?: string
 }
 
 export function ProviderConfigureDialog({
@@ -44,6 +45,7 @@ export function ProviderConfigureDialog({
   const [localModels, setLocalModels] = useState<LocalModelConfig[]>([])
   const [newKeyValue, setNewKeyValue] = useState('')
   const [newKeyName, setNewKeyName] = useState('')
+  const [newBaseUrl, setNewBaseUrl] = useState('')
   const [saving, setSaving] = useState(false)
   const [removingId, setRemovingId] = useState<string | null>(null)
   const [settingActiveId, setSettingActiveId] = useState<string | null>(null)
@@ -61,62 +63,16 @@ export function ProviderConfigureDialog({
         if (!res.ok) return
         const data = await res.json()
 
-        // Reconstruct key entries from provider status
-        // The API returns status info but not actual encrypted keys
-        // We need to fetch the full config to get key metadata
-        const providerStatus = data.providers?.[provider.id]
+        const providerData = data.providers?.[provider.id]
         if (isLocal) {
-          // Get local models for this specific provider
-          const providerData = data.providers?.[provider.id]
           setLocalModels(providerData?.localModels ?? [])
           setKeyEntries([])
         } else {
-          // Build key entries from status - the API doesn't expose key list directly
-          // so we make a secondary fetch or reconstruct from available data
-          // For now, use the key count and active key info
-          if (providerStatus?.keyCount > 0) {
-            // We need to display keys - let's store them from a dedicated request
-            // Since the main API doesn't list individual keys, we build entries
-            // based on what we know. The full key list comes from provider config.
-            // Actually we need to refetch - the GET returns providers summary only.
-            // The approach: use what the server provides. If keyCount > 0, we know
-            // there are keys but their individual names come only from the config.
-            // For correct display, we request the full config.
-            await fetchKeys()
-          } else {
-            setKeyEntries([])
-          }
+          // Use real key metadata from server
+          setKeyEntries(providerData?.keys ?? [])
         }
       } catch (error) {
         console.error('[ProviderConfigureDialog] Failed to fetch data:', error)
-      }
-    }
-
-    async function fetchKeys() {
-      try {
-        const res = await fetch('/api/user/model-config')
-        if (!res.ok) return
-        const data = await res.json()
-
-        // The server returns provider status with keyCount and activeKeyName
-        // We'll reconstruct entries. But for full key management we need the
-        // keys array. Let's check if the response includes more detail.
-        // Based on the API, GET returns: { providers, enabledModels, localModels }
-        // where providers[x] = { connected, keyCount, activeKeyName }
-        // Individual key IDs/names are not exposed. We need to add an endpoint
-        // or return key metadata. For now, we'll trigger a full re-fetch after
-        // mutations and reconstruct from the response.
-
-        // Since the API provides limited info, we'll track keys locally
-        // and sync on mutations. The keys prop and onKeysChange handle this.
-        // We store entries in local state and rebuild after each action.
-
-        // Actually, the simplest approach: call the main endpoint and parse.
-        // The API could be extended, but with what we have, after each save/remove,
-        // we re-fetch and get updated counts. The "configure" dialog will
-        // show keys based on local tracking after mutations.
-      } catch {
-        // ignore
       }
     }
 
@@ -136,35 +92,21 @@ export function ProviderConfigureDialog({
           provider: provider.id,
           apiKey: newKeyValue.trim(),
           keyName: newKeyName.trim() || undefined,
+          baseUrl: newBaseUrl.trim() || undefined,
         }),
       })
 
       if (res.ok) {
         setNewKeyValue('')
         setNewKeyName('')
+        setNewBaseUrl('')
         onKeysChange()
 
-        // Re-fetch to update key entries
+        // Re-fetch to get updated key list from server
         const statusRes = await fetch('/api/user/model-config')
         if (statusRes.ok) {
           const data = await statusRes.json()
-          // After save, we know a key was added. Rebuild key entries.
-          // Since the API gives us limited data, append to local state.
-          const isFirst = keyEntries.length === 0
-          const name = newKeyName.trim() || `API_KEY${keyEntries.length + 1}`
-          // Generate a placeholder ID that matches what the server created
-          const newEntry: KeyEntry = {
-            id: `key_placeholder_${Date.now()}`,
-            name,
-            isActive: isFirst,
-          }
-          setKeyEntries((prev) => {
-            // If first key, it becomes active
-            if (prev.length === 0) {
-              return [{ ...newEntry, isActive: true }]
-            }
-            return [...prev, { ...newEntry, isActive: false }]
-          })
+          setKeyEntries(data.providers?.[provider.id]?.keys ?? [])
         }
       }
     } catch (error) {
@@ -172,7 +114,7 @@ export function ProviderConfigureDialog({
     } finally {
       setSaving(false)
     }
-  }, [newKeyValue, newKeyName, provider.id, onKeysChange, keyEntries.length])
+  }, [newKeyValue, newKeyName, newBaseUrl, provider.id, onKeysChange])
 
   const handleRemoveKey = useCallback(
     async (keyId: string) => {
@@ -189,14 +131,12 @@ export function ProviderConfigureDialog({
         })
 
         if (res.ok) {
-          setKeyEntries((prev) => {
-            const remaining = prev.filter((k) => k.id !== keyId)
-            const removedWasActive = prev.find((k) => k.id === keyId)?.isActive
-            if (removedWasActive && remaining.length > 0) {
-              remaining[0].isActive = true
-            }
-            return remaining
-          })
+          // Re-fetch to get updated key list
+          const statusRes = await fetch('/api/user/model-config')
+          if (statusRes.ok) {
+            const data = await statusRes.json()
+            setKeyEntries(data.providers?.[provider.id]?.keys ?? [])
+          }
           onKeysChange()
         }
       } catch (error) {
@@ -261,11 +201,10 @@ export function ProviderConfigureDialog({
         setRemovingId(null)
       }
     },
-    [onKeysChange]
+    [provider.id, onKeysChange]
   )
 
   const handleModelAdded = useCallback(() => {
-    // Re-fetch local models for this provider
     async function refetch() {
       try {
         const res = await fetch('/api/user/model-config')
@@ -356,7 +295,7 @@ export function ProviderConfigureDialog({
               )}
             </div>
           ) : (
-            /* Standard provider UI: manage API keys */
+            /* Standard provider UI: manage API keys with baseUrl */
             <div className="space-y-4">
               <Label className="text-sm font-medium">{t('apiKeys')}</Label>
 
@@ -372,19 +311,26 @@ export function ProviderConfigureDialog({
                         key={key.id}
                         className="flex items-center justify-between rounded-md border p-3"
                       >
-                        <div className="flex items-center gap-2 min-w-0">
-                          {key.isActive && (
-                            <Check className="h-3.5 w-3.5 text-green-500 shrink-0" />
-                          )}
-                          <span className="text-sm font-medium truncate">
-                            {key.name}
-                          </span>
-                          <span
-                            className={cn(
-                              'inline-block h-2 w-2 rounded-full shrink-0',
-                              key.isActive ? 'bg-green-500' : 'bg-muted-foreground/30'
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center gap-2">
+                            {key.isActive && (
+                              <Check className="h-3.5 w-3.5 text-green-500 shrink-0" />
                             )}
-                          />
+                            <span className="text-sm font-medium truncate">
+                              {key.name}
+                            </span>
+                            <span
+                              className={cn(
+                                'inline-block h-2 w-2 rounded-full shrink-0',
+                                key.isActive ? 'bg-green-500' : 'bg-muted-foreground/30'
+                              )}
+                            />
+                          </div>
+                          {key.baseUrl && (
+                            <div className="text-[10px] text-muted-foreground truncate mt-0.5">
+                              {key.baseUrl}
+                            </div>
+                          )}
                         </div>
                         <div className="flex items-center gap-1 shrink-0 ml-2">
                           {!key.isActive && (
@@ -435,6 +381,12 @@ export function ProviderConfigureDialog({
                     value={newKeyName}
                     onChange={(e) => setNewKeyName(e.target.value)}
                     placeholder={t('apiKeyNamePlaceholder')}
+                    className="h-8 text-xs"
+                  />
+                  <Input
+                    value={newBaseUrl}
+                    onChange={(e) => setNewBaseUrl(e.target.value)}
+                    placeholder={t('baseUrlPlaceholder')}
                     className="h-8 text-xs"
                   />
                   <div className="flex gap-2">

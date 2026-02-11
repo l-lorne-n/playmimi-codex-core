@@ -11,7 +11,6 @@ import { ProviderIcon } from './provider-icon'
 import { ProviderModelsList } from './provider-models-list'
 import { ProviderConfigureDialog } from './provider-configure-dialog'
 import type { ProviderMeta, ProviderStatus } from './model-providers-section'
-import type { ProviderApiKey } from '@/lib/models/provider-config-types'
 
 interface ProviderCardProps {
   provider: ProviderMeta
@@ -31,8 +30,6 @@ export function ProviderCard({
   const t = useTranslations('settings.providers')
   const [modelsOpen, setModelsOpen] = useState(false)
   const [configOpen, setConfigOpen] = useState(false)
-  const [keys, setKeys] = useState<ProviderApiKey[]>([])
-
   const isConnected = status?.connected ?? false
   const isLocal = provider.id === 'openai-compatible' || provider.id === 'ollama'
 
@@ -127,7 +124,7 @@ export function ProviderCard({
         open={configOpen}
         onOpenChange={setConfigOpen}
         provider={provider}
-        keys={keys}
+        keys={status?.keys ?? []}
         onKeysChange={handleKeysChange}
       />
     </>

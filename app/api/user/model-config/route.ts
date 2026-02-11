@@ -35,6 +35,7 @@ export async function GET() {
     connected: boolean;
     keyCount: number;
     activeKeyName: string | null;
+    keys?: Array<{ id: string; name: string; isActive: boolean; baseUrl?: string }>;
     localModels?: LocalModelConfig[];
   }> = {};
 
@@ -47,6 +48,7 @@ export async function GET() {
       connected: keys.length > 0,
       keyCount: keys.length,
       activeKeyName: activeKey?.name ?? null,
+      keys: keys.map(k => ({ id: k.id, name: k.name, isActive: k.isActive, baseUrl: k.baseUrl })),
     };
   }
 
@@ -116,7 +118,7 @@ export async function PUT(request: NextRequest) {
 
   switch (action) {
     case 'save-key': {
-      const { provider, apiKey, keyName } = body as { provider: string; apiKey: string; keyName?: string };
+      const { provider, apiKey, keyName, baseUrl } = body as { provider: string; apiKey: string; keyName?: string; baseUrl?: string };
       if (!VALID_PROVIDERS.includes(provider as CustomProviderType) || LOCAL_PROVIDERS.includes(provider as CustomProviderType)) {
         return NextResponse.json({ error: 'Invalid provider' }, { status: 400 });
       }
@@ -136,6 +138,7 @@ export async function PUT(request: NextRequest) {
         encrypted,
         iv,
         isActive: isFirst, // first key is automatically active
+        baseUrl: baseUrl?.trim() || undefined,
       });
 
       await db.update(users).set({ providerConfigs: configs }).where(eq(users.clerkId, userInfo.userId));

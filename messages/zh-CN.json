@@ -477,6 +477,7 @@
       "notConfigured": "未授权",
       "setup": "设置",
       "apiKeyPlaceholder": "输入你的 API 密钥",
+      "baseUrlPlaceholder": "Base URL（可选，留空使用默认）",
       "connect": "连接",
       "disconnect": "断开",
       "searchModels": "搜索模型...",
@@ -501,7 +502,9 @@
       },
       "local": {
         "title": "模型",
-        "description": "连接 OpenAI 兼容的 API 服务器或本地 AI 运行时",
+        "description": "连接 OpenAI 兼容的 API 服务器",
+        "localWarning": "如果你需要使用本地 AI 运行时，尝试使用我们的开源版",
+        "useOpenSource": "使用开源版",
         "baseUrl": "基础 URL",
         "baseUrlPlaceholder": "http://localhost:1234/v1",
         "modelName": "模型名称",

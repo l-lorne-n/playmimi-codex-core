@@ -9,6 +9,7 @@ export interface ProviderApiKey {
   encrypted: string;   // AES-256-GCM encrypted key
   iv: string;          // initialization vector
   isActive: boolean;   // which key is currently active for this provider
+  baseUrl?: string;    // custom base URL for this key (e.g., proxy or region endpoint)
 }
 
 export interface LocalModelConfig {
