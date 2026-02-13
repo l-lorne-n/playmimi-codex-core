@@ -29,6 +29,7 @@ export async function GET(
         publishedVersion: true,
         publishedAt: true,
         allowRemix: true,
+        aiGameplayEnabled: true,
       },
     });
 

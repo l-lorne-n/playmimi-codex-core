@@ -56,7 +56,9 @@
       "WebFetch(domain:lobehub.com)",
       "WebFetch(domain:svgl.app)",
       "WebFetch(domain:icons.lobehub.com)",
-      "WebFetch(domain:api.github.com)"
+      "WebFetch(domain:api.github.com)",
+      "Bash(npx drizzle-kit generate)",
+      "Bash(set DB_DIALECT=sqlite)"
     ]
   }
 }

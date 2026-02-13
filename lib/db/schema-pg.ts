@@ -41,6 +41,8 @@ export const projects = pgTable('projects', {
   publishedVersion: integer('published_version'), // 发布时锁定的版本号
   playkitGameId: text('playkit_game_id').notNull(),
   selectedModel: text('selected_model').notNull().default('gemini-3-flash-paid'), // 选择的 AI 模型
+  imageGenEnabled: boolean('image_gen_enabled').notNull().default(true),
+  aiGameplayEnabled: boolean('ai_gameplay_enabled').notNull().default(true),
   isPublished: boolean('is_published').notNull().default(false),
   isPublicListed: boolean('is_public_listed').notNull().default(true),
   publishedAt: timestamp('published_at'),

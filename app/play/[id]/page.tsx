@@ -18,6 +18,7 @@ import { buildLocalStorageSyncScript, buildLocalStorageRestoreScript } from '@/l
 import { buildIDBRestoreScript, buildIDBSyncScript } from '@/lib/game-save/idb-injection';
 import { useGameSaveSync } from '@/lib/game-save/use-game-save-sync';
 import { useUser, useAuth } from '@clerk/nextjs';
+import { LoginForm } from '@/components/auth/login-form';
 
 interface GameFiles {
   html?: string;
@@ -34,6 +35,7 @@ interface Game {
   playkitGameId: string;
   currentVersion: number;
   allowRemix?: boolean;
+  aiGameplayEnabled?: boolean;
 }
 
 export default function PlayPage({
@@ -59,6 +61,7 @@ export default function PlayPage({
   const [feedbackSubmitted, setFeedbackSubmitted] = useState(false);
   const [isRemixing, setIsRemixing] = useState(false);
   const [tokenReady, setTokenReady] = useState(false);
+  const [showLoginOverlay, setShowLoginOverlay] = useState(false);
   const hasRecordedView = useRef(false);
   const hasRecordedPlay = useRef(false);
   const hasFetchedTokenRef = useRef(false);
@@ -125,6 +128,13 @@ export default function PlayPage({
       loadGame();
     }
   }, [id, tokenReady]);
+
+  // 未登录且游戏启用了 AI 功能时，显示登录遮罩（阻止 SDK 触发 device-auth）
+  useEffect(() => {
+    if (isLoaded && !isSignedIn && game?.aiGameplayEnabled) {
+      setShowLoginOverlay(true);
+    }
+  }, [isLoaded, isSignedIn, game]);
 
   // 记录游玩次数（当游戏文件加载完成时）
   useEffect(() => {
@@ -571,6 +581,19 @@ if (typeof localStorage !== 'undefined') {
           showConsole={false}
         />
       </div>
+
+      {/* 未登录用户的登录遮罩 */}
+      {showLoginOverlay && (
+        <div className="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm flex items-center justify-center">
+          <div className="bg-card rounded-xl shadow-2xl p-6 max-w-[400px] w-full mx-4">
+            <LoginForm
+              mode="modal"
+              onSuccess={() => window.location.reload()}
+              showLogo={true}
+            />
+          </div>
+        </div>
+      )}
 
       {/* 全屏模式 */}
       {isFullscreen && (
