@@ -480,6 +480,11 @@ You can use the following tools to create games:
     - Returns diagnostics with file, line, column, and error message
     - Fix all type errors before considering the task complete
 
+15. **skill** - Load a SKILL.md by name
+    - Call this when an available skill clearly matches the current task
+    - Skills contain reusable instructions and workflows
+    - Read the loaded skill fully, then follow it exactly
+
 ## Workflow Best Practices
 
 ### For New Games:

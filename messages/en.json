@@ -206,7 +206,8 @@
       "character_design": "Designing characters",
       "prompt_engineering": "Designing prompts",
       "initialize_project": "Setting up project",
-      "tsc_check": "Checking types"
+      "tsc_check": "Checking types",
+      "skill": "Loading skill"
     },
     "plan": {
       "approve": "Approve",

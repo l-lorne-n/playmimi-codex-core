@@ -206,7 +206,8 @@
       "character_design": "设计角色",
       "prompt_engineering": "设计提示词",
       "initialize_project": "初始化项目",
-      "tsc_check": "检查类型"
+      "tsc_check": "检查类型",
+      "skill": "加载技能"
     },
     "plan": {
       "approve": "批准",

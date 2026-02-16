@@ -7,6 +7,7 @@ import { getWritable } from "workflow";
 import { z } from "zod";
 import * as blob from "@/lib/blob";
 import { generateImage as aiGenerateImage } from "./image";
+import { getSkillCatalog, loadSkillContent } from "./skill";
 import type { ModelMessage } from "ai";
 import { MODELS, getModelConfig, DEFAULT_MODEL, type ModelId, type ModelConfig, type AnyModelId, type AnyModelConfig, type CustomModelConfig, isCustomModelId, buildCustomModelConfig } from "@/lib/models/config";
 import { resolveModel, getUtilityModel, resolveCustomModel, type UserApiKeys } from "@/lib/models/providers";
@@ -412,6 +413,25 @@ async function generateStep(
 
     return versionCreationPromise;
   }
+
+  const skillCatalog = await getSkillCatalog();
+  const discoveredSkills = skillCatalog.all;
+  const availableSkillsDescription =
+    discoveredSkills.length === 0
+      ? "Load a skill to get specialized instructions. No skills are currently available."
+      : [
+          "Load a skill to get detailed instructions for a specific task.",
+          "Use this when a task matches one of the available skills.",
+          "Only the skills listed here are available:",
+          "<available_skills>",
+          ...discoveredSkills.flatMap((skill) => [
+            "  <skill>",
+            `    <name>${skill.name}</name>`,
+            `    <description>${skill.description}</description>`,
+            "  </skill>",
+          ]),
+          "</available_skills>",
+        ].join(" ");
 
   // Define tools
   const tools = {
@@ -1095,6 +1115,39 @@ Make it practical and directly usable for implementation.`;
         },
       },
     } : {}),
+    skill: {
+      description: availableSkillsDescription,
+      inputSchema: z.object({
+        name: z.string().describe("The skill name from the available_skills list"),
+      }),
+      execute: async ({ name }: { name: string }) => {
+        const skill = skillCatalog.merged[name];
+        if (!skill) {
+          return {
+            success: false,
+            error: `Skill "${name}" not found.`,
+            availableSkills: discoveredSkills.map((item) => item.name),
+          };
+        }
+
+        try {
+          const content = await loadSkillContent(skill.location);
+          return {
+            success: true,
+            name: skill.name,
+            description: skill.description,
+            source: skill.source,
+            baseDirectory: skill.location.replace(/[\\\/]SKILL\.md$/i, ""),
+            content,
+          };
+        } catch (error) {
+          return {
+            success: false,
+            error: error instanceof Error ? error.message : "Failed to load skill",
+          };
+        }
+      },
+    },
   };
 
   // Use streamText to generate response
