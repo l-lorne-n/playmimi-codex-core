@@ -1,6 +1,6 @@
 import { tool } from 'ai';
 import { z } from 'zod';
-import * as blob from '@/lib/blob';
+import * as blob from '@/lib/storage';
 import { generateImage as aiGenerateImage } from './image';
 
 /**

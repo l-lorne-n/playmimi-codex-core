@@ -1,7 +1,7 @@
 import { generateText } from 'ai';
 import type { GoogleGenerativeAIProviderOptions } from '@ai-sdk/google';
 import { removeBackground } from './rembg';
-import * as blob from '@/lib/blob';
+import * as blob from '@/lib/storage';
 import { getGoogleModel } from '@/lib/models/providers';
 
 /**

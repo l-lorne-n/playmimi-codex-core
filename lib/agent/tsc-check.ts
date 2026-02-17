@@ -10,7 +10,7 @@
 import ts from 'typescript';
 import path from 'path';
 import fs from 'fs';
-import * as blob from '@/lib/blob';
+import * as blob from '@/lib/storage';
 
 export interface TscDiagnostic {
   file: string;

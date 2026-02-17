@@ -4,7 +4,7 @@ import { auth } from "@clerk/nextjs/server";
 import { db, projects, messages, userRateLimits } from "@/lib/db";
 import { eq, and, isNull } from "drizzle-orm";
 import { buildSystemPrompt } from "@/lib/agent/system-prompt/index";
-import * as blob from "@/lib/blob";
+import * as blob from "@/lib/storage";
 import { chatWorkflow } from "@/lib/agent/chat-workflow";
 import {
   isValidAnyModelId,

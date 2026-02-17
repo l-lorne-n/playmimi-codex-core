@@ -5,7 +5,7 @@
 import { getWritable } from "workflow";
 import { generateCoverImage } from "@/lib/agent/image";
 import { moderateGameContent } from "@/lib/agent/moderation";
-import * as blob from "@/lib/blob";
+import * as blob from "@/lib/storage";
 
 // ============================================
 // Step Functions (带自动重试能力)

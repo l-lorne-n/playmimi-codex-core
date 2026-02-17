@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@clerk/nextjs/server';
 import { db, projects } from '@/lib/db';
 import { eq, and, isNull } from 'drizzle-orm';
-import * as blob from '@/lib/blob';
+import * as blob from '@/lib/storage';
 import * as Sentry from '@sentry/nextjs';
 import { trackUser } from '@/lib/db/user-tracking';
 

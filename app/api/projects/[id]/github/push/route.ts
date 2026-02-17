@@ -4,7 +4,7 @@ import { db, projects, users } from '@/lib/db';
 import { eq, and, isNull } from 'drizzle-orm';
 import { getUserRole, isMaintainerOrAbove } from '@/lib/auth';
 import { decrypt } from '@/lib/github/crypto';
-import { listFiles } from '@/lib/blob';
+import { listFiles } from '@/lib/storage';
 
 export const maxDuration = 60;
 

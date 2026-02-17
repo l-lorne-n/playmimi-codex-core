@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { db, projects } from '@/lib/db';
 import { eq, and, isNull } from 'drizzle-orm';
 import { generateCoverPrompt } from '@/lib/agent/image';
-import * as blob from '@/lib/blob';
+import * as blob from '@/lib/storage';
 import { getUserRole, isMaintainerOrAbove } from '@/lib/auth';
 
 /**

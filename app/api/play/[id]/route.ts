@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db, projects } from '@/lib/db';
 import { eq, and, isNull } from 'drizzle-orm';
-import * as blob from '@/lib/blob';
+import * as blob from '@/lib/storage';
 
 /**
  * GET /api/play/[id]

@@ -5,7 +5,7 @@
 import { streamText, generateText, stepCountIs } from "ai";
 import { getWritable } from "workflow";
 import { z } from "zod";
-import * as blob from "@/lib/blob";
+import * as blob from "@/lib/storage";
 import { generateImage as aiGenerateImage } from "./image";
 import { getSkillCatalog, loadSkillContent } from "./skill";
 import type { ModelMessage } from "ai";
