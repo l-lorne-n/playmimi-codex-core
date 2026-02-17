@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { db, users } from '@/lib/db';
 import { eq } from 'drizzle-orm';
 import { getUserRole } from '@/lib/auth';
-import { isCustomModelId } from '@/lib/models/config';
+import { isCustomModelId, type CustomModelId } from '@/lib/models/config';
 import type { CustomModelProfileMap } from '@/lib/models/provider-config-types';
 
 /**
@@ -25,6 +25,7 @@ export async function PUT(request: NextRequest) {
   if (!Array.isArray(enabledModels) || !enabledModels.every(isCustomModelId)) {
     return NextResponse.json({ error: 'Invalid model IDs' }, { status: 400 });
   }
+  const enabledCustomModelIds = enabledModels as CustomModelId[];
 
   if (
     customModelProfiles &&
@@ -46,7 +47,9 @@ export async function PUT(request: NextRequest) {
 
   const filteredProfiles: CustomModelProfileMap | undefined = customModelProfiles
     ? Object.fromEntries(
-        Object.entries(customModelProfiles).filter(([modelId]) => enabledModels.includes(modelId))
+        Object.entries(customModelProfiles).filter(([modelId]) =>
+          enabledCustomModelIds.includes(modelId as CustomModelId)
+        )
       )
     : undefined;
 

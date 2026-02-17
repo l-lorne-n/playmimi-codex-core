@@ -159,7 +159,7 @@ export async function compactProjectContext(input: {
       role: row.role,
       content: row.content,
       createdAt: row.createdAt,
-      toolCalls: row.toolCalls,
+      toolCalls: row.toolCalls ?? undefined,
     }))
   );
 

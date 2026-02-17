@@ -203,7 +203,6 @@ export async function POST(request: Request) {
     return new Response("Message has no content", { status: 400 });
   }
 
-  // 鑾峰彇椤圭洰淇℃伅锛堟帓闄ゅ凡鍒犻櫎鐨勯」鐩級
   const project = await db.query.projects.findFirst({
     where: and(eq(projects.id, projectId), isNull(projects.deletedAt)),
   });
@@ -284,11 +283,11 @@ export async function POST(request: Request) {
   // 鏋勫缓娑堟伅鍘嗗彶
   // Now we properly include tool calls using rawMessages saved from AI SDK's response.messages
   // This preserves thought_signatures needed by Gemini 3 models for multi-turn tool calling
-  const mappedHistory = historyMessages.map((m) => ({
+const mappedHistory = historyMessages.map((m) => ({
   role: m.role,
   content: m.content,
   rawMessages: m.rawMessages,
-  toolCalls: m.toolCalls,
+  toolCalls: m.toolCalls ?? undefined,
   createdAt: m.createdAt,
 }));
 
