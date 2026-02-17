@@ -3,25 +3,27 @@
 import { useEffect, useState, useMemo, useCallback } from 'react'
 import { useTranslations } from 'next-intl'
 import { Search } from 'lucide-react'
-import { cn } from '@/lib/utils'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { Skeleton } from '@/components/ui/skeleton'
+import type { CustomModelProfileMap } from '@/lib/models/provider-config-types'
 
 interface ModelEntry {
   id: string
   displayName: string
   fullName: string
   contextLength: number
+  maxCompletionTokens?: number
   pricing: { prompt: string; completion: string }
 }
 
 interface ProviderModelsListProps {
   provider: string
   enabledModels: string[]
-  onModelsChange: (models: string[]) => void
+  customModelProfiles: CustomModelProfileMap
+  onModelsChange: (models: string[], profiles: CustomModelProfileMap) => void
 }
 
 const PAGE_SIZE = 20
@@ -39,6 +41,7 @@ function formatContextLength(length: number): string {
 export function ProviderModelsList({
   provider,
   enabledModels,
+  customModelProfiles,
   onModelsChange,
 }: ProviderModelsListProps) {
   const t = useTranslations('settings.providers')
@@ -144,34 +147,46 @@ export function ProviderModelsList({
       setTogglingId(modelId)
 
       let newEnabledModels: string[]
+      const nextProfiles: CustomModelProfileMap = { ...customModelProfiles }
+      const modelMeta = models.find((m) => m.id === modelId)
       if (enabled) {
         newEnabledModels = [...enabledModels, customId]
+        nextProfiles[customId] = {
+          contextLength: Math.max(1, Math.floor(modelMeta?.contextLength || 200_000)),
+          maxOutputTokens: modelMeta?.maxCompletionTokens ? Math.floor(modelMeta.maxCompletionTokens) : undefined,
+          source: 'openrouter',
+          updatedAt: new Date().toISOString(),
+        }
       } else {
         newEnabledModels = enabledModels.filter((id) => id !== customId)
+        delete nextProfiles[customId]
       }
 
       // Optimistic update
-      onModelsChange(newEnabledModels)
+      onModelsChange(newEnabledModels, nextProfiles)
 
       try {
         const res = await fetch('/api/user/model-config/enabled-models', {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ enabledModels: newEnabledModels }),
+          body: JSON.stringify({
+            enabledModels: newEnabledModels,
+            customModelProfiles: nextProfiles,
+          }),
         })
         if (!res.ok) {
           // Revert on failure
-          onModelsChange(enabledModels)
+          onModelsChange(enabledModels, customModelProfiles)
           console.error('[ProviderModelsList] Failed to update enabled models')
         }
       } catch (error) {
-        onModelsChange(enabledModels)
+        onModelsChange(enabledModels, customModelProfiles)
         console.error('[ProviderModelsList] Failed to update enabled models:', error)
       } finally {
         setTogglingId(null)
       }
     },
-    [enabledModels, onModelsChange, buildCustomModelId]
+    [enabledModels, customModelProfiles, onModelsChange, buildCustomModelId, models]
   )
 
   if (loading) {

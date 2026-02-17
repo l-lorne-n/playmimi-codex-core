@@ -1,4 +1,4 @@
-import { type ModelMessage, isStaticToolUIPart, getStaticToolName, type UIMessage } from "ai";
+﻿import { type ModelMessage, isStaticToolUIPart, getStaticToolName, type UIMessage } from "ai";
 import { start } from "workflow/api";
 import { auth } from "@clerk/nextjs/server";
 import { db, projects, messages, userRateLimits } from "@/lib/db";
@@ -6,9 +6,25 @@ import { eq, and, isNull } from "drizzle-orm";
 import { buildSystemPrompt } from "@/lib/agent/system-prompt/index";
 import * as blob from "@/lib/blob";
 import { chatWorkflow } from "@/lib/agent/chat-workflow";
-import { isValidModelId, isValidAnyModelId, isOfficialModelId, isCustomModelId, DEFAULT_MODEL, type ModelId, type AnyModelId, isModelFree, isModelAvailable } from "@/lib/models/config";
+import {
+  isValidAnyModelId,
+  isOfficialModelId,
+  isCustomModelId,
+  DEFAULT_MODEL,
+  type AnyModelId,
+  isModelFree,
+  isModelAvailable,
+  getOfficialModelContextLimits,
+} from "@/lib/models/config";
 import { db as userDb, users } from "@/lib/db";
 import { eq as eqOp } from "drizzle-orm";
+import {
+  buildCoreMessagesFromHistory,
+  compactProjectContext,
+  PRE_SEND_COMPACTION_THRESHOLD,
+  shouldCompactByEstimate,
+  type ContextLimits,
+} from "@/lib/agent/context-compaction";
 
 // PlayKit API for server-side balance check
 const PLAYKIT_PRODUCTION = 'https://api.playkit.ai';
@@ -38,18 +54,12 @@ async function fetchBalanceFromPlayKit(playerToken: string): Promise<number | nu
   }
 }
 
-// Plan approval constants (shared with frontend)
-const PLAN_APPROVAL = {
-  APPROVED: 'APPROVED: User approved the plan. Proceed with implementation.',
-  REJECTED: 'REJECTED: User rejected the plan.',
-} as const;
-
 // Chat workflow can involve multiple tool calls including image generation
 // Set a generous timeout of 10 minutes for complex game generation
 export const maxDuration = 600;
 
 export async function POST(request: Request) {
-  // 验证用户身份
+  // 楠岃瘉鐢ㄦ埛韬唤
   const { userId } = await auth();
   if (!userId) {
     return new Response("Unauthorized", { status: 401 });
@@ -68,6 +78,8 @@ export async function POST(request: Request) {
 
   // Determine if custom model
   let isCustomModel = false;
+  let contextLimits: ContextLimits | null = null;
+  let customModelBaseUrl: string | undefined;
 
   if (isOfficialModelId(selectedModel)) {
     // Reject disabled (hidden) or unavailable official models
@@ -77,12 +89,17 @@ export async function POST(request: Request) {
         { status: 400 }
       );
     }
+    contextLimits = getOfficialModelContextLimits(selectedModel);
   } else if (isCustomModelId(selectedModel)) {
     isCustomModel = true;
     // Validate user has this model enabled
     const user = await userDb.query.users.findFirst({
       where: eqOp(users.clerkId, userId),
-      columns: { enabledCustomModels: true },
+      columns: {
+        enabledCustomModels: true,
+        customModelProfiles: true,
+        providerConfigs: true,
+      },
     });
     if (!user?.enabledCustomModels?.includes(selectedModel)) {
       return Response.json(
@@ -90,6 +107,41 @@ export async function POST(request: Request) {
         { status: 400 }
       );
     }
+
+    // Resolve local provider base URL from saved local model config.
+    const withoutPrefix = selectedModel.replace(/^custom:/, '');
+    const slashIdx = withoutPrefix.indexOf('/');
+    if (slashIdx > 0) {
+      const provider = withoutPrefix.slice(0, slashIdx);
+      const providerModelId = withoutPrefix.slice(slashIdx + 1);
+      const localModels = user.providerConfigs?.[provider]?.localModels;
+      const localModel = localModels?.find((m) => m.modelId === providerModelId);
+      const customProfile = user.customModelProfiles?.[selectedModel];
+      const contextLength = customProfile?.contextLength ?? localModel?.contextLength ?? 200_000;
+      const maxOutputTokens = customProfile?.maxOutputTokens ?? 8192;
+
+      contextLimits = {
+        contextLength: Math.max(1, contextLength),
+        maxOutputTokens: Math.max(1, maxOutputTokens),
+      };
+
+      if (localModel?.baseUrl) {
+        customModelBaseUrl = localModel.baseUrl;
+      }
+    } else {
+      const customProfile = user.customModelProfiles?.[selectedModel];
+      contextLimits = {
+        contextLength: Math.max(1, customProfile?.contextLength ?? 200_000),
+        maxOutputTokens: Math.max(1, customProfile?.maxOutputTokens ?? 8192),
+      };
+    }
+  }
+
+  if (!contextLimits) {
+    return Response.json(
+      { error: 'model_context_unavailable', message: 'Unable to determine model context limits.' },
+      { status: 400 }
+    );
   }
 
   const body = await request.json();
@@ -151,7 +203,7 @@ export async function POST(request: Request) {
     return new Response("Message has no content", { status: 400 });
   }
 
-  // 获取项目信息（排除已删除的项目）
+  // 鑾峰彇椤圭洰淇℃伅锛堟帓闄ゅ凡鍒犻櫎鐨勯」鐩級
   const project = await db.query.projects.findFirst({
     where: and(eq(projects.id, projectId), isNull(projects.deletedAt)),
   });
@@ -164,7 +216,7 @@ export async function POST(request: Request) {
     return new Response("Forbidden", { status: 403 });
   }
 
-  // Rate limiting check (skip for custom models — user pays their own provider)
+  // Rate limiting check (skip for custom models 鈥?user pays their own provider)
   if (!isCustomModel) {
     // Fetch balance server-side from PlayKit using player token (read-only, no token rotation)
     // The player token is passed from the frontend via X-Player-Token header
@@ -210,17 +262,17 @@ export async function POST(request: Request) {
       });
   }
 
-  // 获取历史消息
+  // 鑾峰彇鍘嗗彶娑堟伅
   const historyMessages = await db.query.messages.findMany({
     where: eq(messages.projectId, projectId),
     orderBy: (messages, { asc }) => [asc(messages.createdAt)],
   });
 
-  // 获取当前文件列表
+  // 鑾峰彇褰撳墠鏂囦欢鍒楄〃
   const files = await blob.listFiles(projectId, project.currentVersion);
   const fileList = files.map((f) => f.path);
 
-  // 构建 System Prompt
+  // 鏋勫缓 System Prompt
   const conventionVer = project.conventionVer ?? 1;
   const systemPrompt = await buildSystemPrompt({
     gameId: project.playkitGameId,
@@ -229,34 +281,55 @@ export async function POST(request: Request) {
     conventionVer,
   });
 
-  // 构建消息历史
+  // 鏋勫缓娑堟伅鍘嗗彶
   // Now we properly include tool calls using rawMessages saved from AI SDK's response.messages
   // This preserves thought_signatures needed by Gemini 3 models for multi-turn tool calling
-  const coreMessages: ModelMessage[] = [];
+  const mappedHistory = historyMessages.map((m) => ({
+  role: m.role,
+  content: m.content,
+  rawMessages: m.rawMessages,
+  toolCalls: m.toolCalls,
+  createdAt: m.createdAt,
+}));
 
-  for (const m of historyMessages) {
-    if (m.role === "user") {
-      // User messages are simple text
-      coreMessages.push({ role: "user", content: m.content });
-    } else if (m.role === "assistant") {
-      // For assistant messages, prefer rawMessages if available (includes tool calls + thought signatures)
-      if (m.rawMessages && Array.isArray(m.rawMessages) && m.rawMessages.length > 0) {
-        // Use complete AI SDK messages (preserves tool calls and thought signatures)
-        for (const rawMsg of m.rawMessages) {
-          coreMessages.push(rawMsg as ModelMessage);
-        }
-      } else if (m.content && m.content.trim().length > 0) {
-        // Fallback for old messages without rawMessages: use text content only
-        coreMessages.push({ role: "assistant", content: m.content });
-      }
-      // Note: messages with only tool calls but no rawMessages will be skipped (legacy data)
-    }
+let contextSummary = project.contextSummary;
+let contextSummaryCutoffAt = project.contextSummaryCutoffAt;
+let coreMessages: ModelMessage[] = buildCoreMessagesFromHistory({
+  historyMessages: mappedHistory,
+  contextSummary,
+  contextSummaryCutoffAt,
+  includeUserMessage: message,
+});
+
+// Auto-compact before sending when estimated context is near capacity.
+if (
+  historyMessages.length > 0 &&
+  shouldCompactByEstimate({
+    systemPrompt,
+    coreMessages,
+    limits: contextLimits,
+    threshold: PRE_SEND_COMPACTION_THRESHOLD,
+  })
+) {
+  console.log('[chat] Pre-send compaction triggered');
+  const compacted = await compactProjectContext({
+    projectId,
+    existingSummary: contextSummary,
+    existingCutoffAt: contextSummaryCutoffAt,
+  });
+  if (compacted.updated) {
+    contextSummary = compacted.summary ?? contextSummary;
+    contextSummaryCutoffAt = compacted.cutoffAt ?? contextSummaryCutoffAt;
+    coreMessages = buildCoreMessagesFromHistory({
+      historyMessages: mappedHistory,
+      contextSummary,
+      contextSummaryCutoffAt,
+      includeUserMessage: message,
+    });
   }
+}
 
-  // 添加当前用户消息
-  coreMessages.push({ role: "user", content: message });
-
-  // 保存用户消息到数据库
+  // 淇濆瓨鐢ㄦ埛娑堟伅鍒版暟鎹簱
   await db.insert(messages).values({
     projectId,
     role: "user",
@@ -264,9 +337,9 @@ export async function POST(request: Request) {
     versionBefore: project.currentVersion,
   });
 
-  // 启动 Workflow（可恢复的长流程）
-  // 注意：数据库写入（保存 assistant 消息、更新版本号）现在在 workflow 内部完成
-  // 使用 "use step" 指令确保这些操作具有持久性和自动重试能力
+  // 鍚姩 Workflow锛堝彲鎭㈠鐨勯暱娴佺▼锛?
+  // 娉ㄦ剰锛氭暟鎹簱鍐欏叆锛堜繚瀛?assistant 娑堟伅銆佹洿鏂扮増鏈彿锛夌幇鍦ㄥ湪 workflow 鍐呴儴瀹屾垚
+  // 浣跨敤 "use step" 鎸囦护纭繚杩欎簺鎿嶄綔鍏锋湁鎸佷箙鎬у拰鑷姩閲嶈瘯鑳藉姏
   console.log("[chat] Starting workflow with version:", project.currentVersion, "fileCount:", fileList.length);
 
   const run = await start(chatWorkflow, [{
@@ -278,13 +351,15 @@ export async function POST(request: Request) {
     selectedModel,
     conventionVer,
     isCustomModel,
+    contextLimits,
+    customModelBaseUrl,
   }]);
 
   console.log("[chat] Workflow started, runId:", run.runId, "startingVersion:", project.currentVersion);
 
-  // 返回可恢复的流式响应
-  // x-workflow-run-id 允许客户端断线后恢复流
-  // 数据库写入由 workflow 内部的 step 保证完成，无需在此处等待
+  // 杩斿洖鍙仮澶嶇殑娴佸紡鍝嶅簲
+  // x-workflow-run-id 鍏佽瀹㈡埛绔柇绾垮悗鎭㈠娴?
+  // 鏁版嵁搴撳啓鍏ョ敱 workflow 鍐呴儴鐨?step 淇濊瘉瀹屾垚锛屾棤闇€鍦ㄦ澶勭瓑寰?
   return new Response(run.readable, {
     headers: {
       "Content-Type": "text/event-stream",
@@ -294,3 +369,5 @@ export async function POST(request: Request) {
     },
   });
 }
+
+

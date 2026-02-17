@@ -3,6 +3,7 @@ import { db, users } from '@/lib/db';
 import { eq } from 'drizzle-orm';
 import { getUserRole } from '@/lib/auth';
 import { isCustomModelId } from '@/lib/models/config';
+import type { CustomModelProfileMap } from '@/lib/models/provider-config-types';
 
 /**
  * PUT /api/user/model-config/enabled-models
@@ -16,15 +17,49 @@ export async function PUT(request: NextRequest) {
   }
 
   const body = await request.json();
-  const { enabledModels } = body as { enabledModels: string[] };
+  const { enabledModels, customModelProfiles } = body as {
+    enabledModels: string[];
+    customModelProfiles?: CustomModelProfileMap;
+  };
 
   if (!Array.isArray(enabledModels) || !enabledModels.every(isCustomModelId)) {
     return NextResponse.json({ error: 'Invalid model IDs' }, { status: 400 });
   }
 
-  await db.update(users).set({
-    enabledCustomModels: enabledModels,
-  }).where(eq(users.clerkId, userInfo.userId));
+  if (
+    customModelProfiles &&
+    (!customModelProfiles || typeof customModelProfiles !== 'object' || Array.isArray(customModelProfiles))
+  ) {
+    return NextResponse.json({ error: 'Invalid custom model profiles' }, { status: 400 });
+  }
+
+  if (customModelProfiles) {
+    for (const [modelId, profile] of Object.entries(customModelProfiles)) {
+      if (!isCustomModelId(modelId)) {
+        return NextResponse.json({ error: 'Invalid custom model profile ID' }, { status: 400 });
+      }
+      if (!profile || typeof profile.contextLength !== 'number' || profile.contextLength <= 0) {
+        return NextResponse.json({ error: 'Invalid custom model profile context length' }, { status: 400 });
+      }
+    }
+  }
+
+  const filteredProfiles: CustomModelProfileMap | undefined = customModelProfiles
+    ? Object.fromEntries(
+        Object.entries(customModelProfiles).filter(([modelId]) => enabledModels.includes(modelId))
+      )
+    : undefined;
+
+  await db.update(users).set(
+    filteredProfiles
+      ? {
+          enabledCustomModels: enabledModels,
+          customModelProfiles: filteredProfiles,
+        }
+      : {
+          enabledCustomModels: enabledModels,
+        }
+  ).where(eq(users.clerkId, userInfo.userId));
 
   return NextResponse.json({ success: true });
 }

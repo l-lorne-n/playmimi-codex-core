@@ -8,6 +8,7 @@ import { ProviderCard } from './provider-card'
 import { PlayKitCard } from './playkit-card'
 import { PROVIDER_REGISTRY } from '@/lib/models/provider-registry'
 import type { ProviderDefinition } from '@/lib/models/provider-registry'
+import type { CustomModelProfileMap } from '@/lib/models/provider-config-types'
 
 export type ProviderMeta = ProviderDefinition
 
@@ -22,6 +23,7 @@ export interface ProviderStatus {
 interface ProviderConfigResponse {
   providers: Record<string, ProviderStatus>
   enabledModels: string[]
+  customModelProfiles?: CustomModelProfileMap
 }
 
 const PROVIDER_METAS = PROVIDER_REGISTRY
@@ -31,6 +33,7 @@ export function ModelProvidersSection() {
   const [loading, setLoading] = useState(true)
   const [providerStatuses, setProviderStatuses] = useState<Record<string, ProviderStatus>>({})
   const [enabledModels, setEnabledModels] = useState<string[]>([])
+  const [customModelProfiles, setCustomModelProfiles] = useState<CustomModelProfileMap>({})
 
   const fetchStatus = useCallback(async () => {
     try {
@@ -39,6 +42,7 @@ export function ModelProvidersSection() {
       const data: ProviderConfigResponse = await res.json()
       setProviderStatuses(data.providers)
       setEnabledModels(data.enabledModels)
+      setCustomModelProfiles(data.customModelProfiles ?? {})
     } catch (error) {
       console.error('[ModelProvidersSection] Failed to fetch provider status:', error)
     } finally {
@@ -54,8 +58,9 @@ export function ModelProvidersSection() {
     fetchStatus()
   }, [fetchStatus])
 
-  const handleModelsChange = useCallback((models: string[]) => {
+  const handleModelsChange = useCallback((models: string[], profiles: CustomModelProfileMap) => {
     setEnabledModels(models)
+    setCustomModelProfiles(profiles)
   }, [])
 
   if (loading) {
@@ -110,6 +115,7 @@ export function ModelProvidersSection() {
                   provider={provider}
                   status={providerStatuses[provider.id]}
                   enabledModels={enabledModels}
+                  customModelProfiles={customModelProfiles}
                   onStatusChange={handleStatusChange}
                   onModelsChange={handleModelsChange}
                 />
@@ -130,6 +136,7 @@ export function ModelProvidersSection() {
                   provider={provider}
                   status={providerStatuses[provider.id]}
                   enabledModels={enabledModels}
+                  customModelProfiles={customModelProfiles}
                   onStatusChange={handleStatusChange}
                   onModelsChange={handleModelsChange}
                 />

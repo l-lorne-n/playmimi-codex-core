@@ -63,6 +63,7 @@ export function AddModelDialog({
   const [error, setError] = useState('')
 
   const showLocalWarning = useMemo(() => isLocalAddress(baseUrl), [baseUrl])
+  const requiresContextLength = providerId === 'ollama'
 
   const resetForm = useCallback(() => {
     setName('')
@@ -70,7 +71,7 @@ export function AddModelDialog({
     setModelId('')
     setContextLength(4096)
     setError('')
-  }, [providerId])
+  }, [])
 
   const handleSave = useCallback(async () => {
     if (!name.trim() || !baseUrl.trim() || !modelId.trim()) {
@@ -92,7 +93,9 @@ export function AddModelDialog({
             name: name.trim(),
             baseUrl: baseUrl.trim(),
             modelId: modelId.trim(),
-            contextLength: Math.max(1, contextLength),
+            contextLength: requiresContextLength
+              ? Math.max(1, contextLength)
+              : 200000,
           },
         }),
       })
@@ -112,7 +115,7 @@ export function AddModelDialog({
     } finally {
       setSaving(false)
     }
-  }, [name, baseUrl, modelId, contextLength, providerId, onModelAdded, onOpenChange, resetForm])
+  }, [name, baseUrl, modelId, contextLength, providerId, requiresContextLength, onModelAdded, onOpenChange, resetForm])
 
   const handleOpenChange = useCallback(
     (value: boolean) => {
@@ -188,18 +191,20 @@ export function AddModelDialog({
             />
           </div>
 
-          <div className="space-y-2">
-            <Label htmlFor="context-length">
-              {t('addModelDialog.contextLength')}
-            </Label>
-            <Input
-              id="context-length"
-              type="number"
-              value={contextLength}
-              onChange={(e) => setContextLength(Number(e.target.value) || 4096)}
-              min={1}
-            />
-          </div>
+          {requiresContextLength && (
+            <div className="space-y-2">
+              <Label htmlFor="context-length">
+                {t('addModelDialog.contextLength')}
+              </Label>
+              <Input
+                id="context-length"
+                type="number"
+                value={contextLength}
+                onChange={(e) => setContextLength(Number(e.target.value) || 4096)}
+                min={1}
+              />
+            </div>
+          )}
 
           {error && (
             <div className="text-sm text-destructive bg-destructive/10 p-3 rounded-md">

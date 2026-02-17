@@ -12,19 +12,23 @@ import { ProviderModelsList } from './provider-models-list'
 import { ProviderConfigureDialog } from './provider-configure-dialog'
 import { LOCAL_PROVIDERS } from '@/lib/models/provider-registry'
 import type { ProviderMeta, ProviderStatus } from './model-providers-section'
+import type { CustomModelProfileMap } from '@/lib/models/provider-config-types'
+import type { CustomProviderType } from '@/lib/models/config'
 
 interface ProviderCardProps {
   provider: ProviderMeta
   status: ProviderStatus | undefined
   enabledModels: string[]
+  customModelProfiles: CustomModelProfileMap
   onStatusChange: () => void
-  onModelsChange: (models: string[]) => void
+  onModelsChange: (models: string[], profiles: CustomModelProfileMap) => void
 }
 
 export function ProviderCard({
   provider,
   status,
   enabledModels,
+  customModelProfiles,
   onStatusChange,
   onModelsChange,
 }: ProviderCardProps) {
@@ -32,7 +36,7 @@ export function ProviderCard({
   const [modelsOpen, setModelsOpen] = useState(false)
   const [configOpen, setConfigOpen] = useState(false)
   const isConnected = status?.connected ?? false
-  const isLocal = LOCAL_PROVIDERS.includes(provider.id as any)
+  const isLocal = LOCAL_PROVIDERS.includes(provider.id as CustomProviderType)
 
   const handleConfigOpen = useCallback(() => {
     setConfigOpen(true)
@@ -113,6 +117,7 @@ export function ProviderCard({
                 <ProviderModelsList
                   provider={provider.id}
                   enabledModels={enabledModels}
+                  customModelProfiles={customModelProfiles}
                   onModelsChange={onModelsChange}
                 />
               </div>
@@ -125,7 +130,6 @@ export function ProviderCard({
         open={configOpen}
         onOpenChange={setConfigOpen}
         provider={provider}
-        keys={status?.keys ?? []}
         onKeysChange={handleKeysChange}
       />
     </>

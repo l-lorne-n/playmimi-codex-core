@@ -1,5 +1,5 @@
 import { pgTable, text, timestamp, integer, json, uuid, boolean } from 'drizzle-orm/pg-core';
-import type { ProviderConfigMap } from '@/lib/models/provider-config-types';
+import type { ProviderConfigMap, CustomModelProfileMap } from '@/lib/models/provider-config-types';
 
 // ToolCall 类型 (legacy, for backward compatibility)
 export interface ToolCall {
@@ -29,6 +29,8 @@ export const users = pgTable('users', {
   providerConfigs: json('provider_configs').$type<ProviderConfigMap>(),
   // JSON array of enabled custom model IDs, e.g. ["custom:anthropic/claude-sonnet-4", "custom:openai/gpt-4o"]
   enabledCustomModels: json('enabled_custom_models').$type<string[]>(),
+  // Pre-determined model window metadata at configuration time.
+  customModelProfiles: json('custom_model_profiles').$type<CustomModelProfileMap>(),
 });
 
 // projects 表
@@ -60,6 +62,11 @@ export const projects = pgTable('projects', {
   githubRepo: text('github_repo'),
   githubLastPushedVersion: integer('github_last_pushed_version'),
   githubLastPushedAt: timestamp('github_last_pushed_at'),
+  // Rolling context compaction state for infinite chat.
+  contextSummary: text('context_summary'),
+  contextSummaryCutoffAt: timestamp('context_summary_cutoff_at'),
+  contextSummaryUpdatedAt: timestamp('context_summary_updated_at'),
+  contextCompactionCount: integer('context_compaction_count').notNull().default(0),
   createdAt: timestamp('created_at').notNull().defaultNow(),
   updatedAt: timestamp('updated_at').notNull().defaultNow(),
   deletedAt: timestamp('deleted_at'), // 软删除时间戳，null 表示未删除

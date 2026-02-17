@@ -20,6 +20,20 @@ export interface LocalModelConfig {
   contextLength: number;
 }
 
+export interface CustomModelProfile {
+  contextLength: number;
+  maxOutputTokens?: number;
+  source: 'official' | 'openrouter' | 'ollama' | 'manual';
+  updatedAt: string;
+}
+
+export interface CustomModelProfile {
+  contextLength: number;
+  maxOutputTokens?: number;
+  source: 'official' | 'openrouter' | 'ollama' | 'manual';
+  updatedAt: string;
+}
+
 export interface ProviderConfig {
   apiKeys: ProviderApiKey[];
   localModels?: LocalModelConfig[];  // only for 'local' provider
@@ -27,3 +41,5 @@ export interface ProviderConfig {
 
 /** Stored as JSON in the `provider_configs` column on the users table */
 export type ProviderConfigMap = Record<string, ProviderConfig>;
+export type CustomModelProfileMap = Record<string, CustomModelProfile>;
+export type CustomModelProfileMap = Record<string, CustomModelProfile>;

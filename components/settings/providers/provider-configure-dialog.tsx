@@ -18,12 +18,12 @@ import { ScrollArea } from '@/components/ui/scroll-area'
 import { AddModelDialog } from './add-model-dialog'
 import { LOCAL_PROVIDERS } from '@/lib/models/provider-registry'
 import type { LocalModelConfig } from '@/lib/models/provider-config-types'
+import type { CustomProviderType } from '@/lib/models/config'
 
 interface ProviderConfigureDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   provider: { id: string; name: string }
-  keys: Array<{ id: string; name: string; isActive: boolean; baseUrl?: string }>
   onKeysChange: () => void
 }
 
@@ -38,7 +38,6 @@ export function ProviderConfigureDialog({
   open,
   onOpenChange,
   provider,
-  keys: _keys,
   onKeysChange,
 }: ProviderConfigureDialogProps) {
   const t = useTranslations('settings.providers')
@@ -52,7 +51,7 @@ export function ProviderConfigureDialog({
   const [settingActiveId, setSettingActiveId] = useState<string | null>(null)
   const [addModelOpen, setAddModelOpen] = useState(false)
 
-  const isLocal = LOCAL_PROVIDERS.includes(provider.id as any)
+  const isLocal = LOCAL_PROVIDERS.includes(provider.id as CustomProviderType)
 
   // Fetch fresh data when dialog opens
   useEffect(() => {

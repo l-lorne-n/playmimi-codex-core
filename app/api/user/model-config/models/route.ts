@@ -7,6 +7,10 @@ interface OpenRouterModel {
   name: string;
   context_length: number;
   pricing: { prompt: string; completion: string };
+  top_provider?: {
+    context_length?: number;
+    max_completion_tokens?: number;
+  };
 }
 
 let cachedModels: { data: OpenRouterModel[]; fetchedAt: number } | null = null;
@@ -55,6 +59,7 @@ export async function GET(request: NextRequest) {
     displayName: prefix && m.id.startsWith(prefix) ? m.id.slice(prefix.length) : m.id,
     fullName: m.name,
     contextLength: m.context_length,
+    maxCompletionTokens: m.top_provider?.max_completion_tokens,
     pricing: m.pricing,
   }));
 

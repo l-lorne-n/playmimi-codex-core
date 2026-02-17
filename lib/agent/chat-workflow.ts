@@ -9,9 +9,10 @@ import * as blob from "@/lib/blob";
 import { generateImage as aiGenerateImage } from "./image";
 import { getSkillCatalog, loadSkillContent } from "./skill";
 import type { ModelMessage } from "ai";
-import { MODELS, getModelConfig, DEFAULT_MODEL, type ModelId, type ModelConfig, type AnyModelId, type AnyModelConfig, type CustomModelConfig, isCustomModelId, buildCustomModelConfig } from "@/lib/models/config";
+import { getModelConfig, type ModelConfig, type AnyModelId, type AnyModelConfig, type CustomModelConfig, isCustomModelId, buildCustomModelConfig } from "@/lib/models/config";
 import { resolveModel, getUtilityModel, resolveCustomModel, type UserApiKeys } from "@/lib/models/providers";
 import { API_KEY_PROVIDERS } from "@/lib/models/provider-registry";
+import { compactProjectContext, shouldCompactByUsage, type ContextLimits } from "./context-compaction";
 
 // ============================================
 // Step Functions (with automatic retry capability)
@@ -143,6 +144,36 @@ async function updateProjectVersionStep(
   console.log("[updateProjectVersionStep] Version updated to:", newVersion);
 
   return { success: true, newVersion };
+}
+
+/**
+ * Compact rolling context summary - with automatic retry
+ */
+async function compactContextStep(
+  projectId: string
+) {
+  "use step";
+  const { db, projects } = await import("@/lib/db");
+  const { eq } = await import("drizzle-orm");
+  const project = await db.query.projects.findFirst({
+    where: eq(projects.id, projectId),
+    columns: {
+      contextSummary: true,
+      contextSummaryCutoffAt: true,
+    },
+  });
+
+  if (!project) {
+    return { success: false, error: "Project not found" };
+  }
+
+  const result = await compactProjectContext({
+    projectId,
+    existingSummary: project.contextSummary,
+    existingCutoffAt: project.contextSummaryCutoffAt,
+  });
+
+  return { success: true, updated: result.updated };
 }
 
 /**
@@ -1261,6 +1292,8 @@ export interface ChatWorkflowInput {
   selectedModel?: AnyModelId;
   conventionVer?: number;
   isCustomModel?: boolean;
+  contextLimits?: ContextLimits;
+  customModelBaseUrl?: string;
 }
 
 export interface ChatWorkflowResult {
@@ -1281,14 +1314,29 @@ export async function chatWorkflow(
 ): Promise<ChatWorkflowResult> {
   "use workflow";
 
-  const { messages, systemPrompt, projectId, version, userId, selectedModel, conventionVer, isCustomModel } = input;
+  const {
+    messages,
+    systemPrompt,
+    projectId,
+    version,
+    userId,
+    selectedModel,
+    conventionVer,
+    isCustomModel,
+    contextLimits,
+    customModelBaseUrl,
+  } = input;
 
   // Get model configuration
   let modelConfig: AnyModelConfig;
   let userApiKeys: UserApiKeys | undefined;
 
   if (isCustomModel && selectedModel && isCustomModelId(selectedModel)) {
-    modelConfig = buildCustomModelConfig(selectedModel);
+    modelConfig = buildCustomModelConfig(selectedModel, {
+      contextLength: contextLimits?.contextLength,
+      maxOutputTokens: contextLimits?.maxOutputTokens,
+      baseUrl: customModelBaseUrl,
+    });
     userApiKeys = await fetchUserApiKeysStep(userId);
   } else {
     modelConfig = getModelConfig(selectedModel);
@@ -1330,6 +1378,19 @@ export async function chatWorkflow(
       result.usage.completionTokens,
       modelConfig
     );
+  }
+
+  // 4. Post-usage compaction guard
+  if (contextLimits && result.usage) {
+    const overflow = shouldCompactByUsage({
+      promptTokens: result.usage.promptTokens,
+      completionTokens: result.usage.completionTokens,
+      limits: contextLimits,
+    });
+    if (overflow) {
+      console.log("[chatWorkflow] Post-usage compaction triggered");
+      await compactContextStep(projectId);
+    }
   }
 
   console.log("[chatWorkflow] Workflow completed successfully");

@@ -63,7 +63,7 @@ export async function POST(request: Request) {
   console.log('[chat/edit] Rolling back from message:', editedMessage.id, 'to version:', rollbackVersion);
 
   // 删除该消息及其之后的所有消息
-  const deleteResult = await db.delete(messages).where(
+  await db.delete(messages).where(
     and(
       eq(messages.projectId, projectId),
       gte(messages.createdAt, editedMessage.createdAt)
@@ -82,6 +82,20 @@ export async function POST(request: Request) {
     .where(eq(projects.id, projectId));
 
   console.log('[chat/edit] Updated project.currentVersion to:', rollbackVersion);
+
+  // If edit point is at/before compaction cutoff, clear rolling summary so user can branch from old history.
+  if (project.contextSummaryCutoffAt && editedMessage.createdAt <= project.contextSummaryCutoffAt) {
+    await db
+      .update(projects)
+      .set({
+        contextSummary: null,
+        contextSummaryCutoffAt: null,
+        contextSummaryUpdatedAt: null,
+        updatedAt: new Date(),
+      })
+      .where(eq(projects.id, projectId));
+    console.log('[chat/edit] Cleared rolling context summary due to rollback before cutoff');
+  }
 
   return NextResponse.json({
     success: true,

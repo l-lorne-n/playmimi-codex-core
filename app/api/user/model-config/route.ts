@@ -4,7 +4,11 @@ import { eq } from 'drizzle-orm';
 import { getUserRole } from '@/lib/auth';
 import { encrypt } from '@/lib/crypto';
 import type { CustomProviderType } from '@/lib/models/config';
-import type { ProviderConfigMap, ProviderApiKey, LocalModelConfig } from '@/lib/models/provider-config-types';
+import type {
+  ProviderConfigMap,
+  LocalModelConfig,
+  CustomModelProfileMap,
+} from '@/lib/models/provider-config-types';
 import { ALL_PROVIDER_IDS, API_KEY_PROVIDERS, LOCAL_PROVIDERS } from '@/lib/models/provider-registry';
 
 const VALID_PROVIDERS = ALL_PROVIDER_IDS;
@@ -28,6 +32,7 @@ export async function GET() {
   });
 
   const configs: ProviderConfigMap = user?.providerConfigs ?? {};
+  const customModelProfiles: CustomModelProfileMap = user?.customModelProfiles ?? {};
 
   // Build provider status from providerConfigs
   const providers: Record<string, {
@@ -65,6 +70,7 @@ export async function GET() {
   return NextResponse.json({
     providers,
     enabledModels: user?.enabledCustomModels ?? [],
+    customModelProfiles,
   });
 }
 
@@ -83,10 +89,13 @@ export async function PUT(request: NextRequest) {
 
   const user = await db.query.users.findFirst({
     where: eq(users.clerkId, userInfo.userId),
-    columns: { providerConfigs: true },
+    columns: { providerConfigs: true, customModelProfiles: true },
   });
 
   const configs: ProviderConfigMap = user?.providerConfigs ? { ...user.providerConfigs } : {};
+  const customModelProfiles: CustomModelProfileMap = user?.customModelProfiles
+    ? { ...user.customModelProfiles }
+    : {};
 
   // Legacy format support: { provider, apiKey } without action
   if (!action) {
@@ -187,21 +196,46 @@ export async function PUT(request: NextRequest) {
         ? provider
         : 'openai-compatible';
 
+      if (targetProvider === 'ollama' && (!Number.isFinite(model.contextLength) || model.contextLength <= 0)) {
+        return NextResponse.json({ error: 'Context length must be a positive number for Ollama models' }, { status: 400 });
+      }
+
       if (!configs[targetProvider]) configs[targetProvider] = { apiKeys: [], localModels: [] };
       if (!configs[targetProvider].localModels) configs[targetProvider].localModels = [];
 
       // Check for duplicate ID or generate new one
       const existingIdx = configs[targetProvider].localModels!.findIndex(m => m.id === model.id);
       if (existingIdx !== -1) {
-        configs[targetProvider].localModels![existingIdx] = model;
+        configs[targetProvider].localModels![existingIdx] = {
+          ...model,
+          contextLength: targetProvider === 'ollama'
+            ? Math.max(1, Math.floor(model.contextLength))
+            : Math.max(1, Math.floor(model.contextLength || 200_000)),
+        };
       } else {
         configs[targetProvider].localModels!.push({
           ...model,
           id: model.id || `local_${Date.now()}`,
+          contextLength: targetProvider === 'ollama'
+            ? Math.max(1, Math.floor(model.contextLength))
+            : Math.max(1, Math.floor(model.contextLength || 200_000)),
         });
       }
 
-      await db.update(users).set({ providerConfigs: configs }).where(eq(users.clerkId, userInfo.userId));
+      const normalizedModelId = model.modelId.trim();
+      const customId = `custom:${targetProvider}/${normalizedModelId}`;
+      customModelProfiles[customId] = {
+        contextLength: targetProvider === 'ollama'
+          ? Math.max(1, Math.floor(model.contextLength))
+          : Math.max(1, Math.floor(model.contextLength || 200_000)),
+        source: targetProvider === 'ollama' ? 'ollama' : 'manual',
+        updatedAt: new Date().toISOString(),
+      };
+
+      await db.update(users).set({
+        providerConfigs: configs,
+        customModelProfiles,
+      }).where(eq(users.clerkId, userInfo.userId));
       return NextResponse.json({ success: true });
     }
 
@@ -214,11 +248,19 @@ export async function PUT(request: NextRequest) {
 
       for (const p of providersToSearch) {
         if (configs[p]?.localModels) {
+          const removed = configs[p].localModels!.find(m => m.id === modelId);
           configs[p].localModels = configs[p].localModels!.filter(m => m.id !== modelId);
+          if (removed) {
+            const profileId = `custom:${p}/${removed.modelId.trim()}`;
+            delete customModelProfiles[profileId];
+          }
         }
       }
 
-      await db.update(users).set({ providerConfigs: configs }).where(eq(users.clerkId, userInfo.userId));
+      await db.update(users).set({
+        providerConfigs: configs,
+        customModelProfiles,
+      }).where(eq(users.clerkId, userInfo.userId));
       return NextResponse.json({ success: true });
     }
 
