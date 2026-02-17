@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { GamePreview } from '@/components/GamePreview';
 import { Loader } from '@/components/ai-elements/loader';
+import { MimoLoader } from '@/components/ai-elements/mimo-loader';
 import {
   Popover,
   PopoverContent,
@@ -409,7 +410,7 @@ if (typeof localStorage !== 'undefined') {
   if (isLoading) {
     return (
       <div className="flex h-screen items-center justify-center bg-zinc-900">
-        <Loader className="h-8 w-8 text-white" />
+        <MimoLoader />
       </div>
     );
   }

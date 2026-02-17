@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Loader } from '@/components/ai-elements/loader';
+import { MimoLoader } from '@/components/ai-elements/mimo-loader';
 import {
   Commit,
   CommitHeader,
@@ -980,8 +981,7 @@ export function ChatWindow({
             <div className="flex gap-3 justify-start">
               <div className="bg-muted rounded-2xl px-4 py-3">
                 <div className="flex items-center gap-2">
-                  <Loader className="h-4 w-4" />
-                  <span className="text-sm text-muted-foreground">{t('chat.thinking')}</span>
+                  <MimoLoader label={t('chat.thinking')} />
                 </div>
               </div>
             </div>

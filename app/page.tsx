@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Loader } from '@/components/ai-elements/loader';
+import { MimoLoader } from '@/components/ai-elements/mimo-loader';
 import { CreditsDisplay } from '@/components/CreditsDisplay';
 import { LanguageSwitcher } from '@/components/LanguageSwitcher';
 import { ThemeToggle } from '@/components/ThemeToggle';
@@ -508,7 +509,7 @@ export default function HomePage() {
   if (!isLoaded) {
     return (
       <div className="flex h-screen items-center justify-center bg-background">
-        <Loader className="h-8 w-8" />
+        <MimoLoader />
       </div>
     );
   }
@@ -838,7 +839,7 @@ export default function HomePage() {
 
                 {isLoadingGames && publishedGames.length === 0 ? (
                   <div className="flex justify-center py-8">
-                    <Loader className="h-6 w-6" />
+                    <MimoLoader />
                   </div>
                 ) : (
                   <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 md:gap-4">

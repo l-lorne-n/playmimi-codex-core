@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { ChatWindow } from '@/components/ChatWindow';
 import { GamePreview } from '@/components/GamePreview';
 import { Loader } from '@/components/ai-elements/loader';
+import { MimoLoader } from '@/components/ai-elements/mimo-loader';
 import { CreditsDisplay } from '@/components/CreditsDisplay';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { cn } from '@/lib/utils';
@@ -806,7 +807,7 @@ if (typeof localStorage !== 'undefined') {
   if (!isLoaded || isLoadingProject) {
     return (
       <div className="flex h-screen items-center justify-center bg-background">
-        <Loader className="h-8 w-8" />
+        <MimoLoader />
       </div>
     );
   }

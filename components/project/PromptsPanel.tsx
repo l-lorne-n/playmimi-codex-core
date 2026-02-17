@@ -5,6 +5,7 @@ import { useTranslations } from 'next-intl';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Textarea } from '@/components/ui/textarea';
 import { Loader } from '@/components/ai-elements/loader';
+import { MimoLoader } from '@/components/ai-elements/mimo-loader';
 import { ScrollText, Sparkles, ChevronLeft, Save, Check } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -143,7 +144,7 @@ export function PromptsPanel({ projectId, version, onOrganizePrompts }: PromptsP
   if (isLoading) {
     return (
       <div className="flex-1 flex items-center justify-center">
-        <Loader className="h-6 w-6" />
+        <MimoLoader />
       </div>
     );
   }

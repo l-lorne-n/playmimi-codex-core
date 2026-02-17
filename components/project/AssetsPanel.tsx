@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Loader } from '@/components/ai-elements/loader';
+import { MimoLoader } from '@/components/ai-elements/mimo-loader';
 import { FileIcon, Image as ImageIcon } from 'lucide-react';
 
 interface AssetFile {
@@ -61,7 +62,7 @@ export function AssetsPanel({ projectId, version }: AssetsPanelProps) {
   if (isLoading) {
     return (
       <div className="flex-1 flex items-center justify-center">
-        <Loader className="h-6 w-6" />
+        <MimoLoader />
       </div>
     );
   }
