@@ -59,6 +59,10 @@
 
 :root {
   --radius: 0.625rem;
+  --motion-enter-duration: 150ms;
+  --motion-exit-duration: 100ms;
+  --motion-ease-enter: cubic-bezier(0.22, 1, 0.36, 1);
+  --motion-ease-exit: cubic-bezier(0.4, 0, 1, 1);
   --background: oklch(1 0 0);
   --foreground: oklch(0.145 0 0);
   --card: oklch(1 0 0);
@@ -90,6 +94,10 @@
   --sidebar-accent-foreground: oklch(0.205 0 0);
   --sidebar-border: oklch(0.922 0 0);
   --sidebar-ring: #f8bc25;
+  --surface-panel: color-mix(in oklab, var(--background) 92%, white 8%);
+  --surface-elevated: color-mix(in oklab, var(--background) 88%, white 12%);
+  --surface-soft: color-mix(in oklab, var(--background) 94%, black 6%);
+  --app-shell-glow: radial-gradient(1200px 520px at 50% -120px, color-mix(in oklab, var(--primary) 18%, transparent 82%), transparent 70%);
 }
 
 .dark {
@@ -124,6 +132,10 @@
   --sidebar-accent-foreground: oklch(0.985 0 0);
   --sidebar-border: oklch(1 0 0 / 10%);
   --sidebar-ring: #f8bc25;
+  --surface-panel: color-mix(in oklab, var(--background) 92%, white 8%);
+  --surface-elevated: color-mix(in oklab, var(--background) 86%, white 14%);
+  --surface-soft: color-mix(in oklab, var(--background) 93%, white 7%);
+  --app-shell-glow: radial-gradient(1400px 560px at 50% -120px, color-mix(in oklab, var(--primary) 10%, transparent 90%), transparent 72%);
 }
 
 @layer base {
@@ -132,7 +144,20 @@
   }
   body {
     @apply bg-background text-foreground;
+    background-image: var(--app-shell-glow);
+    background-attachment: fixed;
   }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-enter-duration: 1ms;
+    --motion-exit-duration: 1ms;
+  }
+}
+
+.bg-app-shell {
+  background-image: var(--app-shell-glow);
 }
 
 /* 标题字体 */

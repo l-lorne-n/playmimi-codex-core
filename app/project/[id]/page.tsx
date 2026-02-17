@@ -826,7 +826,7 @@ if (typeof localStorage !== 'undefined') {
   }
 
   return (
-    <div className="flex h-screen bg-background">
+    <div className="bg-app-shell flex h-screen bg-background">
       {/* 移动端侧边栏 Sheet */}
       <Sheet open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
         <SheetContent side="left" className="w-64 p-0 flex flex-col" showCloseButton={false}>
@@ -872,7 +872,7 @@ if (typeof localStorage !== 'undefined') {
       {/* 主内容区 */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* 顶部导航 */}
-        <header className="h-12 border-b border-border flex items-center px-3 md:px-4 gap-2 md:gap-4">
+        <header className="h-12 border-b border-border/70 bg-background/85 backdrop-blur-md flex items-center px-3 md:px-4 gap-2 md:gap-4">
           {/* 汉堡菜单按钮 - 仅移动端显示 */}
           <Button
             variant="ghost"

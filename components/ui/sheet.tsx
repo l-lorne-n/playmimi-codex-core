@@ -39,11 +39,11 @@ function SheetOverlay({
     <SheetPrimitive.Overlay
       data-slot="sheet-overlay"
       className={cn(
-        "fixed inset-0 z-50 bg-black/50",
+        "fixed inset-0 z-50 bg-black/38 backdrop-blur-[2px]",
         "data-[state=open]:animate-in data-[state=closed]:animate-out",
         "data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0",
-        "data-[state=closed]:duration-300 data-[state=open]:duration-300",
-        "[animation-timing-function:cubic-bezier(0.4,0,0.2,1)]",
+        "data-[state=closed]:duration-[var(--motion-exit-duration)] data-[state=open]:duration-[var(--motion-enter-duration)]",
+        "[animation-timing-function:var(--motion-ease-enter)] data-[state=closed]:[animation-timing-function:var(--motion-ease-exit)]",
         className
       )}
       {...props}
@@ -53,10 +53,10 @@ function SheetOverlay({
 
 const sheetContentVariants = cva(
   cn(
-    "fixed z-50 gap-4 bg-background shadow-lg transition ease-in-out",
+    "fixed z-50 gap-4 border-border/70 bg-[var(--surface-elevated)] shadow-[0_18px_50px_-20px_rgba(0,0,0,0.45)] transition ease-in-out",
     "data-[state=open]:animate-in data-[state=closed]:animate-out",
-    "data-[state=closed]:duration-300 data-[state=open]:duration-300",
-    "[animation-timing-function:cubic-bezier(0.4,0,0.2,1)]"
+    "data-[state=closed]:duration-[var(--motion-exit-duration)] data-[state=open]:duration-[var(--motion-enter-duration)]",
+    "[animation-timing-function:var(--motion-ease-enter)] data-[state=closed]:[animation-timing-function:var(--motion-ease-exit)]"
   ),
   {
     variants: {

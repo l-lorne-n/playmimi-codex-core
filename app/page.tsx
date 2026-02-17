@@ -518,14 +518,13 @@ export default function HomePage() {
     <>
       {/* Logo */}
       <div className="h-12 border-b border-border flex items-center px-3">
-        <a
-          href="/"
-          onClick={(e) => {
-            e.preventDefault();
+        <button
+          type="button"
+          onClick={() => {
             router.push('/');
             setMobileMenuOpen(false);
           }}
-          className="block hover:opacity-80 transition-opacity cursor-pointer"
+          className="block cursor-pointer transition-opacity hover:opacity-80"
         >
           <Image
             src="/image/mimo_logo_main_full.png"
@@ -534,7 +533,7 @@ export default function HomePage() {
             height={40}
             className="h-6 w-auto"
           />
-        </a>
+        </button>
       </div>
 
       {/* New Chat 按钮 */}
@@ -644,7 +643,7 @@ export default function HomePage() {
   );
 
   return (
-    <div className="flex h-screen bg-background">
+    <div className="bg-app-shell flex h-screen bg-background">
       {/* 移动端侧边栏 Sheet */}
       <Sheet open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
         <SheetContent side="left" className="w-64 p-0 flex flex-col" showCloseButton={false}>
@@ -660,7 +659,7 @@ export default function HomePage() {
       {/* 主内容区 */}
       <main className="flex-1 flex flex-col">
         {/* 顶部导航 */}
-        <header className="h-12 border-b border-border flex items-center px-3 md:px-4 gap-3">
+        <header className="h-12 border-b border-border/70 bg-background/85 backdrop-blur-md flex items-center px-3 md:px-4 gap-3">
           {/* 汉堡菜单按钮 - 仅移动端显示 */}
           <Button
             variant="ghost"

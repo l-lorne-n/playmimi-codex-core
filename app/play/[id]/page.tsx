@@ -426,9 +426,9 @@ if (typeof localStorage !== 'undefined') {
   }
 
   return (
-    <div className="flex flex-col h-screen bg-zinc-900">
+    <div className="bg-app-shell flex h-screen flex-col bg-zinc-900">
       {/* 顶部导航 */}
-      <header className="h-12 border-b border-zinc-800 flex items-center justify-between px-2 md:px-4">
+      <header className="h-12 border-b border-zinc-800/80 bg-zinc-900/85 backdrop-blur-md flex items-center justify-between px-2 md:px-4">
         <div className="flex items-center gap-2 md:gap-4 min-w-0">
           <Button
             variant="ghost"
@@ -598,7 +598,7 @@ if (typeof localStorage !== 'undefined') {
       {/* 全屏模式 */}
       {isFullscreen && (
         <div className="fixed inset-0 z-50 bg-black">
-          <div className="absolute top-0 left-0 right-0 h-12 bg-zinc-900 border-b border-zinc-800 flex items-center justify-between px-3 md:px-4 z-10">
+          <div className="absolute top-0 left-0 right-0 h-12 bg-zinc-900/90 backdrop-blur-md border-b border-zinc-800/80 flex items-center justify-between px-3 md:px-4 z-10">
             <span className="text-sm text-white font-medium font-title truncate">{game?.title}</span>
             <Button
               variant="ghost"

@@ -18,8 +18,8 @@ import { ModelProvidersSection } from "@/components/settings/providers/model-pro
 
 function SettingsSkeleton() {
   return (
-    <div className="min-h-screen bg-background">
-      <header className="h-14 border-b border-border flex items-center px-4 gap-3">
+    <div className="bg-app-shell min-h-screen bg-background">
+      <header className="h-14 border-b border-border/70 bg-background/85 backdrop-blur-md flex items-center px-4 gap-3">
         <Skeleton className="h-8 w-24" />
         <Skeleton className="h-6 w-16" />
       </header>
