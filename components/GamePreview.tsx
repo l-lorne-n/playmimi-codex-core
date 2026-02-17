@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState, useEffect, useCallback } from 'react';
+import { useMemo, useState, useEffect, useCallback, useRef } from 'react';
 import { useTranslations } from 'next-intl';
 import {
   SandpackProvider,
@@ -111,6 +111,16 @@ function SandpackContent({
 }) {
   const t = useTranslations();
   const { logs } = useSandpackConsole({ resetOnPreviewRestart: true });
+  const previewRootRef = useRef<HTMLDivElement>(null);
+
+  const removePreviewTooltipTitle = useCallback(() => {
+    if (!previewRootRef.current) return;
+
+    const iframes = previewRootRef.current.querySelectorAll<HTMLIFrameElement>('.sp-preview-iframe');
+    iframes.forEach((iframe) => {
+      iframe.removeAttribute('title');
+    });
+  }, []);
 
   // 提取错误日志
   const errorLogs = useMemo(() => {
@@ -134,10 +144,29 @@ function SandpackContent({
     }
   }, [errorCount, activeTab]);
 
+  useEffect(() => {
+    removePreviewTooltipTitle();
+
+    if (!previewRootRef.current) return;
+
+    const observer = new MutationObserver(() => {
+      removePreviewTooltipTitle();
+    });
+
+    observer.observe(previewRootRef.current, {
+      childList: true,
+      subtree: true,
+    });
+
+    return () => {
+      observer.disconnect();
+    };
+  }, [removePreviewTooltipTitle]);
+
   // 不显示控制台时，直接渲染预览
   if (!showConsole) {
     return (
-      <div className="flex-1 min-h-0 relative overflow-hidden">
+      <div ref={previewRootRef} className="flex-1 min-h-0 relative overflow-hidden">
         <AnimatePresence>
           {!isLoaded && (
             <motion.div
@@ -260,7 +289,7 @@ function SandpackContent({
       </div>
 
       {/* 内容区 */}
-      <div className="flex-1 min-h-0 relative overflow-hidden">
+      <div ref={previewRootRef} className="flex-1 min-h-0 relative overflow-hidden">
         {/* Preview - 始终渲染但根据 tab 显示/隐藏 */}
         <div
           className="absolute inset-0"
