@@ -21,6 +21,7 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "Mimo - Making freer, personalized game",
   description: "Making freer, personalized game.",
+  themeColor: "#f8bc25",
   metadataBase: new URL("https://mimo.play.ki"),
   icons: {
     icon: "/image/header_logo.png",
