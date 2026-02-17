@@ -1,8 +1,9 @@
 'use client'
 
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useMemo } from 'react'
 import { useTranslations } from 'next-intl'
-import { Check, Loader2, Trash2, Plus } from 'lucide-react'
+import { ArrowLeft, Check, Loader2, Plus, Sparkles, Trash2 } from 'lucide-react'
+import { useReducedMotion } from 'motion/react'
 import { cn } from '@/lib/utils'
 import {
   Dialog,
@@ -15,6 +16,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { ScrollArea } from '@/components/ui/scroll-area'
+import { AnimatePresence, motion } from '@/components/ui/motion'
 import { AddModelDialog } from './add-model-dialog'
 import { LOCAL_PROVIDERS } from '@/lib/models/provider-registry'
 import type { LocalModelConfig } from '@/lib/models/provider-config-types'
@@ -44,40 +46,81 @@ export function ProviderConfigureDialog({
   const [keyEntries, setKeyEntries] = useState<KeyEntry[]>([])
   const [localModels, setLocalModels] = useState<LocalModelConfig[]>([])
   const [newKeyValue, setNewKeyValue] = useState('')
-  const [newKeyName, setNewKeyName] = useState('')
-  const [newBaseUrl, setNewBaseUrl] = useState('')
+  const [selectedKeyId, setSelectedKeyId] = useState<string | null>(null)
+  const [editingName, setEditingName] = useState('')
+  const [editingBaseUrl, setEditingBaseUrl] = useState('')
   const [saving, setSaving] = useState(false)
   const [removingId, setRemovingId] = useState<string | null>(null)
   const [settingActiveId, setSettingActiveId] = useState<string | null>(null)
+  const [updatingSettings, setUpdatingSettings] = useState(false)
+  const [connectDialogOpen, setConnectDialogOpen] = useState(false)
   const [addModelOpen, setAddModelOpen] = useState(false)
+  const shouldReduceMotion = useReducedMotion()
 
   const isLocal = LOCAL_PROVIDERS.includes(provider.id as CustomProviderType)
 
-  // Fetch fresh data when dialog opens
+  const selectedKey = useMemo(
+    () => keyEntries.find((key) => key.id === selectedKeyId) ?? null,
+    [keyEntries, selectedKeyId]
+  )
+
+  const subtleEnter = shouldReduceMotion
+    ? { duration: 0 }
+    : { duration: 0.16, ease: [0.22, 1, 0.36, 1] as const }
+
+  const subtleExit = shouldReduceMotion
+    ? { duration: 0 }
+    : { duration: 0.1, ease: [0.4, 0, 1, 1] as const }
+
+  const refreshProviderData = useCallback(async () => {
+    const res = await fetch('/api/user/model-config')
+    if (!res.ok) return
+
+    const data = await res.json()
+    const providerData = data.providers?.[provider.id]
+
+    if (isLocal) {
+      setLocalModels(providerData?.localModels ?? [])
+      setKeyEntries([])
+      setSelectedKeyId(null)
+      return
+    }
+
+    const nextKeys: KeyEntry[] = providerData?.keys ?? []
+    setKeyEntries(nextKeys)
+
+    if (nextKeys.length === 0) {
+      setSelectedKeyId(null)
+      return
+    }
+
+    setSelectedKeyId((prev) => {
+      if (prev && nextKeys.some((key) => key.id === prev)) {
+        return prev
+      }
+
+      return nextKeys.find((key) => key.isActive)?.id ?? nextKeys[0]?.id ?? null
+    })
+  }, [provider.id, isLocal])
+
   useEffect(() => {
     if (!open) return
 
-    async function fetchData() {
-      try {
-        const res = await fetch('/api/user/model-config')
-        if (!res.ok) return
-        const data = await res.json()
+    refreshProviderData().catch((error) => {
+      console.error('[ProviderConfigureDialog] Failed to fetch data:', error)
+    })
+  }, [open, refreshProviderData])
 
-        const providerData = data.providers?.[provider.id]
-        if (isLocal) {
-          setLocalModels(providerData?.localModels ?? [])
-          setKeyEntries([])
-        } else {
-          // Use real key metadata from server
-          setKeyEntries(providerData?.keys ?? [])
-        }
-      } catch (error) {
-        console.error('[ProviderConfigureDialog] Failed to fetch data:', error)
-      }
+  useEffect(() => {
+    if (!selectedKey) {
+      setEditingName('')
+      setEditingBaseUrl('')
+      return
     }
 
-    fetchData()
-  }, [open, provider.id, isLocal])
+    setEditingName(selectedKey.name)
+    setEditingBaseUrl(selectedKey.baseUrl ?? '')
+  }, [selectedKey])
 
   const handleSaveKey = useCallback(async () => {
     if (!newKeyValue.trim()) return
@@ -91,30 +134,50 @@ export function ProviderConfigureDialog({
           action: 'save-key',
           provider: provider.id,
           apiKey: newKeyValue.trim(),
-          keyName: newKeyName.trim() || undefined,
-          baseUrl: newBaseUrl.trim() || undefined,
         }),
       })
 
       if (res.ok) {
         setNewKeyValue('')
-        setNewKeyName('')
-        setNewBaseUrl('')
+        setConnectDialogOpen(false)
+        await refreshProviderData()
         onKeysChange()
-
-        // Re-fetch to get updated key list from server
-        const statusRes = await fetch('/api/user/model-config')
-        if (statusRes.ok) {
-          const data = await statusRes.json()
-          setKeyEntries(data.providers?.[provider.id]?.keys ?? [])
-        }
       }
     } catch (error) {
       console.error('[ProviderConfigureDialog] Failed to save key:', error)
     } finally {
       setSaving(false)
     }
-  }, [newKeyValue, newKeyName, newBaseUrl, provider.id, onKeysChange])
+  }, [newKeyValue, provider.id, refreshProviderData, onKeysChange])
+
+  const handleSaveKeySettings = useCallback(async () => {
+    if (!selectedKey) return
+    if (!editingName.trim()) return
+
+    setUpdatingSettings(true)
+    try {
+      const res = await fetch('/api/user/model-config', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'update-key-settings',
+          provider: provider.id,
+          keyId: selectedKey.id,
+          keyName: editingName.trim(),
+          baseUrl: editingBaseUrl.trim() || undefined,
+        }),
+      })
+
+      if (res.ok) {
+        await refreshProviderData()
+        onKeysChange()
+      }
+    } catch (error) {
+      console.error('[ProviderConfigureDialog] Failed to update key settings:', error)
+    } finally {
+      setUpdatingSettings(false)
+    }
+  }, [editingBaseUrl, editingName, selectedKey, provider.id, refreshProviderData, onKeysChange])
 
   const handleRemoveKey = useCallback(
     async (keyId: string) => {
@@ -131,12 +194,7 @@ export function ProviderConfigureDialog({
         })
 
         if (res.ok) {
-          // Re-fetch to get updated key list
-          const statusRes = await fetch('/api/user/model-config')
-          if (statusRes.ok) {
-            const data = await statusRes.json()
-            setKeyEntries(data.providers?.[provider.id]?.keys ?? [])
-          }
+          await refreshProviderData()
           onKeysChange()
         }
       } catch (error) {
@@ -145,7 +203,7 @@ export function ProviderConfigureDialog({
         setRemovingId(null)
       }
     },
-    [provider.id, onKeysChange]
+    [provider.id, refreshProviderData, onKeysChange]
   )
 
   const handleSetActiveKey = useCallback(
@@ -163,9 +221,7 @@ export function ProviderConfigureDialog({
         })
 
         if (res.ok) {
-          setKeyEntries((prev) =>
-            prev.map((k) => ({ ...k, isActive: k.id === keyId }))
-          )
+          await refreshProviderData()
           onKeysChange()
         }
       } catch (error) {
@@ -174,7 +230,7 @@ export function ProviderConfigureDialog({
         setSettingActiveId(null)
       }
     },
-    [provider.id, onKeysChange]
+    [provider.id, refreshProviderData, onKeysChange]
   )
 
   const handleRemoveLocalModel = useCallback(
@@ -192,7 +248,7 @@ export function ProviderConfigureDialog({
         })
 
         if (res.ok) {
-          setLocalModels((prev) => prev.filter((m) => m.id !== modelId))
+          setLocalModels((prev) => prev.filter((model) => model.id !== modelId))
           onKeysChange()
         }
       } catch (error) {
@@ -205,70 +261,50 @@ export function ProviderConfigureDialog({
   )
 
   const handleModelAdded = useCallback(() => {
-    async function refetch() {
-      try {
-        const res = await fetch('/api/user/model-config')
-        if (!res.ok) return
-        const data = await res.json()
-        const providerData = data.providers?.[provider.id]
-        setLocalModels(providerData?.localModels ?? [])
-      } catch {
-        // ignore
-      }
-    }
-    refetch()
+    refreshProviderData().catch(() => {
+      // ignore
+    })
     onKeysChange()
-  }, [onKeysChange, provider.id])
+  }, [refreshProviderData, onKeysChange])
 
   return (
     <>
-      <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="sm:max-w-md">
+      <Dialog
+        open={open}
+        onOpenChange={(nextOpen) => {
+          onOpenChange(nextOpen)
+          if (!nextOpen) {
+            setConnectDialogOpen(false)
+            setNewKeyValue('')
+          }
+        }}
+      >
+        <DialogContent className="sm:max-w-2xl">
           <DialogHeader>
-            <DialogTitle>
-              {t('configureProvider', { provider: provider.name })}
-            </DialogTitle>
-            <DialogDescription>
-              {isLocal
-                ? t('local.description')
-                : t('description')}
-            </DialogDescription>
+            <DialogTitle>{t('configureProvider', { provider: provider.name })}</DialogTitle>
+            <DialogDescription>{isLocal ? t('local.description') : t('description')}</DialogDescription>
           </DialogHeader>
 
           {isLocal ? (
-            /* Local provider UI: manage local models */
             <div className="space-y-4">
               <div className="flex items-center justify-between">
-                <Label className="text-sm font-medium">
-                  {t('local.title')}
-                </Label>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setAddModelOpen(true)}
-                >
-                  <Plus className="h-3.5 w-3.5 mr-1" />
+                <Label className="text-sm font-medium">{t('local.title')}</Label>
+                <Button variant="outline" size="sm" onClick={() => setAddModelOpen(true)}>
+                  <Plus className="mr-1 h-3.5 w-3.5" />
                   {t('local.addModel')}
                 </Button>
               </div>
 
               {localModels.length === 0 ? (
-                <div className="py-6 text-center text-sm text-muted-foreground">
-                  {t('local.noModels')}
-                </div>
+                <div className="py-6 text-center text-sm text-muted-foreground">{t('local.noModels')}</div>
               ) : (
                 <ScrollArea className="max-h-[300px]">
                   <div className="space-y-2">
                     {localModels.map((model) => (
-                      <div
-                        key={model.id}
-                        className="flex items-center justify-between rounded-md border p-3"
-                      >
+                      <div key={model.id} className="flex items-center justify-between rounded-md border p-3">
                         <div className="min-w-0 flex-1">
-                          <div className="text-sm font-medium truncate">
-                            {model.name}
-                          </div>
-                          <div className="text-xs text-muted-foreground truncate">
+                          <div className="truncate text-sm font-medium">{model.name}</div>
+                          <div className="truncate text-xs text-muted-foreground">
                             {model.baseUrl} &middot; {model.modelId}
                           </div>
                           <div className="text-xs text-muted-foreground">
@@ -280,7 +316,7 @@ export function ProviderConfigureDialog({
                           size="icon-xs"
                           onClick={() => handleRemoveLocalModel(model.id)}
                           disabled={removingId === model.id}
-                          className="text-destructive hover:text-destructive shrink-0 ml-2"
+                          className="ml-2 shrink-0 text-destructive hover:text-destructive"
                         >
                           {removingId === model.id ? (
                             <Loader2 className="h-3 w-3 animate-spin" />
@@ -295,126 +331,251 @@ export function ProviderConfigureDialog({
               )}
             </div>
           ) : (
-            /* Standard provider UI: manage API keys with baseUrl */
             <div className="space-y-4">
-              <Label className="text-sm font-medium">{t('apiKeys')}</Label>
+              <div className="flex items-center justify-between">
+                <Label className="text-sm font-medium">{t('apiKeys')}</Label>
+                <Button variant="outline" size="sm" onClick={() => setConnectDialogOpen(true)}>
+                  <Plus className="mr-1 h-3.5 w-3.5" />
+                  {t('connectToService')}
+                </Button>
+              </div>
 
-              {keyEntries.length === 0 ? (
-                <div className="py-4 text-center text-sm text-muted-foreground">
-                  {t('noKeys')}
-                </div>
-              ) : (
-                <ScrollArea className="max-h-[200px]">
-                  <div className="space-y-2">
-                    {keyEntries.map((key) => (
-                      <div
-                        key={key.id}
-                        className="flex items-center justify-between rounded-md border p-3"
-                      >
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center gap-2">
-                            {key.isActive && (
-                              <Check className="h-3.5 w-3.5 text-green-500 shrink-0" />
-                            )}
-                            <span className="text-sm font-medium truncate">
-                              {key.name}
-                            </span>
-                            <span
+              <AnimatePresence mode="wait" initial={false}>
+                {keyEntries.length === 0 ? (
+                  <motion.div
+                    key="provider-empty"
+                    initial={shouldReduceMotion ? false : { opacity: 0, y: 8, scale: 0.99 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: -4, scale: 0.99 }}
+                    transition={subtleEnter}
+                    className="rounded-lg border border-dashed p-6 text-center"
+                  >
+                    <p className="text-sm text-muted-foreground">{t('noKeys')}</p>
+                    <Button className="mt-4" onClick={() => setConnectDialogOpen(true)}>
+                      {t('connectToService')}
+                    </Button>
+                  </motion.div>
+                ) : (
+                  <motion.div
+                    key="provider-list"
+                    initial={shouldReduceMotion ? false : { opacity: 0, y: 8, scale: 0.99 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: -4, scale: 0.99 }}
+                    transition={subtleEnter}
+                    className="grid gap-4 sm:grid-cols-[1.1fr_0.9fr]"
+                  >
+                    <div className="space-y-2">
+                      <Label className="text-xs text-muted-foreground">{t('savedKeys')}</Label>
+                      <ScrollArea className="h-[280px] rounded-md border p-2">
+                        <div className="space-y-2">
+                          {keyEntries.map((key, index) => (
+                            <motion.button
+                              key={key.id}
+                              type="button"
+                              onClick={() => setSelectedKeyId(key.id)}
+                              initial={shouldReduceMotion ? false : { opacity: 0, y: 6 }}
+                              animate={{ opacity: 1, y: 0 }}
+                              transition={
+                                shouldReduceMotion
+                                  ? { duration: 0 }
+                                  : { duration: 0.14, delay: Math.min(index * 0.03, 0.2), ease: [0.22, 1, 0.36, 1] }
+                              }
+                              whileTap={shouldReduceMotion ? undefined : { scale: 0.995 }}
                               className={cn(
-                                'inline-block h-2 w-2 rounded-full shrink-0',
-                                key.isActive ? 'bg-green-500' : 'bg-muted-foreground/30'
+                                'w-full rounded-md border p-3 text-left transition-colors',
+                                selectedKeyId === key.id
+                                  ? 'border-foreground/25 bg-muted/60'
+                                  : 'hover:bg-muted/40'
                               )}
-                            />
-                          </div>
-                          {key.baseUrl && (
-                            <div className="text-[10px] text-muted-foreground truncate mt-0.5">
-                              {key.baseUrl}
-                            </div>
-                          )}
-                        </div>
-                        <div className="flex items-center gap-1 shrink-0 ml-2">
-                          {!key.isActive && (
-                            <Button
-                              variant="ghost"
-                              size="xs"
-                              onClick={() => handleSetActiveKey(key.id)}
-                              disabled={settingActiveId === key.id}
                             >
-                              {settingActiveId === key.id ? (
-                                <Loader2 className="h-3 w-3 animate-spin" />
+                              <div className="flex items-center justify-between gap-2">
+                                <div className="min-w-0">
+                                  <div className="flex items-center gap-2">
+                                    {key.isActive && <Check className="h-3.5 w-3.5 shrink-0 text-green-500" />}
+                                    <span className="truncate text-sm font-medium">{key.name}</span>
+                                  </div>
+                                  <div className="mt-1 text-xs text-muted-foreground">
+                                    {key.baseUrl || t('defaultEndpoint')}
+                                  </div>
+                                </div>
+                                <span
+                                  className={cn(
+                                    'inline-block h-2 w-2 shrink-0 rounded-full',
+                                    key.isActive ? 'bg-green-500' : 'bg-muted-foreground/30'
+                                  )}
+                                />
+                              </div>
+                            </motion.button>
+                          ))}
+                        </div>
+                      </ScrollArea>
+                    </div>
+
+                    <div className="space-y-3 rounded-md border p-3">
+                      <Label className="text-xs text-muted-foreground">{t('keySettings')}</Label>
+                      <AnimatePresence mode="wait" initial={false}>
+                        {selectedKey ? (
+                          <motion.div
+                            key={selectedKey.id}
+                            initial={shouldReduceMotion ? false : { opacity: 0, y: 8 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: -4 }}
+                            transition={subtleEnter}
+                            className="space-y-3"
+                          >
+                            <div className="space-y-1.5">
+                              <Label htmlFor="key-name-input" className="text-xs">
+                                {t('apiKeyName')}
+                              </Label>
+                              <Input
+                                id="key-name-input"
+                                value={editingName}
+                                onChange={(event) => setEditingName(event.target.value)}
+                                placeholder={t('apiKeyNamePlaceholder')}
+                                className="h-9"
+                              />
+                            </div>
+
+                            <div className="space-y-1.5">
+                              <Label htmlFor="base-url-input" className="text-xs">
+                                {t('baseUrl')}
+                              </Label>
+                              <Input
+                                id="base-url-input"
+                                value={editingBaseUrl}
+                                onChange={(event) => setEditingBaseUrl(event.target.value)}
+                                placeholder={t('baseUrlPlaceholder')}
+                                className="h-9"
+                              />
+                            </div>
+
+                            <Button
+                              size="sm"
+                              onClick={handleSaveKeySettings}
+                              disabled={updatingSettings || !editingName.trim()}
+                              className="w-full"
+                            >
+                              {updatingSettings ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : t('saveSettings')}
+                            </Button>
+
+                            {!selectedKey.isActive && (
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => handleSetActiveKey(selectedKey.id)}
+                                disabled={settingActiveId === selectedKey.id}
+                                className="w-full"
+                              >
+                                {settingActiveId === selectedKey.id ? (
+                                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                ) : (
+                                  t('setActive')
+                                )}
+                              </Button>
+                            )}
+
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => handleRemoveKey(selectedKey.id)}
+                              disabled={removingId === selectedKey.id}
+                              className="w-full text-destructive hover:text-destructive"
+                            >
+                              {removingId === selectedKey.id ? (
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
                               ) : (
-                                t('setActive')
+                                t('removeApiKey')
                               )}
                             </Button>
-                          )}
-                          {key.isActive && (
-                            <span className="text-xs text-green-600">
-                              {t('active')}
-                            </span>
-                          )}
-                          <Button
-                            variant="ghost"
-                            size="icon-xs"
-                            onClick={() => handleRemoveKey(key.id)}
-                            disabled={removingId === key.id}
-                            className="text-destructive hover:text-destructive"
+                          </motion.div>
+                        ) : (
+                          <motion.p
+                            key="no-selection"
+                            initial={shouldReduceMotion ? false : { opacity: 0, y: 6 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: -4 }}
+                            transition={subtleExit}
+                            className="text-xs text-muted-foreground"
                           >
-                            {removingId === key.id ? (
-                              <Loader2 className="h-3 w-3 animate-spin" />
-                            ) : (
-                              <Trash2 className="h-3 w-3" />
-                            )}
-                          </Button>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </ScrollArea>
-              )}
-
-              <div className="space-y-3 border-t pt-4">
-                <Label className="text-sm font-medium">
-                  {t('addApiKey')}
-                </Label>
-                <div className="space-y-2">
-                  <Input
-                    value={newKeyName}
-                    onChange={(e) => setNewKeyName(e.target.value)}
-                    placeholder={t('apiKeyNamePlaceholder')}
-                    className="h-8 text-xs"
-                  />
-                  <Input
-                    value={newBaseUrl}
-                    onChange={(e) => setNewBaseUrl(e.target.value)}
-                    placeholder={t('baseUrlPlaceholder')}
-                    className="h-8 text-xs"
-                  />
-                  <div className="flex gap-2">
-                    <Input
-                      value={newKeyValue}
-                      onChange={(e) => setNewKeyValue(e.target.value)}
-                      placeholder={t('apiKeyPlaceholder')}
-                      type="password"
-                      className="h-8 text-xs"
-                    />
-                    <Button
-                      size="sm"
-                      onClick={handleSaveKey}
-                      disabled={saving || !newKeyValue.trim()}
-                    >
-                      {saving ? (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                      ) : (
-                        <Plus className="h-3.5 w-3.5" />
-                      )}
-                    </Button>
-                  </div>
-                </div>
-              </div>
+                            {t('selectKeyToConfigure')}
+                          </motion.p>
+                        )}
+                      </AnimatePresence>
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </div>
           )}
         </DialogContent>
       </Dialog>
+
+      {!isLocal && (
+        <Dialog
+          open={connectDialogOpen}
+          onOpenChange={(nextOpen) => {
+            setConnectDialogOpen(nextOpen)
+            if (!nextOpen) setNewKeyValue('')
+          }}
+        >
+          <DialogContent className="sm:max-w-xl">
+            <DialogHeader>
+              <div className="mb-2 flex items-center justify-between">
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => setConnectDialogOpen(false)}
+                  className="h-8 w-8"
+                >
+                  <ArrowLeft className="h-4 w-4" />
+                </Button>
+              </div>
+              <DialogTitle className="flex items-center gap-2 text-2xl">
+                <Sparkles className="h-5 w-5" />
+                {t('connectProviderTitle', { provider: provider.name })}
+              </DialogTitle>
+              <DialogDescription className="pt-2 text-base">
+                {t('connectProviderDescription', { provider: provider.name })}
+              </DialogDescription>
+            </DialogHeader>
+
+            <motion.div
+              initial={shouldReduceMotion ? false : { opacity: 0, y: 8, scale: 0.99 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: -4, scale: 0.99 }}
+              transition={subtleEnter}
+              className="space-y-5 py-2"
+            >
+              <div className="space-y-2">
+                <Label htmlFor="connect-api-key" className="text-base font-medium">
+                  {t('apiKeyLabel', { provider: provider.name })}
+                </Label>
+                <Input
+                  id="connect-api-key"
+                  value={newKeyValue}
+                  onChange={(event) => setNewKeyValue(event.target.value)}
+                  placeholder={t('apiKeyPlaceholderSimple')}
+                  type="password"
+                  className="h-11"
+                />
+              </div>
+
+              <div className="flex items-center gap-2">
+                <Button onClick={handleSaveKey} disabled={saving || !newKeyValue.trim()}>
+                  {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : t('submit')}
+                </Button>
+                <Button
+                  variant="ghost"
+                  onClick={() => setConnectDialogOpen(false)}
+                  disabled={saving}
+                >
+                  {t('cancel')}
+                </Button>
+              </div>
+            </motion.div>
+          </DialogContent>
+        </Dialog>
+      )}
 
       {isLocal && (
         <AddModelDialog

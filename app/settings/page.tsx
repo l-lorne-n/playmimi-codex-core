@@ -99,11 +99,13 @@ function SettingsContent() {
         <h1 className="text-lg font-semibold">{t("title")}</h1>
       </header>
       <div className="flex">
-        <aside className="hidden md:block w-52 shrink-0 sticky top-0 h-[calc(100vh-3.5rem)] overflow-y-auto border-r border-border p-4">
-          <SettingsSidebar
-            activeSection={activeSection}
-            onSectionChange={handleSectionChange}
-          />
+        <aside className="hidden md:block w-52 shrink-0 border-r border-border p-4">
+          <div className="sticky top-4 max-h-[calc(100vh-2rem)] overflow-y-auto">
+            <SettingsSidebar
+              activeSection={activeSection}
+              onSectionChange={handleSectionChange}
+            />
+          </div>
         </aside>
         <div className="flex-1 max-w-2xl px-4 py-8 md:px-8">
           {renderSection()}

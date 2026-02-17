@@ -185,6 +185,36 @@ export async function PUT(request: NextRequest) {
       return NextResponse.json({ success: true });
     }
 
+    case 'update-key-settings': {
+      const { provider, keyId, keyName, baseUrl } = body as {
+        provider: string;
+        keyId: string;
+        keyName?: string;
+        baseUrl?: string;
+      };
+
+      if (!VALID_PROVIDERS.includes(provider as CustomProviderType) || LOCAL_PROVIDERS.includes(provider as CustomProviderType)) {
+        return NextResponse.json({ error: 'Invalid provider' }, { status: 400 });
+      }
+      if (!configs[provider]) {
+        return NextResponse.json({ error: 'Provider not found' }, { status: 404 });
+      }
+
+      const targetKey = configs[provider].apiKeys.find((key) => key.id === keyId);
+      if (!targetKey) {
+        return NextResponse.json({ error: 'Key not found' }, { status: 404 });
+      }
+
+      const trimmedName = keyName?.trim();
+      if (trimmedName) {
+        targetKey.name = trimmedName;
+      }
+      targetKey.baseUrl = baseUrl?.trim() || undefined;
+
+      await db.update(users).set({ providerConfigs: configs }).where(eq(users.clerkId, userInfo.userId));
+      return NextResponse.json({ success: true });
+    }
+
     case 'save-local-model': {
       const { provider, model } = body as { provider?: string; model: LocalModelConfig };
       if (!model?.name || !model?.baseUrl || !model?.modelId) {

@@ -2,8 +2,10 @@
 
 import { useEffect, useState, useCallback } from 'react'
 import { useTranslations } from 'next-intl'
+import { useReducedMotion } from 'motion/react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
+import { motion } from '@/components/ui/motion'
 import { ProviderCard } from './provider-card'
 import { PlayKitCard } from './playkit-card'
 import { PROVIDER_REGISTRY } from '@/lib/models/provider-registry'
@@ -30,6 +32,7 @@ const PROVIDER_METAS = PROVIDER_REGISTRY
 
 export function ModelProvidersSection() {
   const t = useTranslations('settings.providers')
+  const shouldReduceMotion = useReducedMotion()
   const [loading, setLoading] = useState(true)
   const [providerStatuses, setProviderStatuses] = useState<Record<string, ProviderStatus>>({})
   const [enabledModels, setEnabledModels] = useState<string[]>([])
@@ -93,6 +96,11 @@ export function ModelProvidersSection() {
     (p) => !providerStatuses[p.id]?.connected
   )
 
+  const cardTransition = (index: number) =>
+    shouldReduceMotion
+      ? { duration: 0 }
+      : { duration: 0.16, delay: Math.min(index * 0.04, 0.24), ease: [0.22, 1, 0.36, 1] as const }
+
   return (
     <Card>
       <CardHeader>
@@ -100,8 +108,13 @@ export function ModelProvidersSection() {
         <CardDescription>{t('description')}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-6">
-        {/* PlayKit - always shown at the top */}
-        <PlayKitCard />
+        <motion.div
+          initial={shouldReduceMotion ? false : { opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={cardTransition(0)}
+        >
+          <PlayKitCard />
+        </motion.div>
 
         {configured.length > 0 && (
           <div className="space-y-3">
@@ -109,16 +122,22 @@ export function ModelProvidersSection() {
               {t('configured')}
             </h3>
             <div className="space-y-3">
-              {configured.map((provider) => (
-                <ProviderCard
+              {configured.map((provider, index) => (
+                <motion.div
                   key={provider.id}
-                  provider={provider}
-                  status={providerStatuses[provider.id]}
-                  enabledModels={enabledModels}
-                  customModelProfiles={customModelProfiles}
-                  onStatusChange={handleStatusChange}
-                  onModelsChange={handleModelsChange}
-                />
+                  initial={shouldReduceMotion ? false : { opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={cardTransition(index + 1)}
+                >
+                  <ProviderCard
+                    provider={provider}
+                    status={providerStatuses[provider.id]}
+                    enabledModels={enabledModels}
+                    customModelProfiles={customModelProfiles}
+                    onStatusChange={handleStatusChange}
+                    onModelsChange={handleModelsChange}
+                  />
+                </motion.div>
               ))}
             </div>
           </div>
@@ -130,16 +149,22 @@ export function ModelProvidersSection() {
               {t('pendingConfiguration')}
             </h3>
             <div className="space-y-3">
-              {pending.map((provider) => (
-                <ProviderCard
+              {pending.map((provider, index) => (
+                <motion.div
                   key={provider.id}
-                  provider={provider}
-                  status={providerStatuses[provider.id]}
-                  enabledModels={enabledModels}
-                  customModelProfiles={customModelProfiles}
-                  onStatusChange={handleStatusChange}
-                  onModelsChange={handleModelsChange}
-                />
+                  initial={shouldReduceMotion ? false : { opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={cardTransition(index + configured.length + 1)}
+                >
+                  <ProviderCard
+                    provider={provider}
+                    status={providerStatuses[provider.id]}
+                    enabledModels={enabledModels}
+                    customModelProfiles={customModelProfiles}
+                    onStatusChange={handleStatusChange}
+                    onModelsChange={handleModelsChange}
+                  />
+                </motion.div>
               ))}
             </div>
           </div>
