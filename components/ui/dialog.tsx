@@ -61,7 +61,7 @@ function DialogContent({
       <DialogPrimitive.Content
         data-slot="dialog-content"
         className={cn(
-          "fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-xl border border-border/70 bg-[var(--surface-elevated)] p-6 shadow-[0_18px_50px_-20px_rgba(0,0,0,0.45)] outline-none data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-[0.99] data-[state=open]:zoom-in-[0.99] data-[state=open]:duration-[var(--motion-enter-duration)] data-[state=closed]:duration-[var(--motion-exit-duration)] [animation-timing-function:var(--motion-ease-enter)] data-[state=closed]:[animation-timing-function:var(--motion-ease-exit)] sm:max-w-lg",
+          "fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-xl border border-border/70 bg-[var(--surface-elevated)] p-6 outline-none data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-[0.99] data-[state=open]:zoom-in-[0.99] data-[state=open]:duration-[var(--motion-enter-duration)] data-[state=closed]:duration-[var(--motion-exit-duration)] [animation-timing-function:var(--motion-ease-enter)] data-[state=closed]:[animation-timing-function:var(--motion-ease-exit)] sm:max-w-lg",
           className
         )}
         {...props}

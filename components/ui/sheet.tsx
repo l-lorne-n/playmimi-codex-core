@@ -53,7 +53,7 @@ function SheetOverlay({
 
 const sheetContentVariants = cva(
   cn(
-    "fixed z-50 gap-4 border-border/70 bg-[var(--surface-elevated)] shadow-[0_18px_50px_-20px_rgba(0,0,0,0.45)] transition ease-in-out",
+    "fixed z-50 gap-4 border-border/70 bg-[var(--surface-elevated)] transition ease-in-out",
     "data-[state=open]:animate-in data-[state=closed]:animate-out",
     "data-[state=closed]:duration-[var(--motion-exit-duration)] data-[state=open]:duration-[var(--motion-enter-duration)]",
     "[animation-timing-function:var(--motion-ease-enter)] data-[state=closed]:[animation-timing-function:var(--motion-ease-exit)]"

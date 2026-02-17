@@ -760,7 +760,7 @@ export default function HomePage() {
                     {rateLimitError}
                   </div>
                 )}
-                <div className="relative border border-border rounded-xl shadow-sm focus-within:border-ring focus-within:ring-1 focus-within:ring-ring">
+                <div className="relative rounded-xl border border-border/75 bg-background/88 backdrop-blur-md focus-within:border-ring focus-within:ring-1 focus-within:ring-ring/45">
                   <Textarea
                     value={description}
                     onChange={(e) => {
@@ -769,7 +769,7 @@ export default function HomePage() {
                       if (rateLimitError) setRateLimitError(null);
                     }}
                     placeholder={t('home.inputPlaceholder')}
-                    className="min-h-[100px] md:min-h-[120px] resize-none border-0 focus-visible:ring-0 text-base rounded-xl pr-4 pb-14"
+                    className="min-h-[100px] bg-transparent md:min-h-[120px] resize-none border-0 shadow-none focus-visible:ring-0 text-base rounded-xl pr-4 pb-14"
                     disabled={isCreating}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' && !e.shiftKey) {
