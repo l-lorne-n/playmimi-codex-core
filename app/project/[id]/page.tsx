@@ -13,7 +13,7 @@ import { MimoLoader } from '@/components/ai-elements/mimo-loader';
 import { CreditsDisplay } from '@/components/CreditsDisplay';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { cn } from '@/lib/utils';
-import { PanelRightClose, Maximize2, X, PanelRight, PanelLeft, Menu, GitFork, GripVertical, ScrollText, Image as ImageIcon, MessageSquare, GitBranch, Eye } from 'lucide-react';
+import { PanelRightClose, Maximize2, X, PanelRight, PanelLeft, Menu, GitFork, GripVertical, ScrollText, Image as ImageIcon, MessageSquare, GitBranch, Eye, Code2 } from 'lucide-react';
 import {
   Sheet,
   SheetContent,
@@ -44,6 +44,7 @@ import { ProjectsPanel } from '@/components/project/ProjectsPanel';
 import { PromptsPanel } from '@/components/project/PromptsPanel';
 import { AssetsPanel } from '@/components/project/AssetsPanel';
 import { VersionsPanel } from '@/components/project/VersionsPanel';
+import { CodeEditorPanel } from '@/components/project/CodeEditorPanel';
 
 interface Project {
   id: string;
@@ -139,6 +140,8 @@ export default function ProjectEditorPage({
   const [previewingVersion, setPreviewingVersion] = useState<number | null>(null);
   const [activeTab, setActiveTab] = useState<TabId>('chat');
   const [projectsDrawerOpen, setProjectsDrawerOpen] = useState(false);
+  const [mobileCodeOpen, setMobileCodeOpen] = useState(false);
+  const [codeTabMounted, setCodeTabMounted] = useState(false);
   const [renamingProject, setRenamingProject] = useState<{ id: string; title: string } | null>(null);
   const [renameValue, setRenameValue] = useState('');
   const hasFetchedBalanceRef = useRef(false);
@@ -474,6 +477,11 @@ if (typeof localStorage !== 'undefined') {
     // no-op: 文件加载已由 onFinish → loadProject 处理
   }
 
+  // 首次打开 Code tab 后保持挂载（避免切走再回来丢失编辑状态）
+  useEffect(() => {
+    if (activeTab === 'code' && !codeTabMounted) setCodeTabMounted(true);
+  }, [activeTab, codeTabMounted]);
+
   // 整理提示词：切换到 chat tab 并发送指令
   function handleOrganizePrompts() {
     setActiveTab('chat');
@@ -517,6 +525,11 @@ if (typeof localStorage !== 'undefined') {
   // 退出版本预览
   function handleExitPreview() {
     setPreviewingVersion(null);
+    if (project) loadGameFiles(id, project.currentVersion);
+  }
+
+  // 代码编辑器保存文件后刷新预览
+  function handleFileSaved() {
     if (project) loadGameFiles(id, project.currentVersion);
   }
 
@@ -1162,6 +1175,23 @@ if (typeof localStorage !== 'undefined') {
             </div>
           )}
 
+          {/* 桌面端 Code 面板 — 首次打开后保持挂载，切 tab 时用 CSS 隐藏，避免丢失编辑状态 */}
+          {codeTabMounted && (
+            <div
+              className={cn(
+                "hidden flex-col min-h-0",
+                !isResizing && "transition-all duration-300",
+                activeTab === 'code' ? "md:flex" : "md:hidden"
+              )}
+              style={{
+                width: activeTab === 'code' && showPreview && hasFiles && !isStreaming ? `${100 - previewWidth}%` : undefined,
+                flex: activeTab === 'code' && !(showPreview && hasFiles && !isStreaming) ? 1 : undefined,
+              }}
+            >
+              <CodeEditorPanel projectId={id} version={project?.currentVersion ?? 0} onFileSaved={handleFileSaved} />
+            </div>
+          )}
+
           {/* 移动端 Prompts 面板 */}
           <div className={cn(
             "md:hidden flex-1 flex flex-col min-h-0",
@@ -1360,6 +1390,44 @@ if (typeof localStorage !== 'undefined') {
           )}
         </div>
       </div>
+
+      {/* 移动端浮动代码按钮 — 仿 v0 的 </> 切换按钮 */}
+      {hasFiles && !mobileCodeOpen && !isFullscreen && (
+        <div
+          className="md:hidden fixed bottom-4 right-4 z-40"
+          style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
+        >
+          <Button
+            size="icon"
+            className="h-12 w-12 rounded-full shadow-lg bg-foreground text-background hover:bg-foreground/90"
+            onClick={() => setMobileCodeOpen(true)}
+          >
+            <Code2 className="h-5 w-5" />
+          </Button>
+        </div>
+      )}
+
+      {/* 移动端代码编辑器 Sheet — 全屏覆盖 */}
+      <Sheet open={mobileCodeOpen} onOpenChange={setMobileCodeOpen}>
+        <SheetContent side="bottom" className="md:hidden h-[92vh] p-0 flex flex-col rounded-t-xl" showCloseButton={false}>
+          {/* Sheet header */}
+          <div className="h-11 border-b border-border flex items-center px-3 shrink-0 bg-muted">
+            <Code2 className="h-4 w-4 mr-2 text-muted-foreground" />
+            <span className="text-sm font-medium flex-1">{t('common.code')}</span>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-8 w-8"
+              onClick={() => setMobileCodeOpen(false)}
+            >
+              <X className="h-4 w-4" />
+            </Button>
+          </div>
+          <div className="flex-1 min-h-0">
+            <CodeEditorPanel projectId={id} version={project?.currentVersion ?? 0} onFileSaved={handleFileSaved} />
+          </div>
+        </SheetContent>
+      </Sheet>
 
       {/* 全屏模式 */}
       {isFullscreen && hasFiles && (

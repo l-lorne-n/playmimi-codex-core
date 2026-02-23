@@ -83,7 +83,16 @@
     "comingSoon": "即将推出",
     "previewingVersion": "正在预览 v{version}",
     "restoreVersion": "恢复此版本",
-    "backToCurrent": "返回当前版本"
+    "backToCurrent": "返回当前版本",
+    "code": "代码",
+    "noFiles": "暂无文件",
+    "openFile": "打开文件以编辑",
+    "unsavedChanges": "未保存的更改",
+    "unsavedChangesDesc": "有未保存的更改。关闭前是否保存？",
+    "discard": "丢弃",
+    "saveAndClose": "保存并关闭",
+    "saveFailed": "保存失败",
+    "viewCode": "代码"
   },
   "home": {
     "title": "你想做什么AI游戏？",

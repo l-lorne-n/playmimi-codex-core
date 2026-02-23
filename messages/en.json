@@ -83,7 +83,16 @@
     "comingSoon": "Coming soon",
     "previewingVersion": "Previewing v{version}",
     "restoreVersion": "Restore",
-    "backToCurrent": "Back to current"
+    "backToCurrent": "Back to current",
+    "code": "Code",
+    "noFiles": "No files yet",
+    "openFile": "Open a file to edit",
+    "unsavedChanges": "Unsaved changes",
+    "unsavedChangesDesc": "has unsaved changes. Do you want to save before closing?",
+    "discard": "Discard",
+    "saveAndClose": "Save & Close",
+    "saveFailed": "Save failed",
+    "viewCode": "Code"
   },
   "home": {
     "title": "What AI game do you want to make?",
