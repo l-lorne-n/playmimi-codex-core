@@ -62,7 +62,8 @@
       "Bash(gh issue view:*)",
       "WebFetch(domain:monaco-react.surenatoyan.com)",
       "Bash(npx:*)",
-      "Bash(echo:*)"
+      "Bash(echo:*)",
+      "WebFetch(domain:nitro.build)"
     ]
   }
 }

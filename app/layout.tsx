@@ -19,8 +19,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Mimo - Making freer, personalized game",
-  description: "Making freer, personalized game.",
+  title: "Mimo - Build games and chat with AI, in easy mode.",
+  description: "Build games and chat with AI, in easy mode.",
   themeColor: "#f8bc25",
   metadataBase: new URL("https://mimo.play.ki"),
   icons: {
@@ -30,7 +30,7 @@ export const metadata: Metadata = {
   },
   openGraph: {
     title: "Mimo",
-    description: "Making freer, personalized game.",
+    description: "Build games and chat with AI, in easy mode.",
     url: "https://mimo.play.ki",
     siteName: "Mimo",
     locale: "en_US",
@@ -47,7 +47,7 @@ export const metadata: Metadata = {
   twitter: {
     card: "summary_large_image",
     title: "Mimo",
-    description: "Making freer, personalized game.",
+    description: "Build games and chat with AI, in easy mode.",
     images: ["/OpenGraph.png"],
   },
   robots: {
