@@ -18,43 +18,50 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
-export const metadata: Metadata = {
-  title: "Mimo - Build games and chat with AI, in easy mode.",
-  description: "Build games and chat with AI, in easy mode.",
-  themeColor: "#f8bc25",
-  metadataBase: new URL("https://mimo.play.ki"),
-  icons: {
-    icon: "/image/header_logo.png",
-    shortcut: "/image/header_logo.png",
-    apple: "/image/header_logo.png",
-  },
-  openGraph: {
-    title: "Mimo",
-    description: "Build games and chat with AI, in easy mode.",
-    url: "https://mimo.play.ki",
-    siteName: "Mimo",
-    locale: "en_US",
-    type: "website",
-    images: [
-      {
-        url: "/OpenGraph.png",
-        width: 1200,
-        height: 630,
-        alt: "Mimo - Making AI games with ease",
-      },
-    ],
-  },
-  twitter: {
-    card: "summary_large_image",
-    title: "Mimo",
-    description: "Build games and chat with AI, in easy mode.",
-    images: ["/OpenGraph.png"],
-  },
-  robots: {
-    index: true,
-    follow: true,
-  },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const messages = (await getMessages()) as any;
+  const t = messages.metadata;
+  const title = t?.title || "Mimo - Build games and chat with AI, in easy mode.";
+  const description = t?.description || "Build games and chat with AI, in easy mode.";
+
+  return {
+    title,
+    description,
+    themeColor: "#f8bc25",
+    metadataBase: new URL("https://mimo.play.ki"),
+    icons: {
+      icon: "/image/header_logo.png",
+      shortcut: "/image/header_logo.png",
+      apple: "/image/header_logo.png",
+    },
+    openGraph: {
+      title: "Mimo",
+      description,
+      url: "https://mimo.play.ki",
+      siteName: "Mimo",
+      locale: "en_US",
+      type: "website",
+      images: [
+        {
+          url: "/OpenGraph.png",
+          width: 1200,
+          height: 630,
+          alt: "Mimo - Making AI games with ease",
+        },
+      ],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: "Mimo",
+      description,
+      images: ["/OpenGraph.png"],
+    },
+    robots: {
+      index: true,
+      follow: true,
+    },
+  };
+}
 
 export default async function RootLayout({
   children,
