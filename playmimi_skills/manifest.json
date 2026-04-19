@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "packageName": "playmimi",
+  "packageVersion": "2026.04.19.1",
+  "description": "Authoritative in-repo Codex skill package for playmimi generation behaviors.",
+  "notes": [
+    "Codex discovers skills from the SKILL.md tree. This manifest is for playmimi sync/version checks only.",
+    ".mimo/* files remain project-scoped workspace artifacts generated inside a game project and are not global skill assets."
+  ]
+}

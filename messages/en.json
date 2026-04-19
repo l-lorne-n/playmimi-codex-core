@@ -529,6 +529,20 @@
         "addModel": "Add Model",
         "removeModel": "Remove",
         "noModels": "No models configured"
+      },
+      "codex": {
+        "executionBadge": "Execution",
+        "description": "Connect the Codex execution provider to allow Codex-engine chats to run for this account.",
+        "disconnected": "Codex execution entitlement is not connected",
+        "revoked": "Codex execution entitlement was revoked. Reconnect to use the Codex engine again.",
+        "connectedDefaultLabel": "Connected account",
+        "connectedStandard": "Connected for {account}",
+        "connectedBootstrap": "Connected via development bootstrap for {account}",
+        "bootstrapNotice": "This connection was created through the development/test scaffold and can be replaced by the real browser flow later.",
+        "connectAction": "Connect Codex",
+        "connectSuccess": "Codex execution connected.",
+        "disconnectSuccess": "Codex execution disconnected.",
+        "genericError": "Unable to update Codex execution status."
       }
     },
     "dangerZone": {

@@ -1,8 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { auth } from '@clerk/nextjs/server';
 import { db, users } from '@/lib/db';
 import { eq } from 'drizzle-orm';
 import { getUserRole } from '@/lib/auth';
 import { encrypt } from '@/lib/crypto';
+import { getCodexExecutionEntitlement } from '@/lib/codex-execution-entitlements/service';
+import { ensureTrackedUser } from '@/lib/db/user-tracking';
+import { getHostTokenService } from '@/lib/host-tokens/server';
 import type { CustomProviderType } from '@/lib/models/config';
 import type {
   ProviderConfigMap,
@@ -21,14 +25,21 @@ function generateKeyId(): string {
  * GET /api/user/model-config
  * Returns provider connection status, enabled models, and local models (never returns actual keys)
  */
-export async function GET() {
-  const userInfo = await getUserRole();
-  if (!userInfo) {
+export async function GET(request: NextRequest) {
+  const { userId } = await auth();
+  if (!userId) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
+  await ensureTrackedUser(userId);
+
   const user = await db.query.users.findFirst({
-    where: eq(users.clerkId, userInfo.userId),
+    where: eq(users.clerkId, userId),
+    columns: {
+      providerConfigs: true,
+      enabledCustomModels: true,
+      customModelProfiles: true,
+    },
   });
 
   const configs: ProviderConfigMap = user?.providerConfigs ?? {};
@@ -67,10 +78,22 @@ export async function GET() {
     };
   }
 
+  const codexExecutionEntitlement = await getCodexExecutionEntitlement(userId);
+  const includeHostSession = request.nextUrl.searchParams.get('includeHostSession') === '1';
+  let codexExecutionSession = null;
+
+  if (includeHostSession) {
+    const hostTokenService = getHostTokenService();
+    await hostTokenService.init();
+    codexExecutionSession = await hostTokenService.getLatestSessionForUser(userId);
+  }
+
   return NextResponse.json({
     providers,
     enabledModels: user?.enabledCustomModels ?? [],
     customModelProfiles,
+    codexExecutionEntitlement,
+    codexExecutionSession,
   });
 }
 

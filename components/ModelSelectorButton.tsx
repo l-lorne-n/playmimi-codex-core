@@ -14,6 +14,7 @@ import {
   type ModelConfig,
   type AnyModelId,
   type CustomModelId,
+  type CustomProviderType,
   getAvailableModels,
   isModelFree,
   isOfficialModelId,
@@ -38,13 +39,25 @@ function ModelLabel({ labelType }: { labelType: ModelConfig['labelType'] }) {
 
 interface CustomModelEntry {
   id: CustomModelId;
-  provider: string;
+  provider: CustomProviderType;
   modelId: string;
+}
+
+type ModelEngine = 'legacy' | 'codex';
+
+interface ModelConfigResponse {
+  enabledModels?: string[];
+  codexExecutionEntitlement?: {
+    connected?: boolean;
+  };
 }
 
 interface ModelSelectorButtonProps {
   selectedModel: AnyModelId;
   onModelChange: (modelId: AnyModelId) => void;
+  selectedEngine?: ModelEngine;
+  onEngineChange?: (engine: ModelEngine) => void;
+  showEngineOptions?: boolean;
   disabled?: boolean;
   className?: string;
 }
@@ -52,21 +65,29 @@ interface ModelSelectorButtonProps {
 export function ModelSelectorButton({
   selectedModel,
   onModelChange,
+  selectedEngine,
+  onEngineChange,
+  showEngineOptions = false,
   disabled = false,
   className,
 }: ModelSelectorButtonProps) {
   const [open, setOpen] = useState(false);
   const [customModels, setCustomModels] = useState<CustomModelEntry[]>([]);
+  const [codexConnected, setCodexConnected] = useState(false);
   const [hovering, setHovering] = useState(false);
   const hoverTimeoutRef = useRef<ReturnType<typeof setTimeout>>(undefined);
   const router = useRouter();
   const t = useTranslations();
   const mt = useTranslations('models');
+  const activeEngine: ModelEngine = selectedEngine ?? 'legacy';
 
-  const isFreeModel = isOfficialModelId(selectedModel) && isModelFree(selectedModel);
+  const isFreeModel = activeEngine === 'legacy' && isOfficialModelId(selectedModel) && isModelFree(selectedModel);
 
   // Get display name for current model
   const currentDisplayName = useMemo(() => {
+    if (activeEngine === 'codex') {
+      return 'Codex';
+    }
     if (isOfficialModelId(selectedModel)) {
       return MODELS[selectedModel].displayName;
     }
@@ -79,36 +100,43 @@ export function ModelSelectorButton({
       }
     }
     return 'Unknown';
-  }, [selectedModel]);
+  }, [activeEngine, selectedModel]);
 
   // Get current model label type (only for official models)
   const currentLabelType = useMemo(() => {
+    if (activeEngine !== 'legacy') {
+      return undefined;
+    }
     if (isOfficialModelId(selectedModel)) {
       return MODELS[selectedModel].labelType;
     }
     return undefined;
-  }, [selectedModel]);
+  }, [activeEngine, selectedModel]);
 
   // Fetch user's enabled custom models
-  const fetchCustomModels = () => {
-    fetch('/api/user/model-config')
-      .then(r => r.json())
-      .then(data => {
-        const models: CustomModelEntry[] = (data.enabledModels ?? []).map((id: string) => {
+  const fetchCustomModels = useCallback(() => {
+    fetch('/api/user/model-config', { cache: 'no-store' })
+      .then(async (r) => {
+        if (!r.ok) {
+          throw new Error(`Failed to load model config (${r.status})`);
+        }
+        return r.json();
+      })
+      .then((data: ModelConfigResponse) => {
+        const models = (data.enabledModels ?? []).map((id: string) => {
           try {
             const parsed = parseCustomModelId(id as CustomModelId);
             return { id: id as CustomModelId, ...parsed };
           } catch {
             return null;
           }
-        }).filter(Boolean);
+        }).filter((entry): entry is CustomModelEntry => entry !== null);
         setCustomModels(models);
+        setCodexConnected(Boolean(data.codexExecutionEntitlement?.connected));
       })
-      .catch(() => {});
-  };
-
-  useEffect(() => {
-    fetchCustomModels();
+      .catch(() => {
+        setCodexConnected(false);
+      });
   }, []);
 
   // Refetch when popover opens
@@ -116,10 +144,11 @@ export function ModelSelectorButton({
     if (open) {
       fetchCustomModels();
     }
-  }, [open]);
+  }, [open, fetchCustomModels]);
 
   const availableModels = useMemo(() => getAvailableModels(), []);
   const hasCustomModels = customModels.length > 0;
+  const showCodexOption = showEngineOptions && codexConnected;
 
   // Find first paid model for upgrade prompt
   const paidModel = availableModels.find(m => m.isPaid);
@@ -200,25 +229,52 @@ export function ModelSelectorButton({
           </Button>
         </PopoverTrigger>
         <PopoverContent align="start" className="w-[280px] p-1">
+          {showCodexOption && (
+            <>
+              <div className="space-y-0.5">
+                <button
+                  onClick={() => {
+                    onEngineChange?.('codex');
+                    setOpen(false);
+                  }}
+                  className={cn(
+                    'w-full flex items-center gap-2 px-3 py-2 rounded-md text-sm transition-colors',
+                    activeEngine === 'codex'
+                      ? 'bg-zinc-100'
+                      : 'hover:bg-zinc-50'
+                  )}
+                >
+                  <span className="flex-1 text-left">Codex</span>
+                  {activeEngine === 'codex' && (
+                    <Check className="h-4 w-4 text-green-600" />
+                  )}
+                </button>
+              </div>
+
+              <div className="my-1 border-t border-border" />
+            </>
+          )}
+
           {/* Level 1: Official models */}
           <div className="space-y-0.5">
             {availableModels.map((model) => (
               <button
                 key={model.id}
                 onClick={() => {
+                  onEngineChange?.('legacy');
                   onModelChange(model.id as ModelId);
                   setOpen(false);
                 }}
                 className={cn(
                   'w-full flex items-center gap-2 px-3 py-2 rounded-md text-sm transition-colors',
-                  selectedModel === model.id
+                  activeEngine === 'legacy' && selectedModel === model.id
                     ? 'bg-zinc-100'
                     : 'hover:bg-zinc-50'
                 )}
               >
                 <span className="flex-1 text-left">{model.displayName}</span>
                 <ModelLabel labelType={model.labelType} />
-                {selectedModel === model.id && (
+                {activeEngine === 'legacy' && selectedModel === model.id && (
                   <Check className="h-4 w-4 text-green-600" />
                 )}
               </button>
@@ -259,20 +315,21 @@ export function ModelSelectorButton({
                       <button
                         key={cm.id}
                         onClick={() => {
+                          onEngineChange?.('legacy');
                           onModelChange(cm.id);
                           setOpen(false);
                           setHovering(false);
                         }}
                         className={cn(
                           'w-full flex items-center gap-2 px-3 py-2 rounded-md text-sm transition-colors',
-                          selectedModel === cm.id
+                          activeEngine === 'legacy' && selectedModel === cm.id
                             ? 'bg-zinc-100'
                             : 'hover:bg-zinc-50'
                         )}
                       >
                         <span className="flex-1 text-left truncate text-xs">{cm.modelId}</span>
                         <span className="text-[10px] text-muted-foreground shrink-0">{cm.provider}</span>
-                        {selectedModel === cm.id && (
+                        {activeEngine === 'legacy' && selectedModel === cm.id && (
                           <Check className="h-4 w-4 text-green-600 shrink-0" />
                         )}
                       </button>

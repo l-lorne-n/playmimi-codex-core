@@ -7,6 +7,7 @@ import { UserMenu } from '@/components/user-menu';
 import { useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
 import { ChatWindow } from '@/components/ChatWindow';
+import type { CodexAcceptedTurnHandle } from '@/components/ChatWindow';
 import { GamePreview } from '@/components/GamePreview';
 import { Loader } from '@/components/ai-elements/loader';
 import { MimoLoader } from '@/components/ai-elements/mimo-loader';
@@ -35,6 +36,8 @@ import { getStoredToken, getStoredBalance, fetchAndStorePlayerToken, normalizePl
 import { buildLocalStorageSyncScript, buildLocalStorageRestoreScript } from '@/lib/game-save/injection';
 import { buildIDBRestoreScript, buildIDBSyncScript } from '@/lib/game-save/idb-injection';
 import { useGameSaveSync } from '@/lib/game-save/use-game-save-sync';
+import { isCodexTurnApplyPayload } from '@/lib/chat-engine-contract';
+import { resolveDurableProjectVersion } from '@/lib/storage/versioning';
 import { PublishPopover } from '@/components/PublishPopover';
 import { ModelSelectorButton } from '@/components/ModelSelectorButton';
 import { DEFAULT_MODEL, type ModelId, type AnyModelId, isModelFree, isOfficialModelId } from '@/lib/models/config';
@@ -107,6 +110,11 @@ interface SidebarProject {
   title: string;
 }
 
+interface CodexApplyState {
+  level: 'info' | 'success' | 'error';
+  message: string;
+}
+
 export default function ProjectEditorPage({
   params,
 }: {
@@ -115,6 +123,7 @@ export default function ProjectEditorPage({
   const { id } = use(params);
   const router = useRouter();
   const searchParams = useSearchParams();
+  const chatEngine = searchParams.get('engine') === 'codex' ? 'codex' : 'legacy';
   const t = useTranslations();
   const { isSignedIn, isLoaded } = useUser();
   const { getToken } = useAuth();
@@ -161,9 +170,34 @@ export default function ProjectEditorPage({
   // 是否正在拖动调整大小
   const [isResizing, setIsResizing] = useState(false);
   const resizeContainerRef = useRef<HTMLDivElement>(null);
+  const [activeCodexTurn, setActiveCodexTurn] = useState<CodexAcceptedTurnHandle | null>(null);
+  const [isApplyingCodexTurn, setIsApplyingCodexTurn] = useState(false);
+  const [codexApplyState, setCodexApplyState] = useState<CodexApplyState | null>(null);
 
   // 检查是否有文件
   const hasFiles = !!(gameFiles.html || gameFiles.css || gameFiles.js || gameFiles['App.js'] || gameFiles['App.tsx']);
+
+  const handleChatEngineChange = useCallback((nextEngine: 'legacy' | 'codex') => {
+    const params = new URLSearchParams(searchParams.toString());
+    if (nextEngine === 'codex') {
+      params.set('engine', 'codex');
+    } else {
+      params.delete('engine');
+    }
+
+    const query = params.toString();
+    router.replace(query ? `/project/${id}?${query}` : `/project/${id}`, { scroll: false });
+    setActiveCodexTurn(null);
+    setCodexApplyState(null);
+  }, [id, router, searchParams]);
+
+  const handleCodexTurnAccepted = useCallback((turn: CodexAcceptedTurnHandle) => {
+    setActiveCodexTurn(turn);
+    setCodexApplyState({
+      level: 'info',
+      message: 'Codex turn accepted. Apply commits durable project changes only when a promotable checkpoint exists.',
+    });
+  }, []);
 
   // 游戏存档同步：监听 iframe postMessage，存储到宿主 localStorage
   const { getSavedData, getIDBSavedData } = useGameSaveSync({ id, enabled: hasFiles });
@@ -254,7 +288,9 @@ export default function ProjectEditorPage({
 
       // 加载游戏文件
       if (data.project.currentVersion > 0) {
-        await loadGameFiles(data.project.id, data.project.currentVersion);
+        await loadGameFiles(data.project.id, resolveDurableProjectVersion({
+          currentVersion: data.project.currentVersion,
+        }));
       }
     } catch (err) {
       console.error('Failed to load project:', err);
@@ -263,6 +299,49 @@ export default function ProjectEditorPage({
       setIsLoadingProject(false);
     }
   }, [id]);
+
+  const handleApplyCodexTurn = useCallback(async () => {
+    if (!activeCodexTurn || isApplyingCodexTurn) return;
+
+    setIsApplyingCodexTurn(true);
+    setCodexApplyState(null);
+
+    try {
+      const res = await fetch(
+        `/api/chat/codex/sessions/${activeCodexTurn.sessionId}/turns/${activeCodexTurn.turnId}/apply`,
+        { method: 'POST' },
+      );
+      const data = await res.json().catch(() => null) as {
+        apply?: { outcome?: string; reason?: string; targetProjectVersion?: number | null };
+        error?: string;
+      } | null;
+
+      if (!res.ok) {
+        throw new Error(data?.error ?? 'Failed to apply Codex checkpoint');
+      }
+
+      if (!isCodexTurnApplyPayload(data)) {
+        throw new Error('Unexpected Codex apply response');
+      }
+
+      const reason = data?.apply?.reason ?? 'Codex checkpoint recorded.';
+      const outcome = data?.apply?.outcome ?? 'no-op';
+      setCodexApplyState({
+        level: outcome === 'applied' ? 'success' : 'info',
+        message: reason,
+      });
+
+      await loadProject();
+      loadSidebarProjects();
+    } catch (err) {
+      setCodexApplyState({
+        level: 'error',
+        message: err instanceof Error ? err.message : 'Failed to apply Codex checkpoint',
+      });
+    } finally {
+      setIsApplyingCodexTurn(false);
+    }
+  }, [activeCodexTurn, isApplyingCodexTurn, loadProject, loadSidebarProjects]);
 
   // 加载游戏文件
   async function loadGameFiles(projectId: string, version: number) {
@@ -518,19 +597,33 @@ if (typeof localStorage !== 'undefined') {
 
   // 预览历史版本
   async function handlePreviewVersion(version: number) {
+    // Safe-preview rule: the editor preview only loads durable committed project
+    // versions (currentVersion or an explicitly selected restore snapshot), never
+    // the Codex Box workspace head.
     setPreviewingVersion(version);
-    await loadGameFiles(id, version);
+    await loadGameFiles(id, resolveDurableProjectVersion({
+      currentVersion: project?.currentVersion ?? version,
+      requestedVersion: version,
+    }));
   }
 
   // 退出版本预览
   function handleExitPreview() {
     setPreviewingVersion(null);
-    if (project) loadGameFiles(id, project.currentVersion);
+    if (project) {
+      loadGameFiles(id, resolveDurableProjectVersion({
+        currentVersion: project.currentVersion,
+      }));
+    }
   }
 
   // 代码编辑器保存文件后刷新预览
   function handleFileSaved() {
-    if (project) loadGameFiles(id, project.currentVersion);
+    if (project) {
+      loadGameFiles(id, resolveDurableProjectVersion({
+        currentVersion: project.currentVersion,
+      }));
+    }
   }
 
   // 处理发布状态变化
@@ -681,8 +774,11 @@ if (typeof localStorage !== 'undefined') {
     const prompt = searchParams.get('prompt');
     if (prompt) {
       setInitialPrompt(prompt);
-      // 清除 URL 中的 prompt 参数
-      router.replace(`/project/${id}`, { scroll: false });
+      // 清除 URL 中的 prompt 参数，但保留 engine 等其它状态参数。
+      const params = new URLSearchParams(searchParams.toString());
+      params.delete('prompt');
+      const query = params.toString();
+      router.replace(query ? `/project/${id}?${query}` : `/project/${id}`, { scroll: false });
     }
   }, [isLoaded, isSignedIn, tokenReady, loadProject, loadSidebarProjects, searchParams, id, router]);
 
@@ -691,6 +787,13 @@ if (typeof localStorage !== 'undefined') {
     async function initPlayKit() {
       console.log('[initPlayKit] Starting, isSignedIn:', isSignedIn, 'isLoaded:', isLoaded);
       if (!isSignedIn || !isLoaded) return;
+
+      // 如果当前是 codex 模式，跳过 playkit token 获取，直接认为 ready
+      if (chatEngine === 'codex') {
+        console.log('[initPlayKit] Skipping for codex engine');
+        setTokenReady(true);
+        return;
+      }
 
       // 检查是否已经有存储的 token
       const existingToken = getStoredToken();
@@ -746,7 +849,7 @@ if (typeof localStorage !== 'undefined') {
       }
     }
     initPlayKit();
-  }, [isSignedIn, isLoaded, getToken]);
+  }, [isSignedIn, isLoaded, getToken, chatEngine]);
 
   // Fetch cooldown state for free models (applies regardless of balance)
   const fetchCooldownState = useCallback(async () => {
@@ -763,12 +866,12 @@ if (typeof localStorage !== 'undefined') {
 
   // Fetch cooldown when using free model
   useEffect(() => {
-    if (isOfficialModelId(selectedModel) && isModelFree(selectedModel)) {
+    if (chatEngine === 'legacy' && isOfficialModelId(selectedModel) && isModelFree(selectedModel)) {
       fetchCooldownState();
     } else {
       setCooldownSeconds(0);
     }
-  }, [selectedModel, fetchCooldownState]);
+  }, [chatEngine, selectedModel, fetchCooldownState]);
 
   // 处理预览面板拖动调整大小
   const handleResizeStart = useCallback((e: React.MouseEvent) => {
@@ -913,6 +1016,26 @@ if (typeof localStorage !== 'undefined') {
               v{project.currentVersion}
             </span>
           )}
+          <div className="hidden md:flex items-center gap-1 rounded-lg border border-border bg-muted/40 p-1">
+            <Button
+              variant={chatEngine === 'legacy' ? 'default' : 'ghost'}
+              size="sm"
+              className="h-7 px-2 text-xs"
+              disabled={isStreaming}
+              onClick={() => handleChatEngineChange('legacy')}
+            >
+              Legacy
+            </Button>
+            <Button
+              variant={chatEngine === 'codex' ? 'default' : 'ghost'}
+              size="sm"
+              className="h-7 px-2 text-xs"
+              disabled={isStreaming}
+              onClick={() => handleChatEngineChange('codex')}
+            >
+              Codex
+            </Button>
+          </div>
           <div className="hidden md:block flex-1" />
           {/* Publish Popover & Fork */}
           {hasFiles && project && (
@@ -971,7 +1094,9 @@ if (typeof localStorage !== 'undefined') {
           )}
           <div className="flex items-center gap-2 md:gap-3 ml-2">
             <ThemeToggle />
-            <CreditsDisplay balance={balance} onBalanceUpdate={setBalance} />
+            {chatEngine === 'legacy' && (
+              <CreditsDisplay balance={balance} onBalanceUpdate={setBalance} />
+            )}
             <div className="hidden md:block">
               <OrganizationSwitcher
                 appearance={{
@@ -1021,6 +1146,37 @@ if (typeof localStorage !== 'undefined') {
 
         {/* 内容区 */}
         <div ref={resizeContainerRef} className={cn("flex-1 flex min-h-0", isResizing && "select-none")}>
+          {chatEngine === 'codex' && (
+            <div className="hidden md:flex absolute top-14 right-4 z-30 max-w-md flex-col gap-2">
+              <div className="rounded-lg border border-border bg-background/95 px-3 py-2 shadow-sm">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <div className="text-xs font-medium text-foreground">Codex phase 1</div>
+                    <div className="text-[11px] text-muted-foreground">
+                      Codex turns stay in Box/session state until an explicit apply commits a durable project version.
+                    </div>
+                  </div>
+                  {activeCodexTurn && (
+                    <Button size="sm" className="h-7 px-2 text-xs" onClick={handleApplyCodexTurn} disabled={isApplyingCodexTurn}>
+                      {isApplyingCodexTurn ? 'Applying…' : 'Apply'}
+                    </Button>
+                  )}
+                </div>
+                {codexApplyState && (
+                  <div
+                    className={cn(
+                      'mt-2 rounded px-2 py-1 text-[11px]',
+                      codexApplyState.level === 'error' && 'bg-red-50 text-red-600 border border-red-200',
+                      codexApplyState.level === 'success' && 'bg-emerald-50 text-emerald-700 border border-emerald-200',
+                      codexApplyState.level === 'info' && 'bg-blue-50 text-blue-700 border border-blue-200',
+                    )}
+                  >
+                    {codexApplyState.message}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
           {/* 桌面端悬浮的 Show Chat 按钮 - 当聊天被折叠且在 chat tab 时显示 */}
           {activeTab === 'chat' && chatCollapsed && showPreview && hasFiles && !isStreaming && (
             <motion.div
@@ -1063,6 +1219,7 @@ if (typeof localStorage !== 'undefined') {
               projectTitle={project?.title}
               isTitleGenerated={project?.isTitleGenerated}
               selectedModel={selectedModel}
+              chatEngine={chatEngine}
               initialMessages={messages}
               initialPrompt={initialPrompt}
               onToolCall={handleToolCall}
@@ -1075,8 +1232,8 @@ if (typeof localStorage !== 'undefined') {
               }}
               onFinish={() => {
                 console.log('[ProjectPage] Chat finished');
-                // Refresh cooldown state after message is sent (for free models)
-                if (isOfficialModelId(selectedModel) && isModelFree(selectedModel)) {
+                // Refresh cooldown state only for the legacy execution path.
+                if (chatEngine === 'legacy' && isOfficialModelId(selectedModel) && isModelFree(selectedModel)) {
                   fetchCooldownState();
                 }
                 setTimeout(async () => {
@@ -1100,9 +1257,10 @@ if (typeof localStorage !== 'undefined') {
                 }, 800);
               }}
               onStreamingChange={setIsStreaming}
+              onCodexTurnAccepted={handleCodexTurnAccepted}
               className="flex-1"
-              balance={balance}
-              cooldownSeconds={cooldownSeconds}
+              balance={chatEngine === 'legacy' ? balance : null}
+              cooldownSeconds={chatEngine === 'legacy' ? cooldownSeconds : 0}
               onCooldownEnd={() => setCooldownSeconds(0)}
               currentVersion={project?.currentVersion}
               onRestore={handleRestore}

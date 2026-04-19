@@ -1,0 +1,173 @@
+import { auth } from '@clerk/nextjs/server';
+
+import { createAiSessionService } from '@/lib/ai-sessions';
+import { buildCodexRuntimeModelSelection } from '@/lib/ai-sessions/service';
+import type { AiSessionTurnRecord } from '@/lib/ai-sessions';
+import {
+  CODEX_CHAT_LIFECYCLE,
+  CODEX_ENGINE_CAPABILITIES,
+  buildCodexTurnReferences,
+  type ChatEngineTurnState,
+} from '@/lib/chat-engine-contract';
+import { getCodexExecutionEntitlement } from '@/lib/codex-execution-entitlements/service';
+
+type FeedEvent = {
+  id: string;
+  cursor: string;
+  sequence: number;
+  kind: 'status' | 'text-delta';
+  status?: ChatEngineTurnState;
+  message: string;
+  deltaText?: string;
+  createdAt: string;
+};
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function buildFeedEvents(turn: AiSessionTurnRecord): FeedEvent[] {
+  const payload = isRecord(turn.resultPayload) ? turn.resultPayload : null;
+  const agentText = typeof payload?.agentText === 'string' ? payload.agentText : '';
+  const completedAt = turn.completedAt ?? turn.updatedAt;
+  const events: FeedEvent[] = [
+    {
+      id: `${turn.id}:1`,
+      cursor: `${turn.id}:1`,
+      sequence: 1,
+      kind: 'status',
+      status: 'accepted',
+      message: 'Codex turn accepted and queued on the Box daemon.',
+      createdAt: turn.acceptedAt,
+    },
+  ];
+
+  if (turn.status === 'streaming' || turn.status === 'completed' || turn.status === 'failed' || turn.status === 'cancelled') {
+    events.push({
+      id: `${turn.id}:2`,
+      cursor: `${turn.id}:2`,
+      sequence: 2,
+      kind: 'status',
+      status: 'streaming',
+      message: 'Box-resident Codex daemon is executing the turn.',
+      createdAt: turn.updatedAt,
+    });
+  }
+
+  if (turn.status === 'completed' && agentText.trim()) {
+    events.push({
+      id: `${turn.id}:3`,
+      cursor: `${turn.id}:3`,
+      sequence: 3,
+      kind: 'text-delta',
+      message: 'Codex assistant response is available.',
+      deltaText: `${agentText.trim()}\n`,
+      createdAt: completedAt,
+    });
+  }
+
+  if (turn.status === 'completed' || turn.status === 'failed' || turn.status === 'cancelled') {
+    const terminalSequence = events.length + 1;
+    events.push({
+      id: `${turn.id}:${terminalSequence}`,
+      cursor: `${turn.id}:${terminalSequence}`,
+      sequence: terminalSequence,
+      kind: 'status',
+      status: turn.status,
+      message: turn.status === 'completed'
+        ? 'Codex turn completed.'
+        : turn.errorMessage ?? 'Codex turn failed.',
+      createdAt: completedAt,
+    });
+  }
+
+  return events;
+}
+
+function filterAfterCursor(events: FeedEvent[], cursor: string | null): { events: FeedEvent[]; nextCursor: string | null } {
+  if (!cursor) {
+    return {
+      events,
+      nextCursor: events.at(-1)?.cursor ?? null,
+    };
+  }
+
+  const index = events.findIndex((event) => event.cursor === cursor);
+  const filtered = index >= 0 ? events.slice(index + 1) : events;
+
+  return {
+    events: filtered,
+    nextCursor: filtered.at(-1)?.cursor ?? cursor,
+  };
+}
+
+export async function GET(
+  request: Request,
+  { params }: { params: Promise<{ sessionId: string; turnId: string }> },
+) {
+  const { userId } = await auth();
+  if (!userId) {
+    return new Response('Unauthorized', { status: 401 });
+  }
+
+  const entitlement = await getCodexExecutionEntitlement(userId);
+  if (!entitlement.connected) {
+    return Response.json({ error: 'Codex execution entitlement required' }, { status: 403 });
+  }
+
+  const { sessionId, turnId } = await params;
+  const aiSessions = createAiSessionService();
+  const session = await aiSessions.getSession(sessionId);
+
+  if (!session) {
+    return new Response('Session not found', { status: 404 });
+  }
+
+  if (session.ownerId !== userId) {
+    return new Response('Forbidden', { status: 403 });
+  }
+
+  const existingTurn = await aiSessions.getTurn(turnId);
+  if (!existingTurn || existingTurn.sessionId !== sessionId) {
+    return new Response('Turn not found', { status: 404 });
+  }
+
+  const turn = await aiSessions.syncCodexTurn(sessionId, turnId).catch(() => existingTurn);
+  const imagePreviews = aiSessions.getTurnImagePreviews(turn);
+
+  const url = new URL(request.url);
+  const cursor = url.searchParams.get('cursor');
+  const feed = buildFeedEvents(turn);
+  const { events, nextCursor } = filterAfterCursor(feed, cursor);
+  const done = turn.status === 'completed' || turn.status === 'failed' || turn.status === 'cancelled';
+  const references = buildCodexTurnReferences(sessionId, turnId);
+  const modelSelection = buildCodexRuntimeModelSelection(turn.requestedModel);
+
+  return Response.json({
+    ok: true,
+    engine: 'codex',
+    modelSelection,
+    capabilities: CODEX_ENGINE_CAPABILITIES,
+    lifecycle: CODEX_CHAT_LIFECYCLE,
+    references,
+    session: {
+      id: session.id,
+      status: session.status,
+    },
+    turn: {
+      id: turn.id,
+      sessionId: turn.sessionId,
+      state: turn.status,
+      acceptedAt: turn.acceptedAt,
+      completedAt: turn.completedAt,
+      resultSummary: turn.resultSummary,
+      errorCode: turn.errorCode,
+      errorMessage: turn.errorMessage,
+      imagePreviews,
+    },
+    events,
+    cursor: nextCursor,
+    done,
+    pollAfterMs: done ? null : 700,
+  });
+}

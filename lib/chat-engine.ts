@@ -1,0 +1,309 @@
+import { start } from "workflow/api";
+import type { ModelMessage, UIMessage } from "ai";
+import { chatWorkflow } from "@/lib/agent/chat-workflow";
+import { createAiSessionService } from "@/lib/ai-sessions";
+import { buildCodexRuntimeModelSelection } from "@/lib/ai-sessions/service";
+import {
+  CHAT_ENGINE_IDS,
+  CODEX_CHAT_LIFECYCLE,
+  CODEX_ENGINE_CAPABILITIES,
+  buildCodexTurnReferences,
+  isChatEngineId,
+  type ChatEngineAcceptedPayload,
+  type ChatEngineErrorPayload,
+  type ChatEngineId,
+} from "@/lib/chat-engine-contract";
+import type { AnyModelId } from "@/lib/models/config";
+import type { ContextLimits } from "@/lib/agent/context-compaction";
+import { getSandboxWorkspaceRoot } from "@/lib/sandbox";
+
+export { CHAT_ENGINE_IDS, isChatEngineId } from "@/lib/chat-engine-contract";
+export type { ChatEngineAcceptedPayload, ChatEngineErrorPayload, ChatEngineId, ChatEngineFileApplyMode, ChatEngineTurnReferences, ChatEngineTurnState } from "@/lib/chat-engine-contract";
+
+/**
+ * Compatibility boundary between the product-facing chat route and execution backends.
+ *
+ * Route-owned responsibilities:
+ * - auth, project ownership, request/model validation, message parsing, context assembly
+ * - durable user/assistant message lifecycle and durable project-version authority
+ *
+ * Engine-owned responsibilities:
+ * - start a turn and return either a stream response or a stable accepted/error payload
+ * - map future cancellation/resume handles without exposing raw engine protocol to the UI
+ *
+ * Contract notes for rollout:
+ * - turn states use a small stable enum: accepted → streaming → completed / failed / cancelled
+ * - non-stream responses must use ChatEngineAcceptedPayload or ChatEngineErrorPayload
+ * - file apply remains host-controlled; engines must not assume direct durable-version authority
+ * - cancellation/resume identifiers stay adapter-defined so Codex can replace workflow later
+ */
+export interface ChatEngineExecutionContext {
+  projectId: string;
+  userId: string;
+  version: number;
+  requestText: string;
+  selectedModel: AnyModelId;
+  conventionVer: number;
+  isCustomModel: boolean;
+  contextLimits: ContextLimits;
+  customModelBaseUrl?: string;
+  systemPrompt: string;
+  coreMessages: ModelMessage[];
+  incomingMessages: UIMessage[];
+}
+
+export interface ChatEngineExecutionResult {
+  response: Response;
+}
+
+interface ChatEngineAdapter {
+  readonly engine: ChatEngineId;
+  execute(context: ChatEngineExecutionContext): Promise<ChatEngineExecutionResult>;
+}
+
+interface ChatEngineSelectionSuccess {
+  ok: true;
+  engine: ChatEngineId;
+  adapter: ChatEngineAdapter;
+}
+
+interface ChatEngineSelectionFailure {
+  ok: false;
+  status: number;
+  payload: ChatEngineErrorPayload;
+}
+
+export type ChatEngineSelection = ChatEngineSelectionSuccess | ChatEngineSelectionFailure;
+
+function parseBooleanFlag(value: string | undefined): boolean {
+  if (!value) {
+    return false;
+  }
+
+  return ["1", "true", "yes", "on"].includes(value.trim().toLowerCase());
+}
+
+export function buildChatEngineErrorResponse(payload: ChatEngineErrorPayload, status: number): Response {
+  return Response.json(payload, { status });
+}
+
+function buildChatEngineAcceptedResponse(payload: ChatEngineAcceptedPayload, status = 202): Response {
+  return Response.json(payload, { status });
+}
+
+function getAvailableChatEngines(codexEnabled: boolean): readonly ChatEngineId[] {
+  return codexEnabled ? CHAT_ENGINE_IDS : ["legacy"];
+}
+
+export function buildCodexEntitlementRequiredError(): ChatEngineErrorPayload {
+  return {
+    ok: false,
+    type: "chat_engine_error",
+    error: {
+      code: "chat_engine_entitlement_required",
+      message: "Connect Codex execution in Settings → Providers before using the Codex chat engine.",
+      requestedEngine: "codex",
+      engine: "codex",
+      supportedEngines: CHAT_ENGINE_IDS,
+      availableEngines: CHAT_ENGINE_IDS,
+      retryable: false,
+      action: {
+        type: "open_settings",
+        href: "/settings?section=providers",
+        label: "Open provider settings",
+        provider: "codex",
+      },
+    },
+  };
+}
+
+const legacyChatEngineAdapter: ChatEngineAdapter = {
+  engine: "legacy",
+  async execute(context) {
+    const run = await start(chatWorkflow, [{
+      messages: context.coreMessages,
+      systemPrompt: context.systemPrompt,
+      projectId: context.projectId,
+      version: context.version,
+      userId: context.userId,
+      selectedModel: context.selectedModel,
+      conventionVer: context.conventionVer,
+      isCustomModel: context.isCustomModel,
+      contextLimits: context.contextLimits,
+      customModelBaseUrl: context.customModelBaseUrl,
+    }]);
+
+    return {
+      response: new Response(run.readable, {
+        headers: {
+          "Content-Type": "text/event-stream",
+          "Cache-Control": "no-cache",
+          Connection: "keep-alive",
+          "x-workflow-run-id": run.runId,
+          "x-chat-engine": "legacy",
+        },
+      }),
+    };
+  },
+};
+
+const codexChatEngineAdapter: ChatEngineAdapter = {
+  engine: "codex",
+  async execute(context) {
+    const aiSessions = createAiSessionService();
+    try {
+      let session = await aiSessions.getReusableSessionForProject({
+        projectId: context.projectId,
+        ownerId: context.userId,
+        baseVersion: context.version,
+      });
+
+      let reusedSession = true;
+
+      if (!session) {
+        reusedSession = false;
+        session = await aiSessions.createSession({
+          projectId: context.projectId,
+          ownerId: context.userId,
+          baseVersion: context.version,
+          status: "provisioning",
+          activeWorkspaceVersion: 1,
+          latestWorkspaceVersion: 1,
+          boxStatus: "unassigned",
+        });
+      }
+
+      const runtimeSession = await aiSessions.ensureCodexSessionRuntime(session.id);
+      const submission = await aiSessions.submitCodexTurn({
+        sessionId: runtimeSession.id,
+        requestText: context.requestText,
+        requestedModel: context.selectedModel,
+      });
+
+      const references = buildCodexTurnReferences(submission.session.id, submission.turn.id);
+      const turn = await aiSessions.updateTurn(submission.turn.id, {
+        resultPayload: {
+          ...(submission.turn.resultPayload ?? {}),
+          references,
+        },
+      });
+
+      const workspaceRoot = getSandboxWorkspaceRoot({
+        projectId: submission.session.projectId,
+        sessionId: submission.session.id,
+        workspaceVersion: submission.session.activeWorkspaceVersion,
+      });
+      const modelSelection = buildCodexRuntimeModelSelection(context.selectedModel);
+
+      return {
+        response: buildChatEngineAcceptedResponse({
+          ok: true,
+          type: "chat_engine_accepted",
+          engine: "codex",
+          message: reusedSession
+            ? "Codex turn accepted and linked to the active Box-resident session."
+            : "Codex turn accepted and Box-resident Codex session initialized.",
+          session: {
+            id: submission.session.id,
+            status: reusedSession ? "reused" : "accepted",
+            baseVersion: submission.session.baseVersion,
+            workspaceVersion: submission.session.activeWorkspaceVersion,
+            latestWorkspaceVersion: submission.session.latestWorkspaceVersion,
+            resumePath: submission.session.codexResumePath,
+            sandbox: {
+              provider: "upstash-box",
+              configured: true,
+              workspaceRoot,
+              boxStatus: submission.session.boxStatus,
+              boxRootPath: submission.session.boxRootPath,
+              boxWorkingDirectory: submission.session.boxWorkingDirectory,
+              boxWorkspaceId: submission.session.boxWorkspaceId,
+            },
+          },
+          turn: {
+            id: turn.id,
+            sessionId: submission.session.id,
+            state: turn.status,
+            runId: turn.codexRunId ?? turn.id,
+            resumePath: references.turnPath,
+            resultPath: references.resultPath,
+            eventsPath: references.eventsPath,
+            applyPath: references.applyPath,
+          },
+          references,
+          modelSelection,
+          capabilities: CODEX_ENGINE_CAPABILITIES,
+          lifecycle: CODEX_CHAT_LIFECYCLE,
+        }),
+      };
+    } catch (error) {
+      return {
+        response: buildChatEngineErrorResponse({
+          ok: false,
+          type: "chat_engine_error",
+          error: {
+            code: "chat_engine_execution_failed",
+            message: error instanceof Error ? error.message : "Codex execution failed.",
+            requestedEngine: "codex",
+            engine: "codex",
+            supportedEngines: CHAT_ENGINE_IDS,
+            availableEngines: CHAT_ENGINE_IDS,
+            retryable: true,
+          },
+        }, 500),
+      };
+    }
+  },
+};
+
+export function selectChatEngine(requestedEngine: string | null | undefined): ChatEngineSelection {
+  const codexEnabled = parseBooleanFlag(process.env.PLAYMIMI_ENABLE_CODEX_CHAT_ENGINE);
+  const availableEngines = getAvailableChatEngines(codexEnabled);
+  const defaultEngine = codexEnabled && process.env.PLAYMIMI_DEFAULT_CHAT_ENGINE?.trim().toLowerCase() === "codex"
+    ? "codex"
+    : "legacy";
+  const normalizedEngine = requestedEngine?.trim().toLowerCase() || defaultEngine;
+
+  if (!isChatEngineId(normalizedEngine)) {
+    return {
+      ok: false,
+      status: 400,
+      payload: {
+        ok: false,
+        type: "chat_engine_error",
+        error: {
+          code: "invalid_chat_engine",
+          message: `Unsupported chat engine: ${requestedEngine ?? normalizedEngine}`,
+          requestedEngine: requestedEngine ?? normalizedEngine,
+          supportedEngines: CHAT_ENGINE_IDS,
+          availableEngines,
+          retryable: false,
+        },
+      },
+    };
+  }
+
+  if (normalizedEngine === "codex" && !codexEnabled) {
+    return {
+      ok: false,
+      status: 403,
+      payload: {
+        ok: false,
+        type: "chat_engine_error",
+        error: {
+          code: "chat_engine_disabled",
+          message: "Codex chat engine rollout is disabled for this environment.",
+          requestedEngine: normalizedEngine,
+          engine: "codex",
+          supportedEngines: CHAT_ENGINE_IDS,
+          availableEngines,
+          retryable: false,
+        },
+      },
+    };
+  }
+
+  return normalizedEngine === "codex"
+    ? { ok: true, engine: "codex", adapter: codexChatEngineAdapter }
+    : { ok: true, engine: "legacy", adapter: legacyChatEngineAdapter };
+}

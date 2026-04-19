@@ -771,6 +771,8 @@ async function generateStep(
 
     // ============================================
     // 专业化 Agent 工具
+    // .mimo/* files are workspace planning artifacts for one project.
+    // They are intentionally separate from the global playmimi_skills/ Codex package.
     // ============================================
 
     game_design: {

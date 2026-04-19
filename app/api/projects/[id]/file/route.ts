@@ -2,7 +2,9 @@ import { NextRequest, NextResponse } from 'next/server';
 import { db, projects } from '@/lib/db';
 import { eq, and, isNull } from 'drizzle-orm';
 import * as blob from '@/lib/storage';
+import { createAiSessionService } from '@/lib/ai-sessions';
 import { getUserRole, isMaintainerOrAbove } from '@/lib/auth';
+import { resolveDurableProjectVersion } from '@/lib/storage/versioning';
 
 /**
  * GET /api/projects/[id]/file?path=prompts/npc.js&version=1
@@ -35,7 +37,11 @@ export async function GET(
   const url = new URL(request.url);
   const filePath = url.searchParams.get('path');
   const versionParam = url.searchParams.get('version');
-  const version = versionParam ? parseInt(versionParam, 10) : project.currentVersion;
+  const requestedVersion = versionParam ? parseInt(versionParam, 10) : null;
+  const version = resolveDurableProjectVersion({
+    currentVersion: project.currentVersion,
+    requestedVersion,
+  });
 
   if (!filePath) {
     return NextResponse.json({ error: 'Missing path parameter' }, { status: 400 });
@@ -90,9 +96,29 @@ export async function PUT(
   }
 
   const version = project.currentVersion;
+  const aiSessions = createAiSessionService();
 
   try {
     const url = await blob.writeFile(projectId, version, filePath, content);
+    const terminatedSessions = await aiSessions.terminateProjectSessions(projectId, {
+      lastErrorCode: 'durable_project_edited',
+      lastErrorMessage: `Durable project version ${version} was edited directly, so Box workspace state must be reapplied explicitly.`,
+    });
+
+    await Promise.all(
+      terminatedSessions.map((session) => aiSessions.appendEvent({
+        sessionId: session.id,
+        projectId,
+        type: 'codex.session.terminated.manual-durable-edit',
+        payload: {
+          editedPath: filePath,
+          durableProjectVersion: version,
+          terminatedSessionId: session.id,
+          previousBaseVersion: session.baseVersion,
+        },
+      })),
+    );
+
     return NextResponse.json({ path: filePath, version, url });
   } catch (error) {
     console.error('Failed to write file:', error);

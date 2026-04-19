@@ -8,6 +8,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { motion } from '@/components/ui/motion'
 import { ProviderCard } from './provider-card'
 import { PlayKitCard } from './playkit-card'
+import { CodexExecutionProviderCard } from './codex-execution-provider-card'
 import { PROVIDER_REGISTRY } from '@/lib/models/provider-registry'
 import type { ProviderDefinition } from '@/lib/models/provider-registry'
 import type { CustomModelProfileMap } from '@/lib/models/provider-config-types'
@@ -22,10 +23,32 @@ export interface ProviderStatus {
   localModels?: Array<{ id: string; name: string; baseUrl: string; modelId: string; contextLength: number }>
 }
 
+export interface CodexExecutionEntitlementStatus {
+  providerId: 'codex'
+  connected: boolean
+  status: 'active' | 'revoked' | 'missing'
+  accountLabel: string | null
+  externalAccountId: string | null
+  connectionSource: string | null
+  entitledAt: string | null
+  lastCheckedAt: string | null
+  revokedAt: string | null
+  hostSession?: {
+    sessionId: string
+    expiresAt: number
+    accountId?: string
+    revoked?: boolean
+    bindToken?: string
+    planType?: string | null
+  } | null
+}
+
 interface ProviderConfigResponse {
   providers: Record<string, ProviderStatus>
   enabledModels: string[]
   customModelProfiles?: CustomModelProfileMap
+  codexExecutionEntitlement?: CodexExecutionEntitlementStatus
+  codexExecutionSession?: CodexExecutionEntitlementStatus['hostSession']
 }
 
 const PROVIDER_METAS = PROVIDER_REGISTRY
@@ -37,6 +60,7 @@ export function ModelProvidersSection() {
   const [providerStatuses, setProviderStatuses] = useState<Record<string, ProviderStatus>>({})
   const [enabledModels, setEnabledModels] = useState<string[]>([])
   const [customModelProfiles, setCustomModelProfiles] = useState<CustomModelProfileMap>({})
+  const [codexExecutionEntitlement, setCodexExecutionEntitlement] = useState<CodexExecutionEntitlementStatus | null>(null)
 
   const fetchStatus = useCallback(async () => {
     try {
@@ -46,6 +70,14 @@ export function ModelProvidersSection() {
       setProviderStatuses(data.providers)
       setEnabledModels(data.enabledModels)
       setCustomModelProfiles(data.customModelProfiles ?? {})
+      setCodexExecutionEntitlement(
+        data.codexExecutionEntitlement
+          ? {
+              ...data.codexExecutionEntitlement,
+              hostSession: data.codexExecutionSession ?? null,
+            }
+          : null,
+      )
     } catch (error) {
       console.error('[ModelProvidersSection] Failed to fetch provider status:', error)
     } finally {
@@ -114,6 +146,17 @@ export function ModelProvidersSection() {
           transition={cardTransition(0)}
         >
           <PlayKitCard />
+        </motion.div>
+
+        <motion.div
+          initial={shouldReduceMotion ? false : { opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={cardTransition(1)}
+        >
+          <CodexExecutionProviderCard
+            status={codexExecutionEntitlement}
+            onStatusChange={handleStatusChange}
+          />
         </motion.div>
 
         {configured.length > 0 && (

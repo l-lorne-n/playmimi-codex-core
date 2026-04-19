@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { db, projects } from '@/lib/db';
 import { eq, and, isNull } from 'drizzle-orm';
 import * as blob from '@/lib/storage';
+import { createAiSessionService } from '@/lib/ai-sessions';
 import { getUserRole, isMaintainerOrAbove } from '@/lib/auth';
 
 /**
@@ -30,6 +31,8 @@ export async function POST(
   }
 
   try {
+    const aiSessions = createAiSessionService();
+
     // Get the project (not deleted)
     const project = await db.query.projects.findFirst({
       where: and(eq(projects.id, projectId), isNull(projects.deletedAt)),
@@ -94,10 +97,30 @@ export async function POST(
       updatedAt: new Date(),
     }).where(eq(projects.id, projectId));
 
+    const terminatedSessions = await aiSessions.terminateProjectSessions(projectId, {
+      lastErrorCode: 'durable_project_restored',
+      lastErrorMessage: `Durable project version advanced to ${newVersion} by restoring version ${targetVersion}.`,
+    });
+
+    await Promise.all(
+      terminatedSessions.map((session) => aiSessions.appendEvent({
+        sessionId: session.id,
+        projectId,
+        type: 'codex.session.terminated.restore',
+        payload: {
+          restoredFromVersion: targetVersion,
+          newDurableProjectVersion: newVersion,
+          terminatedSessionId: session.id,
+          previousBaseVersion: session.baseVersion,
+        },
+      })),
+    );
+
     return NextResponse.json({
       success: true,
       newVersion,
       restoredFrom: targetVersion,
+      terminatedCodexSessionCount: terminatedSessions.length,
     });
   } catch (error) {
     console.error('Failed to restore version:', error);

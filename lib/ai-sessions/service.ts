@@ -1,0 +1,1220 @@
+import { randomUUID } from 'node:crypto';
+
+import { and, eq } from 'drizzle-orm';
+
+import { generateAgentImagePreview, type AgentImagePreviewRecord, type AgentImageSize } from '@/lib/agent/image';
+import * as projectStorage from '@/lib/storage';
+import { DrizzleAiSessionRepository } from '@/lib/ai-sessions/repository';
+import {
+  callCodexAppServerDaemon,
+  ensureCodexAppServerDaemon,
+  getCodexAppServerDaemonHealth,
+  getCodexAppServerDaemonTurnMessages,
+  getCodexAppServerDaemonTurnResult,
+  getCodexAppServerDaemonTurnStatus,
+  submitCodexAppServerDaemonTurn,
+} from '@/lib/ai-sessions/app-server-daemon';
+import {
+  collectAgentMessageText,
+  createExternalAuthLoginMessage,
+  createInitializeMessages,
+  createThreadStartMessage,
+  createTurnStartMessage,
+  didAccountLoginSucceed,
+  findJsonRpcError,
+  findLoginError,
+  findThreadId,
+  findThreadStartError,
+  findTurnCompletedStatus,
+  type HostTokenRuntimeConfig,
+  type JsonRpcMessage,
+} from '@/lib/ai-sessions/app-server-stdio';
+import type {
+  ApplyAiSessionCheckpointInput,
+  ApplyAiSessionCheckpointResult,
+  AiSessionCheckpointRecord,
+  AiSessionEventRecord,
+  AiSessionRecord,
+  AiSessionRepository,
+  AiSessionTurnRecord,
+  CreateAiSessionCheckpointInput,
+  CreateAiSessionEventInput,
+  CreateAiSessionInput,
+  CreateAiSessionTurnInput,
+  UpdateAiSessionCheckpointInput,
+  UpdateAiSessionInput,
+  UpdateAiSessionTurnInput,
+  WorkspaceDiffSummary,
+} from '@/lib/ai-sessions/types';
+import {
+  computeWorkspaceDiff,
+  promoteWorkspaceDiffToDurableVersion,
+  summarizeWorkspaceApplyBoundary,
+} from '@/lib/ai-sessions/workspace';
+import { db, projects } from '@/lib/db';
+import { HostTokenServiceClient } from '@/lib/host-tokens/client';
+import { getHostTokenService } from '@/lib/host-tokens/server';
+import {
+  getCodexAppServerModel,
+  getSandboxProvider,
+  getSandboxSessionRoot,
+  getSandboxWorkspaceRoot,
+} from '@/lib/sandbox';
+import type { SandboxWorkspace, SandboxWorkspaceFile } from '@/lib/sandbox/types';
+
+type TurnTerminalStatus = Extract<AiSessionTurnRecord['status'], 'completed' | 'failed' | 'cancelled'>;
+const MAX_CODEX_IMAGE_PREVIEWS = 2;
+const MAX_CODEX_IMAGE_PREVIEW_BYTES = 5 * 1024 * 1024;
+
+export interface CodexRuntimeModelSelection {
+  requestedModel: string | null;
+  runtimeModel: string;
+  selectionMode: 'fixed-runtime';
+  selectionHonored: false;
+  systemPromptForwarded: false;
+  disclosure: string;
+}
+
+export function buildCodexRuntimeModelSelection(requestedModel: string | null): CodexRuntimeModelSelection {
+  const runtimeModel = getCodexAppServerModel();
+
+  return {
+    requestedModel,
+    runtimeModel,
+    selectionMode: 'fixed-runtime',
+    selectionHonored: false,
+    systemPromptForwarded: false,
+    disclosure: `Codex chat currently runs the Box app-server with the fixed runtime model ${runtimeModel}. The Playmimi-selected model is recorded for audit/UI continuity only, and the legacy host system prompt is not forwarded into Codex thread startup.`,
+  };
+}
+
+class ApplyCheckpointConflictError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'ApplyCheckpointConflictError';
+  }
+}
+
+export function isApplyCheckpointConflictError(error: unknown): error is ApplyCheckpointConflictError {
+  return error instanceof ApplyCheckpointConflictError;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isTerminalTurnStatus(status: AiSessionTurnRecord['status']): status is TurnTerminalStatus {
+  return status === 'completed' || status === 'failed' || status === 'cancelled';
+}
+
+function isAgentImageSize(value: unknown): value is AgentImageSize {
+  return value === '256x256' || value === '512x512' || value === '1024x1024';
+}
+
+function normalizeStringValue(value: unknown): string | null {
+  return typeof value === 'string' && value.trim() ? value.trim() : null;
+}
+
+function normalizeBooleanValue(value: unknown): boolean | undefined {
+  return typeof value === 'boolean' ? value : undefined;
+}
+
+function parseEmbeddedValue(value: unknown): unknown {
+  if (typeof value !== 'string') {
+    return value;
+  }
+
+  const trimmed = value.trim();
+  if (!(trimmed.startsWith('{') || trimmed.startsWith('['))) {
+    return value;
+  }
+
+  try {
+    return JSON.parse(trimmed) as unknown;
+  } catch {
+    return value;
+  }
+}
+
+function collectNestedRecords(value: unknown, bucket: Record<string, unknown>[], seen = new Set<unknown>()): void {
+  const parsedValue = parseEmbeddedValue(value);
+  if (seen.has(parsedValue)) {
+    return;
+  }
+
+  if (Array.isArray(parsedValue)) {
+    seen.add(parsedValue);
+    for (const entry of parsedValue) {
+      collectNestedRecords(entry, bucket, seen);
+    }
+    return;
+  }
+
+  if (!isRecord(parsedValue)) {
+    return;
+  }
+
+  seen.add(parsedValue);
+  bucket.push(parsedValue);
+  for (const nestedValue of Object.values(parsedValue)) {
+    collectNestedRecords(nestedValue, bucket, seen);
+  }
+}
+
+function getToolNameFromRecord(record: Record<string, unknown>): string | null {
+  const directToolName = normalizeStringValue(record.toolName)
+    ?? normalizeStringValue(record.name)
+    ?? normalizeStringValue(record.tool)
+    ?? normalizeStringValue(record.functionName);
+
+  if (directToolName) {
+    return directToolName;
+  }
+
+  const functionRecord = parseEmbeddedValue(record.function);
+  if (isRecord(functionRecord)) {
+    return normalizeStringValue(functionRecord.name);
+  }
+
+  return null;
+}
+
+function getToolCallArgs(record: Record<string, unknown>): Record<string, unknown> | null {
+  const directCandidates = [
+    record.args,
+    record.arguments,
+    record.input,
+    record.parameters,
+    record.params,
+    record.payload,
+  ];
+
+  for (const candidate of directCandidates) {
+    const parsed = parseEmbeddedValue(candidate);
+    if (isRecord(parsed)) {
+      return parsed;
+    }
+  }
+
+  const functionRecord = parseEmbeddedValue(record.function);
+  if (isRecord(functionRecord)) {
+    const parsed = parseEmbeddedValue(functionRecord.arguments);
+    if (isRecord(parsed)) {
+      return parsed;
+    }
+  }
+
+  return null;
+}
+
+function extractCodexImagePreviewCandidates(messages: JsonRpcMessage[]): Array<{
+  toolCallId: string | null;
+  prompt: string;
+  path: string | null;
+  size?: AgentImageSize;
+  transparent?: boolean;
+}> {
+  const records: Record<string, unknown>[] = [];
+  collectNestedRecords(messages, records);
+
+  const deduped = new Map<string, {
+    toolCallId: string | null;
+    prompt: string;
+    path: string | null;
+    size?: AgentImageSize;
+    transparent?: boolean;
+  }>();
+
+  for (const record of records) {
+    const toolName = getToolNameFromRecord(record)?.toLowerCase();
+    if (toolName !== 'generateimage' && toolName !== 'generate_image') {
+      continue;
+    }
+
+    const args = getToolCallArgs(record);
+    if (!args) {
+      continue;
+    }
+
+    const prompt = normalizeStringValue(args.prompt);
+    if (!prompt) {
+      continue;
+    }
+
+    const path = normalizeStringValue(args.path)
+      ?? normalizeStringValue(args.assetPath)
+      ?? normalizeStringValue(args.outputPath);
+    const sizeValue = args.size ?? args.imageSize;
+    const toolCallId = normalizeStringValue(record.toolCallId)
+      ?? normalizeStringValue(record.id)
+      ?? normalizeStringValue(record.callId);
+    const candidate = {
+      toolCallId,
+      prompt,
+      path,
+      size: isAgentImageSize(sizeValue) ? sizeValue : undefined,
+      transparent: normalizeBooleanValue(args.transparent),
+    };
+
+    const dedupeKey = `${candidate.toolCallId ?? ''}|${candidate.path ?? ''}|${candidate.prompt}`;
+    if (!deduped.has(dedupeKey)) {
+      deduped.set(dedupeKey, candidate);
+    }
+  }
+
+  return Array.from(deduped.values()).slice(0, MAX_CODEX_IMAGE_PREVIEWS);
+}
+
+async function buildCodexImagePreviews(messages: JsonRpcMessage[]): Promise<AgentImagePreviewRecord[]> {
+  const candidates = extractCodexImagePreviewCandidates(messages);
+  if (candidates.length === 0) {
+    return [];
+  }
+
+  const results = await Promise.allSettled(candidates.map((candidate) => generateAgentImagePreview({
+    prompt: candidate.prompt,
+    path: candidate.path,
+    size: candidate.size,
+    transparent: candidate.transparent,
+    source: 'codex-host-tool',
+    toolCallId: candidate.toolCallId,
+  })));
+
+  return results
+    .flatMap((result) => result.status === 'fulfilled' ? [result.value] : [])
+    .filter((preview) => preview.image.byteSize <= MAX_CODEX_IMAGE_PREVIEW_BYTES);
+}
+
+function getTurnImagePreviews(turn: AiSessionTurnRecord): AgentImagePreviewRecord[] {
+  const payload = isRecord(turn.resultPayload) ? turn.resultPayload : null;
+  const rawPreviews = payload?.imagePreviews;
+  return Array.isArray(rawPreviews) ? rawPreviews as AgentImagePreviewRecord[] : [];
+}
+
+function getSessionWorkspace(session: Pick<AiSessionRecord, 'projectId' | 'id' | 'activeWorkspaceVersion'>): SandboxWorkspace {
+  return {
+    projectId: session.projectId,
+    sessionId: session.id,
+    workspaceVersion: session.activeWorkspaceVersion,
+  };
+}
+
+function getTurnPhase(turn: AiSessionTurnRecord): string | null {
+  const payload = isRecord(turn.resultPayload) ? turn.resultPayload : null;
+  return typeof payload?.phase === 'string' ? payload.phase : null;
+}
+
+function getTurnSortTimestamp(turn: AiSessionTurnRecord): string {
+  return turn.completedAt ?? turn.acceptedAt;
+}
+
+function buildCheckpointNoopReason(turn: AiSessionTurnRecord, diff: WorkspaceDiffSummary, durableProjectVersion: number): string {
+  if (turn.status !== 'completed') {
+    return `Turn ended as ${turn.status}. Turn completion alone never promotes Box state, and this turn has no promotable durable workspace output.`;
+  }
+
+  return `No promotable workspace changes were detected between durable project version ${durableProjectVersion} and workspace version ${turn.workspaceVersion}. Checked ${diff.editablePaths.length} editable path(s); project.currentVersion remains unchanged until a future explicit apply produces a real diff.`;
+}
+
+function buildCheckpointAppliedReason(diff: WorkspaceDiffSummary, targetProjectVersion: number): string {
+  return `Promoted ${diff.changedPathCount} changed workspace path(s) into durable project version ${targetProjectVersion} via explicit apply. Preview can now safely read the newly committed durable version.`;
+}
+
+function mergeTurnPayload(turn: AiSessionTurnRecord, updates: Record<string, unknown>): Record<string, unknown> {
+  return {
+    ...(turn.resultPayload ?? {}),
+    ...updates,
+  };
+}
+
+function truncateSummary(text: string | null | undefined, fallback: string): string {
+  const trimmed = text?.trim();
+  if (!trimmed) {
+    return fallback;
+  }
+  return trimmed.length > 5000 ? trimmed.slice(0, 5000) : trimmed;
+}
+
+async function loadWorkspaceFiles(projectId: string, version: number): Promise<SandboxWorkspaceFile[]> {
+  const files = await projectStorage.listFiles(projectId, version);
+  const hydrated = await Promise.all(files.map(async (file) => {
+    const content = await projectStorage.readFile(projectId, version, file.path);
+    if (content === null) {
+      return null;
+    }
+
+    return {
+      path: file.path,
+      content,
+    } satisfies SandboxWorkspaceFile;
+  }));
+
+  return hydrated.filter((file): file is SandboxWorkspaceFile => file !== null);
+}
+
+function buildHostTokenRuntimeConfig(sessionId: string): HostTokenRuntimeConfig {
+  const client = HostTokenServiceClient.fromEnv();
+  return {
+    sessionId,
+    url: client.getBaseUrl(),
+    apiKey: client.getApiKey(),
+  };
+}
+
+export function createAiSessionService(repository: AiSessionRepository = new DrizzleAiSessionRepository()) {
+  async function getReusableSessionForProject(input: {
+    projectId: string;
+    ownerId: string;
+    baseVersion: number;
+  }): Promise<AiSessionRecord | null> {
+    const sessions = await repository.listProjectSessions(input.projectId);
+
+    return sessions.find((session) => (
+      session.ownerId === input.ownerId
+      && session.baseVersion === input.baseVersion
+      && session.terminatedAt === null
+      && session.status !== 'terminated'
+      && session.status !== 'failed'
+      && session.status !== 'checkpointing'
+    )) ?? null;
+  }
+
+  async function createSession(input: CreateAiSessionInput): Promise<AiSessionRecord> {
+    return repository.createSession({
+      ...input,
+      chatEngine: input.chatEngine ?? 'codex',
+      status: input.status ?? 'provisioning',
+      activeWorkspaceVersion: input.activeWorkspaceVersion ?? 1,
+      latestWorkspaceVersion: input.latestWorkspaceVersion ?? input.activeWorkspaceVersion ?? 1,
+      lastActiveAt: input.lastActiveAt ?? new Date().toISOString(),
+    });
+  }
+
+  async function getSession(sessionId: string): Promise<AiSessionRecord | null> {
+    return repository.getSession(sessionId);
+  }
+
+  async function getLatestProjectSession(projectId: string): Promise<AiSessionRecord | null> {
+    return repository.getLatestProjectSession(projectId);
+  }
+
+  async function listProjectSessions(projectId: string): Promise<AiSessionRecord[]> {
+    return repository.listProjectSessions(projectId);
+  }
+
+  async function terminateProjectSessions(
+    projectId: string,
+    updates: Pick<UpdateAiSessionInput, 'lastErrorCode' | 'lastErrorMessage'> = {},
+  ): Promise<AiSessionRecord[]> {
+    const sessions = await repository.listProjectSessions(projectId);
+    const terminationTime = new Date().toISOString();
+
+    return Promise.all(
+      sessions
+        .filter((session) => session.terminatedAt === null && session.status !== 'terminated')
+        .map((session) => repository.updateSession(session.id, {
+          status: 'terminated',
+          terminatedAt: terminationTime,
+          lastActiveAt: terminationTime,
+          ...updates,
+        })),
+    );
+  }
+
+  async function touchSession(sessionId: string, updates: UpdateAiSessionInput = {}): Promise<AiSessionRecord> {
+    return repository.updateSession(sessionId, {
+      ...updates,
+      lastActiveAt: updates.lastActiveAt ?? new Date().toISOString(),
+    });
+  }
+
+  async function recordTurn(input: CreateAiSessionTurnInput): Promise<AiSessionTurnRecord> {
+    return repository.createTurn({
+      ...input,
+      status: input.status ?? 'accepted',
+      acceptedAt: input.acceptedAt ?? new Date().toISOString(),
+    });
+  }
+
+  async function getTurn(turnId: string): Promise<AiSessionTurnRecord | null> {
+    return repository.getTurn(turnId);
+  }
+
+  async function updateTurn(turnId: string, input: UpdateAiSessionTurnInput): Promise<AiSessionTurnRecord> {
+    return repository.updateTurn(turnId, input);
+  }
+
+  async function listTurns(sessionId: string): Promise<AiSessionTurnRecord[]> {
+    return repository.listSessionTurns(sessionId);
+  }
+
+  async function createCheckpointIntent(input: CreateAiSessionCheckpointInput): Promise<AiSessionCheckpointRecord> {
+    return repository.createCheckpoint({
+      ...input,
+      status: input.status ?? 'pending',
+      intent: input.intent ?? {},
+      manifest: input.manifest ?? {},
+    });
+  }
+
+  async function getCheckpoint(checkpointId: string): Promise<AiSessionCheckpointRecord | null> {
+    return repository.getCheckpoint(checkpointId);
+  }
+
+  async function updateCheckpoint(checkpointId: string, input: UpdateAiSessionCheckpointInput): Promise<AiSessionCheckpointRecord> {
+    return repository.updateCheckpoint(checkpointId, input);
+  }
+
+  async function listCheckpoints(sessionId: string): Promise<AiSessionCheckpointRecord[]> {
+    return repository.listSessionCheckpoints(sessionId);
+  }
+
+  async function appendEvent(input: CreateAiSessionEventInput): Promise<AiSessionEventRecord> {
+    return repository.appendEvent(input);
+  }
+
+  async function listEvents(sessionId: string): Promise<AiSessionEventRecord[]> {
+    return repository.listSessionEvents(sessionId);
+  }
+
+  async function hydrateSessionWorkspace(session: AiSessionRecord): Promise<AiSessionRecord> {
+    const sandboxProvider = getSandboxProvider();
+    const workspace = getSessionWorkspace(session);
+    const workspaceRoot = getSandboxWorkspaceRoot(workspace);
+    const sessionRoot = getSandboxSessionRoot(workspace);
+    const files = await loadWorkspaceFiles(session.projectId, session.baseVersion);
+
+    await sandboxProvider.materializeWorkspace({
+      durableProject: {
+        projectId: session.projectId,
+        projectVersion: session.baseVersion,
+      },
+      workspace,
+    }, files);
+
+    await appendEvent({
+      sessionId: session.id,
+      projectId: session.projectId,
+      type: 'codex.workspace.hydrated',
+      payload: {
+        baseVersion: session.baseVersion,
+        workspaceVersion: session.activeWorkspaceVersion,
+        workspaceRoot,
+        sessionRoot,
+        fileCount: files.length,
+      },
+    });
+
+    return touchSession(session.id, {
+      status: 'ready',
+      boxStatus: 'ready',
+      boxRootPath: sessionRoot,
+      boxWorkingDirectory: workspaceRoot,
+      latestWorkspaceVersion: Math.max(session.latestWorkspaceVersion, session.activeWorkspaceVersion),
+      lastErrorCode: null,
+      lastErrorMessage: null,
+    });
+  }
+
+  async function ensureCodexSessionRuntime(sessionId: string): Promise<AiSessionRecord> {
+    const session = await getSession(sessionId);
+    if (!session) {
+      throw new Error(`AI session not found: ${sessionId}`);
+    }
+
+    const sandboxProvider = getSandboxProvider();
+    const runtimeState = await sandboxProvider.ensureCodexRuntime();
+    if (!runtimeState.ready) {
+      await touchSession(sessionId, {
+        status: 'failed',
+        boxStatus: 'failed',
+        lastErrorCode: 'codex_runtime_unavailable',
+        lastErrorMessage: runtimeState.reason,
+      });
+      throw new Error(runtimeState.reason ?? 'Codex runtime is unavailable in the configured Box sandbox.');
+    }
+
+    let readySession = session;
+    const workspace = getSessionWorkspace(session);
+    const workspaceRoot = getSandboxWorkspaceRoot(workspace);
+    let skillSync;
+
+    try {
+      skillSync = await sandboxProvider.ensurePlaymimiSkills();
+    } catch (error) {
+      const errorMessage = error instanceof Error
+        ? error.message
+        : 'Failed to sync playmimi Codex skills into the Upstash Box runtime.';
+      await touchSession(sessionId, {
+        status: 'failed',
+        boxStatus: 'failed',
+        lastErrorCode: 'codex_skills_sync_failed',
+        lastErrorMessage: errorMessage,
+      });
+      throw error;
+    }
+
+    const health = await getCodexAppServerDaemonHealth(sandboxProvider, workspace).catch(() => null);
+
+    if (
+      session.boxStatus !== 'ready'
+      || session.boxWorkingDirectory !== workspaceRoot
+      || !health
+    ) {
+      readySession = await hydrateSessionWorkspace(session);
+    }
+
+    const hostTokenService = getHostTokenService();
+    await hostTokenService.init();
+    const latestHostSession = await hostTokenService.getLatestSessionForUser(readySession.ownerId);
+
+    if (!latestHostSession?.bindToken) {
+      await touchSession(readySession.id, {
+        status: 'failed',
+        lastErrorCode: 'host_token_bind_missing',
+        lastErrorMessage: 'No active host-token bindToken is available for this user.',
+      });
+      throw new Error('No active Codex host-token session is available; connect Codex execution again.');
+    }
+
+    const hostTokenClient = HostTokenServiceClient.fromEnv();
+    const bootstrapTokens = await hostTokenClient.bootstrap({
+      sessionId: readySession.id,
+      bindToken: latestHostSession.bindToken,
+    });
+
+    const appServerConfig = sandboxProvider.getDefaultCodexAppServerConfig();
+    const hostTokenRuntime = buildHostTokenRuntimeConfig(readySession.id);
+    await ensureCodexAppServerDaemon(sandboxProvider, workspace, appServerConfig, hostTokenRuntime, {
+      forceRestart: skillSync.synced && Boolean(health),
+    });
+
+    if (skillSync.synced) {
+      await appendEvent({
+        sessionId: readySession.id,
+        projectId: readySession.projectId,
+        type: 'codex.skills.synced',
+        payload: {
+          runtime: 'upstash-box',
+          targetDir: skillSync.targetDir,
+          reason: skillSync.reason,
+          packageVersion: skillSync.packageVersion,
+          manifestHash: skillSync.manifestHash,
+          packageHash: skillSync.packageHash,
+          fileCount: skillSync.fileCount,
+        },
+      });
+    }
+
+    const freshHealth = await getCodexAppServerDaemonHealth(sandboxProvider, workspace);
+    let threadId = freshHealth?.threadId ?? readySession.codexSessionId;
+
+    if (!freshHealth?.initialized || !threadId) {
+      const initResponse = await callCodexAppServerDaemon(sandboxProvider, workspace, {
+        phase: 'init',
+        messages: [
+          ...createInitializeMessages(),
+          createExternalAuthLoginMessage(bootstrapTokens),
+          createThreadStartMessage(workspaceRoot),
+        ],
+        stopOnMethods: ['thread/started'],
+        timeoutMs: 90_000,
+      });
+
+      const initError = findJsonRpcError(initResponse.messages)
+        ?? findLoginError(initResponse.messages)
+        ?? findThreadStartError(initResponse.messages)
+        ?? (!didAccountLoginSucceed(initResponse.messages) ? 'Codex daemon login did not complete successfully.' : null);
+
+      if (!initResponse.ok || initError) {
+        await touchSession(readySession.id, {
+          status: 'failed',
+          lastErrorCode: initResponse.code ?? 'codex_daemon_init_failed',
+          lastErrorMessage: initError ?? initResponse.error ?? 'Codex daemon initialization failed.',
+        });
+        throw new Error(initError ?? initResponse.error ?? 'Codex daemon initialization failed.');
+      }
+
+      threadId = findThreadId(initResponse.messages);
+      if (!threadId) {
+        await touchSession(readySession.id, {
+          status: 'failed',
+          lastErrorCode: 'codex_thread_missing',
+          lastErrorMessage: 'Codex daemon initialization completed without a thread id.',
+        });
+        throw new Error('Codex daemon initialized without a resumable thread id.');
+      }
+
+      await appendEvent({
+        sessionId: readySession.id,
+        projectId: readySession.projectId,
+        type: 'codex.transport.initialized',
+        payload: {
+          threadId,
+          workspaceVersion: readySession.activeWorkspaceVersion,
+          workspaceRoot,
+        },
+      });
+    }
+
+    return touchSession(readySession.id, {
+      status: 'ready',
+      boxStatus: 'ready',
+      boxRootPath: getSandboxSessionRoot(workspace),
+      boxWorkingDirectory: workspaceRoot,
+      codexSessionId: threadId,
+      codexResumePath: `/api/chat/codex/sessions/${readySession.id}`,
+      lastErrorCode: null,
+      lastErrorMessage: null,
+    });
+  }
+
+  async function submitCodexTurn(input: {
+    sessionId: string;
+    requestText: string;
+    requestedModel: string | null;
+  }): Promise<{ session: AiSessionRecord; turn: AiSessionTurnRecord }> {
+    const session = await ensureCodexSessionRuntime(input.sessionId);
+    const liveTurn = (await listTurns(session.id)).find((turn) => !isTerminalTurnStatus(turn.status));
+    if (liveTurn) {
+      throw new Error(`A Codex turn is already in progress for session ${session.id}.`);
+    }
+
+    if (!session.codexSessionId) {
+      throw new Error('Codex session thread is not initialized.');
+    }
+
+    const workspace = getSessionWorkspace(session);
+    const workspaceRoot = getSandboxWorkspaceRoot(workspace);
+    const runId = randomUUID();
+    const modelSelection = buildCodexRuntimeModelSelection(input.requestedModel);
+    const turn = await recordTurn({
+      sessionId: session.id,
+      projectId: session.projectId,
+      baseVersion: session.baseVersion,
+      workspaceVersion: session.activeWorkspaceVersion,
+      requestText: input.requestText,
+      requestedModel: input.requestedModel,
+      status: 'accepted',
+      codexRunId: runId,
+      resultSummary: 'Codex turn accepted and queued on the Box-resident daemon.',
+      resultPayload: {
+        phase: 'phase1-daemon-accepted',
+        engine: 'codex',
+        threadId: session.codexSessionId,
+        workspaceRoot,
+        modelSelection,
+        daemon: {
+          phase: 'submitted',
+          messages: [],
+          turnStatus: null,
+        },
+      },
+    });
+
+    const submitResponse = await submitCodexAppServerDaemonTurn(getSandboxProvider(), workspace, {
+      turnId: turn.id,
+      phase: 'turn',
+      messages: [createTurnStartMessage(session.codexSessionId, input.requestText, workspaceRoot)],
+      stopOnMethods: ['turn/completed'],
+      timeoutMs: 10 * 60 * 1000,
+    });
+
+    if (!submitResponse.ok) {
+      const failedTurn = await updateTurn(turn.id, {
+        status: 'failed',
+        errorCode: submitResponse.code ?? 'codex_daemon_turn_submit_failed',
+        errorMessage: submitResponse.error ?? 'Failed to submit turn to Codex daemon.',
+        completedAt: new Date().toISOString(),
+        resultSummary: submitResponse.error ?? 'Failed to submit turn to Codex daemon.',
+        resultPayload: mergeTurnPayload(turn, {
+          phase: 'phase1-daemon-submit-failed',
+          daemon: {
+            phase: 'failed',
+            submit: submitResponse.turn,
+            messages: [],
+          },
+        }),
+      });
+
+      await touchSession(session.id, {
+        status: 'ready',
+        lastErrorCode: failedTurn.errorCode,
+        lastErrorMessage: failedTurn.errorMessage,
+      });
+
+      throw new Error(failedTurn.errorMessage ?? 'Failed to submit turn to Codex daemon.');
+    }
+
+    const updatedTurn = await updateTurn(turn.id, {
+      resultPayload: mergeTurnPayload(turn, {
+        daemon: {
+          phase: submitResponse.turn.phase,
+          submit: submitResponse.turn,
+          messages: [],
+          turnStatus: null,
+        },
+      }),
+    });
+
+    await appendEvent({
+      sessionId: session.id,
+      projectId: session.projectId,
+      type: submitResponse.deduplicated ? 'codex.turn.submit.deduplicated' : 'codex.turn.submit.accepted',
+      payload: {
+        turnId: updatedTurn.id,
+        runId,
+        workspaceVersion: updatedTurn.workspaceVersion,
+        requestedModel: input.requestedModel,
+        runtimeModel: modelSelection.runtimeModel,
+        selectionHonored: modelSelection.selectionHonored,
+        threadId: session.codexSessionId,
+      },
+    });
+
+    const busySession = await touchSession(session.id, {
+      status: 'busy',
+      lastErrorCode: null,
+      lastErrorMessage: null,
+    });
+
+    return {
+      session: busySession,
+      turn: updatedTurn,
+    };
+  }
+
+  async function syncCodexTurn(sessionId: string, turnId: string): Promise<AiSessionTurnRecord> {
+    const session = await getSession(sessionId);
+    if (!session) {
+      throw new Error(`AI session not found: ${sessionId}`);
+    }
+
+    const turn = await getTurn(turnId);
+    if (!turn || turn.sessionId !== sessionId) {
+      throw new Error(`AI session turn not found: ${turnId}`);
+    }
+
+    if (isTerminalTurnStatus(turn.status)) {
+      return turn;
+    }
+
+    const sandboxProvider = getSandboxProvider();
+    const workspace = getSessionWorkspace(session);
+    const daemonStatus = await getCodexAppServerDaemonTurnStatus(sandboxProvider, workspace, turn.id).catch(() => null);
+    if (!daemonStatus) {
+      return turn;
+    }
+
+    if (daemonStatus.phase === 'submitted') {
+      return updateTurn(turn.id, {
+        status: 'accepted',
+        resultPayload: mergeTurnPayload(turn, {
+          daemon: {
+            phase: 'submitted',
+            status: daemonStatus,
+          },
+        }),
+      });
+    }
+
+    if (daemonStatus.phase === 'running') {
+      await touchSession(session.id, { status: 'busy' });
+      return updateTurn(turn.id, {
+        status: 'streaming',
+        resultSummary: 'Codex Box daemon is executing the turn.',
+        resultPayload: mergeTurnPayload(turn, {
+          phase: 'phase1-daemon-running',
+          daemon: {
+            phase: 'running',
+            status: daemonStatus,
+          },
+        }),
+      });
+    }
+
+    const daemonResult = await getCodexAppServerDaemonTurnResult(sandboxProvider, workspace, turn.id).catch((err) => {
+      console.error('[codex-sync] failed to fetch daemon turn result', { turnId: turn.id, err });
+      return daemonStatus;
+    });
+    const daemonMessages = await getCodexAppServerDaemonTurnMessages(sandboxProvider, workspace, turn.id).catch((err) => {
+      console.error('[codex-sync] failed to fetch daemon turn messages', { turnId: turn.id, err });
+      return [];
+    });
+    const messages = daemonMessages ?? [];
+    const imagePreviews = await buildCodexImagePreviews(messages);
+    const protocolError = findJsonRpcError(messages);
+    const turnStatus = findTurnCompletedStatus(messages);
+    const agentText = collectAgentMessageText(messages);
+    const terminalAt = daemonResult?.completedAt ?? new Date().toISOString();
+
+    if (daemonResult?.phase === 'completed' && !protocolError && turnStatus && turnStatus !== 'interrupted') {
+      await touchSession(session.id, {
+        status: 'ready',
+        codexSessionId: daemonResult.state.threadId ?? session.codexSessionId,
+        lastErrorCode: null,
+        lastErrorMessage: null,
+      });
+
+      return updateTurn(turn.id, {
+        status: 'completed',
+        errorCode: null,
+        errorMessage: null,
+        completedAt: terminalAt,
+        resultSummary: truncateSummary(agentText, 'Codex daemon turn completed successfully.'),
+        resultPayload: mergeTurnPayload(turn, {
+          phase: 'phase1-daemon-completed',
+          threadId: daemonResult.state.threadId ?? session.codexSessionId,
+          turnStatus,
+          agentText,
+          imagePreviews,
+          daemon: {
+            phase: daemonResult.phase,
+            result: daemonResult,
+            messages,
+            turnStatus,
+          },
+        }),
+      });
+    }
+
+    const failureCode = daemonResult?.code ?? 'codex_daemon_turn_failed';
+    const failureMessage = protocolError
+      ?? daemonResult?.error
+      ?? (turnStatus === 'interrupted'
+        ? 'Codex daemon turn was interrupted.'
+        : 'Codex daemon turn failed.');
+
+    await touchSession(session.id, {
+      status: 'ready',
+      codexSessionId: null,
+      lastErrorCode: failureCode,
+      lastErrorMessage: failureMessage,
+    });
+
+    return updateTurn(turn.id, {
+      status: 'failed',
+      errorCode: failureCode,
+      errorMessage: failureMessage,
+      completedAt: terminalAt,
+      resultSummary: truncateSummary(agentText || failureMessage, 'Codex daemon turn failed.'),
+      resultPayload: mergeTurnPayload(turn, {
+        phase: 'phase1-daemon-failed',
+        turnStatus,
+        agentText,
+        imagePreviews,
+        daemon: {
+          phase: daemonResult?.phase ?? 'failed',
+          result: daemonResult,
+          messages,
+          turnStatus,
+        },
+      }),
+    });
+  }
+
+  async function applyCheckpointForTurn(input: ApplyAiSessionCheckpointInput): Promise<ApplyAiSessionCheckpointResult> {
+    const session = await repository.getSession(input.sessionId);
+    if (!session) {
+      throw new Error(`AI session not found: ${input.sessionId}`);
+    }
+
+    const turn = await repository.getTurn(input.turnId);
+    if (!turn || turn.sessionId !== input.sessionId) {
+      throw new Error(`AI session turn not found: ${input.turnId}`);
+    }
+
+    if (turn.status !== 'completed') {
+      throw new ApplyCheckpointConflictError(`Apply is only allowed for a completed Codex turn. Turn ${turn.id} is currently ${turn.status}.`);
+    }
+
+    if (session.status !== 'ready') {
+      throw new ApplyCheckpointConflictError(`Apply is only allowed while the Codex session is ready. Session ${session.id} is currently ${session.status}.`);
+    }
+
+    const sessionTurns = await repository.listSessionTurns(session.id);
+    const liveTurn = sessionTurns.find((candidate) => candidate.id !== turn.id && !isTerminalTurnStatus(candidate.status));
+    if (liveTurn) {
+      throw new ApplyCheckpointConflictError(`Apply is blocked because a newer workspace state may still be mutating. Turn ${liveTurn.id} is still ${liveTurn.status}.`);
+    }
+
+    const latestCompletedTurn = sessionTurns
+      .filter((candidate) => candidate.status === 'completed')
+      .sort((left, right) => getTurnSortTimestamp(right).localeCompare(getTurnSortTimestamp(left)))[0] ?? null;
+
+    if (!latestCompletedTurn || latestCompletedTurn.id !== turn.id) {
+      throw new ApplyCheckpointConflictError(`Apply is only allowed for the latest completed Codex turn. Turn ${turn.id} is stale relative to completed turn ${latestCompletedTurn?.id ?? 'unknown'}.`);
+    }
+
+    if (session.activeWorkspaceVersion !== turn.workspaceVersion || session.latestWorkspaceVersion !== turn.workspaceVersion) {
+      throw new ApplyCheckpointConflictError(`Apply is blocked because session ${session.id} no longer points at workspace version ${turn.workspaceVersion}. Current session workspace is active=${session.activeWorkspaceVersion}, latest=${session.latestWorkspaceVersion}.`);
+    }
+
+    const workspace = {
+      projectId: session.projectId,
+      sessionId: session.id,
+      workspaceVersion: turn.workspaceVersion,
+    };
+    const workspaceBoundary = await summarizeWorkspaceApplyBoundary({
+      projectId: session.projectId,
+      durableProjectVersion: input.durableProjectVersion,
+      workspace,
+    });
+
+    if (workspaceBoundary.unsupportedPaths.length > 0) {
+      throw new ApplyCheckpointConflictError(`Apply is blocked because workspace version ${turn.workspaceVersion} contains unsupported non-durable paths (${workspaceBoundary.unsupportedPaths.join(', ')}). Phase-1 apply only promotes the durable editable path set and does not support creating new files or renaming paths.`);
+    }
+
+    const turnPhase = getTurnPhase(turn);
+    const checkpointIntent = await repository.createCheckpoint({
+      sessionId: session.id,
+      projectId: session.projectId,
+      baseVersion: session.baseVersion,
+      workspaceVersion: turn.workspaceVersion,
+      status: 'pending',
+      intent: {
+        mode: 'explicit-apply',
+        turnId: turn.id,
+        turnStatus: turn.status,
+        turnPhase,
+        requestedDurableProjectVersion: input.durableProjectVersion,
+        lastCheckpointProjectVersion: session.lastCheckpointProjectVersion,
+        boxRootPath: session.boxRootPath,
+        previewRule: 'durable-project-version-only',
+        editablePathConstraint: 'durable-project-version-file-set',
+        unsupportedWorkspaceMutations: 'create-and-rename-not-supported',
+        applyFreshnessRule: 'latest-completed-turn-and-current-workspace-version-only',
+        turnCompletionDoesNotPromote: true,
+      },
+      manifest: {},
+    });
+
+    await repository.updateSession(session.id, {
+      status: 'checkpointing',
+      lastErrorCode: null,
+      lastErrorMessage: null,
+    });
+
+    try {
+        const diff = await computeWorkspaceDiff({
+          projectId: session.projectId,
+          durableProjectVersion: input.durableProjectVersion,
+          workspace,
+        });
+
+      if (diff.changedPathCount === 0) {
+        const reason = buildCheckpointNoopReason(turn, diff, input.durableProjectVersion);
+        const checkpoint = await repository.updateCheckpoint(checkpointIntent.id, {
+          status: 'committed',
+          targetProjectVersion: null,
+          manifest: {
+            outcome: 'no-op',
+            promotable: false,
+            reason,
+            diff,
+            durableProjectVersionBefore: input.durableProjectVersion,
+            durableProjectVersionAfter: input.durableProjectVersion,
+            targetProjectVersion: null,
+            turnId: turn.id,
+            workspaceVersion: turn.workspaceVersion,
+            daemonExecution: turnPhase === 'phase1-daemon-completed',
+            turnCompletionDoesNotPromote: true,
+          },
+          errorCode: null,
+          errorMessage: null,
+        });
+
+        const readySession = await repository.updateSession(session.id, {
+          status: 'ready',
+          lastCheckpointProjectVersion: input.durableProjectVersion,
+          lastErrorCode: null,
+          lastErrorMessage: null,
+        });
+
+        await repository.appendEvent({
+          sessionId: session.id,
+          projectId: session.projectId,
+          type: 'codex.checkpoint.committed.noop',
+          payload: {
+            checkpointId: checkpoint.id,
+            turnId: turn.id,
+            workspaceVersion: turn.workspaceVersion,
+            durableProjectVersionBefore: input.durableProjectVersion,
+            durableProjectVersionAfter: input.durableProjectVersion,
+            reason,
+            diff,
+            turnStatus: turn.status,
+            turnPhase,
+          },
+        });
+
+        return {
+          session: readySession,
+          turn,
+          checkpoint,
+          outcome: 'no-op',
+          promotable: false,
+          targetProjectVersion: null,
+          durableProjectVersionBefore: input.durableProjectVersion,
+          durableProjectVersionAfter: input.durableProjectVersion,
+          reason,
+          diff,
+        };
+      }
+
+      const targetProjectVersion = input.durableProjectVersion + 1;
+        await promoteWorkspaceDiffToDurableVersion({
+          projectId: session.projectId,
+          durableProjectVersion: input.durableProjectVersion,
+          targetProjectVersion,
+          workspace,
+          diff,
+        });
+
+      const [updatedProject] = await db
+        .update(projects)
+        .set({
+          currentVersion: targetProjectVersion,
+          updatedAt: new Date(),
+        })
+        .where(and(
+          eq(projects.id, session.projectId),
+          eq(projects.currentVersion, input.durableProjectVersion),
+        ))
+        .returning({
+          id: projects.id,
+          currentVersion: projects.currentVersion,
+        });
+
+      if (!updatedProject) {
+        throw new Error(`Durable project version advanced while applying workspace ${turn.workspaceVersion}; refusing to move preview to a stale checkpoint.`);
+      }
+
+      const reason = buildCheckpointAppliedReason(diff, targetProjectVersion);
+      const checkpoint = await repository.updateCheckpoint(checkpointIntent.id, {
+        status: 'committed',
+        targetProjectVersion,
+        manifest: {
+          outcome: 'applied',
+          promotable: true,
+          reason,
+          diff,
+          durableProjectVersionBefore: input.durableProjectVersion,
+          durableProjectVersionAfter: targetProjectVersion,
+          targetProjectVersion,
+          turnId: turn.id,
+          workspaceVersion: turn.workspaceVersion,
+          daemonExecution: turnPhase === 'phase1-daemon-completed',
+          turnCompletionDoesNotPromote: true,
+        },
+        errorCode: null,
+        errorMessage: null,
+      });
+
+      const readySession = await repository.updateSession(session.id, {
+        status: 'ready',
+        lastCheckpointProjectVersion: targetProjectVersion,
+        lastErrorCode: null,
+        lastErrorMessage: null,
+      });
+
+      await repository.appendEvent({
+        sessionId: session.id,
+        projectId: session.projectId,
+        type: 'codex.checkpoint.committed.applied',
+        payload: {
+          checkpointId: checkpoint.id,
+          turnId: turn.id,
+          workspaceVersion: turn.workspaceVersion,
+          durableProjectVersionBefore: input.durableProjectVersion,
+          durableProjectVersionAfter: targetProjectVersion,
+          targetProjectVersion,
+          reason,
+          diff,
+          turnStatus: turn.status,
+          turnPhase,
+        },
+      });
+
+      return {
+        session: readySession,
+        turn,
+        checkpoint,
+        outcome: 'applied',
+        promotable: true,
+        targetProjectVersion,
+        durableProjectVersionBefore: input.durableProjectVersion,
+        durableProjectVersionAfter: targetProjectVersion,
+        reason,
+        diff,
+      };
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : 'Unknown apply/checkpoint failure.';
+
+      await repository.updateCheckpoint(checkpointIntent.id, {
+        status: 'failed',
+        targetProjectVersion: null,
+        manifest: {
+          outcome: 'failed',
+          durableProjectVersionBefore: input.durableProjectVersion,
+          durableProjectVersionAfter: input.durableProjectVersion,
+          turnId: turn.id,
+          workspaceVersion: turn.workspaceVersion,
+          turnCompletionDoesNotPromote: true,
+        },
+        errorCode: 'apply_checkpoint_failed',
+        errorMessage,
+      });
+
+      await repository.updateSession(session.id, {
+        status: 'ready',
+        lastErrorCode: 'apply_checkpoint_failed',
+        lastErrorMessage: errorMessage,
+      });
+
+      await repository.appendEvent({
+        sessionId: session.id,
+        projectId: session.projectId,
+        type: 'codex.checkpoint.failed',
+        payload: {
+          checkpointId: checkpointIntent.id,
+          turnId: turn.id,
+          workspaceVersion: turn.workspaceVersion,
+          durableProjectVersionBefore: input.durableProjectVersion,
+          durableProjectVersionAfter: input.durableProjectVersion,
+          errorCode: 'apply_checkpoint_failed',
+          errorMessage,
+          turnStatus: turn.status,
+          turnPhase,
+        },
+      });
+
+      throw error;
+    }
+  }
+
+  return {
+    getReusableSessionForProject,
+    createSession,
+    getSession,
+    getLatestProjectSession,
+    listProjectSessions,
+    terminateProjectSessions,
+    touchSession,
+    recordTurn,
+    getTurn,
+    updateTurn,
+    listTurns,
+    getTurnImagePreviews,
+    createCheckpointIntent,
+    getCheckpoint,
+    updateCheckpoint,
+    listCheckpoints,
+    appendEvent,
+    listEvents,
+    ensureCodexSessionRuntime,
+    submitCodexTurn,
+    syncCodexTurn,
+    applyCheckpointForTurn,
+  };
+}

@@ -43,7 +43,28 @@ import { fetchAndStorePlayerToken, getStoredBalance } from '@/lib/playkit/auth';
 
 const PENDING_PROMPT_KEY = 'mimo_pending_prompt';
 const MODEL_SELECTED_KEY = 'mimo_model_selected';
+const ENGINE_SELECTED_KEY = 'mimo_engine_selected';
 const MIMO_VISITED_KEY = 'mimo_has_visited';
+
+const ENGINE_VALUES = ['legacy', 'codex'] as const;
+type EngineId = typeof ENGINE_VALUES[number];
+
+function parseStoredModel(value: string | null): AnyModelId | null {
+  if (
+    value === 'gemini-3-flash' ||
+    value === 'gemini-3-flash-paid' ||
+    value === 'gemini-3-pro' ||
+    value === 'claude-opus-4.5'
+  ) {
+    return value;
+  }
+
+  return null;
+}
+
+function parseStoredEngine(value: string | null): EngineId {
+  return ENGINE_VALUES.includes(value as EngineId) ? (value as EngineId) : 'legacy';
+}
 
 // Mimo 角色配置
 const MIMO_IDS = ['art', 'design', 'logic', 'audit', 'pm'] as const;
@@ -126,6 +147,7 @@ export default function HomePage() {
   const [prevIdea, setPrevIdea] = useState<string | null>(null);
   const [balance, setBalance] = useState<number | null>(null);
   const [selectedModel, setSelectedModel] = useState<AnyModelId>('gemini-3-flash-paid'); // 默认 Mimo Tiny+
+  const [selectedEngine, setSelectedEngine] = useState<EngineId>('legacy');
   const hasInitializedModelRef = useRef(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [remixingGameId, setRemixingGameId] = useState<string | null>(null);
@@ -148,11 +170,15 @@ export default function HomePage() {
     if (hasInitializedModelRef.current) return;
     hasInitializedModelRef.current = true;
 
-    const savedModel = localStorage.getItem(MODEL_SELECTED_KEY);
-    if (savedModel && (savedModel === 'gemini-3-flash' || savedModel === 'gemini-3-flash-paid' || savedModel === 'gemini-3-pro' || savedModel === 'claude-opus-4.5')) {
-      setSelectedModel(savedModel as AnyModelId);
+    const savedModel = parseStoredModel(localStorage.getItem(MODEL_SELECTED_KEY));
+    if (savedModel) {
+      setSelectedModel(savedModel);
     }
     // 首次访问不存在 savedModel，保持默认的 'gemini-3-flash-paid' (Mimo Tiny+)
+  }, []);
+
+  useEffect(() => {
+    setSelectedEngine(parseStoredEngine(localStorage.getItem(ENGINE_SELECTED_KEY)));
   }, []);
 
   // 初始化 Mimo：首次访问显示 design，后续加权随机
@@ -269,11 +295,13 @@ export default function HomePage() {
       hasCheckedPendingRef.current = true;
       const pendingPrompt = localStorage.getItem(PENDING_PROMPT_KEY);
       if (pendingPrompt) {
+        const pendingModel = parseStoredModel(localStorage.getItem(MODEL_SELECTED_KEY)) ?? selectedModel;
+        const pendingEngine = parseStoredEngine(localStorage.getItem(ENGINE_SELECTED_KEY));
         localStorage.removeItem(PENDING_PROMPT_KEY);
         setDescription(pendingPrompt);
         // 延迟一点执行，确保状态已更新
         setTimeout(() => {
-          submitProject(pendingPrompt);
+          submitProject(pendingPrompt, pendingModel, pendingEngine);
         }, 100);
       }
     }
@@ -351,22 +379,28 @@ export default function HomePage() {
     return 0;
   }
 
-  async function submitProject(prompt: string, model: AnyModelId = selectedModel) {
+  async function submitProject(
+    prompt: string,
+    model: AnyModelId = selectedModel,
+    engine: EngineId = selectedEngine
+  ) {
     if (!prompt.trim() || isCreating) return;
 
-    // Check if using paid model with zero balance
-    if (balance !== null && balance <= 0 && !isModelFree(model)) {
-      setRateLimitError(t('chat.insufficientBalance'));
-      return;
-    }
-
-    // Check cooldown for free models (regardless of balance)
-    if (isModelFree(model)) {
-      const remaining = await fetchCooldownState();
-      if (remaining > 0) {
-        setCooldownSeconds(remaining);
-        setRateLimitError(t('chat.cooldownMessage', { seconds: remaining }));
+    if (engine === 'legacy') {
+      // Check if using paid model with zero balance
+      if (balance !== null && balance <= 0 && !isModelFree(model)) {
+        setRateLimitError(t('chat.insufficientBalance'));
         return;
+      }
+
+      // Check cooldown for free models (regardless of balance)
+      if (isModelFree(model)) {
+        const remaining = await fetchCooldownState();
+        if (remaining > 0) {
+          setCooldownSeconds(remaining);
+          setRateLimitError(t('chat.cooldownMessage', { seconds: remaining }));
+          return;
+        }
       }
     }
 
@@ -386,7 +420,11 @@ export default function HomePage() {
 
       const data = await res.json();
       if (data.project) {
-        router.push(`/project/${data.project.id}?prompt=${encodeURIComponent(prompt)}`);
+        const params = new URLSearchParams({ prompt });
+        if (engine === 'codex') {
+          params.set('engine', 'codex');
+        }
+        router.push(`/project/${data.project.id}?${params.toString()}`);
       }
     } catch (error) {
       console.error('Failed to create project:', error);
@@ -780,14 +818,24 @@ export default function HomePage() {
                     }}
                   />
                   <div className="absolute bottom-3 right-3 flex items-center gap-2">
-                    <ModelSelectorButton
-                      selectedModel={selectedModel}
-                      onModelChange={(model) => {
-                        setSelectedModel(model);
-                        localStorage.setItem(MODEL_SELECTED_KEY, model);
-                      }}
-                      disabled={isCreating}
-                    />
+                     <ModelSelectorButton
+                       selectedModel={selectedModel}
+                       selectedEngine={selectedEngine}
+                       showEngineOptions={isSignedIn}
+                       onModelChange={(model) => {
+                         setSelectedModel(model);
+                         localStorage.setItem(MODEL_SELECTED_KEY, model);
+                       }}
+                       onEngineChange={(engine) => {
+                         const nextEngine = parseStoredEngine(engine);
+                         setSelectedEngine(nextEngine);
+                         localStorage.setItem(ENGINE_SELECTED_KEY, nextEngine);
+                         if (rateLimitError) {
+                           setRateLimitError(null);
+                         }
+                       }}
+                       disabled={isCreating}
+                     />
                     <Button
                       type="submit"
                       size="sm"

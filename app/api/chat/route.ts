@@ -1,11 +1,9 @@
-﻿import { type ModelMessage, isStaticToolUIPart, getStaticToolName, type UIMessage } from "ai";
-import { start } from "workflow/api";
+import { type ModelMessage, isStaticToolUIPart, getStaticToolName, type UIMessage } from "ai";
 import { auth } from "@clerk/nextjs/server";
 import { db, projects, messages, userRateLimits } from "@/lib/db";
 import { eq, and, isNull } from "drizzle-orm";
 import { buildSystemPrompt } from "@/lib/agent/system-prompt/index";
 import * as blob from "@/lib/storage";
-import { chatWorkflow } from "@/lib/agent/chat-workflow";
 import {
   isValidAnyModelId,
   isOfficialModelId,
@@ -25,6 +23,13 @@ import {
   shouldCompactByEstimate,
   type ContextLimits,
 } from "@/lib/agent/context-compaction";
+import {
+  CHAT_ENGINE_IDS,
+  buildChatEngineErrorResponse,
+  buildCodexEntitlementRequiredError,
+  selectChatEngine,
+} from "@/lib/chat-engine";
+import { getCodexExecutionEntitlement } from "@/lib/codex-execution-entitlements/service";
 
 // PlayKit API for server-side balance check
 const PLAYKIT_PRODUCTION = 'https://api.playkit.ai';
@@ -69,6 +74,25 @@ export async function POST(request: Request) {
   const url = new URL(request.url);
   const projectId = url.searchParams.get("projectId");
   const requestedModel = url.searchParams.get("model");
+  const body = await request.json().catch(() => null) as {
+    messages?: UIMessage[];
+    engine?: unknown;
+  } | null;
+  const incomingMessages = Array.isArray(body?.messages) ? body.messages : null;
+  const requestedEngine = typeof body?.engine === 'string' ? body.engine : undefined;
+  const engineSelection = selectChatEngine(requestedEngine ?? url.searchParams.get("engine"));
+
+  if (!engineSelection.ok) {
+    return buildChatEngineErrorResponse(engineSelection.payload, engineSelection.status);
+  }
+
+  if (engineSelection.engine === 'codex') {
+    const entitlement = await getCodexExecutionEntitlement(userId);
+
+    if (!entitlement.connected) {
+      return buildChatEngineErrorResponse(buildCodexEntitlementRequiredError(), 403);
+    }
+  }
 
   // Validate model (support both official and custom models)
   let selectedModel: AnyModelId = DEFAULT_MODEL;
@@ -76,12 +100,16 @@ export async function POST(request: Request) {
     selectedModel = requestedModel;
   }
 
+  const usesLegacyModelSelection = engineSelection.engine === 'legacy';
+
   // Determine if custom model
   let isCustomModel = false;
-  let contextLimits: ContextLimits | null = null;
+  let contextLimits: ContextLimits | null = usesLegacyModelSelection
+    ? null
+    : getOfficialModelContextLimits(DEFAULT_MODEL);
   let customModelBaseUrl: string | undefined;
 
-  if (isOfficialModelId(selectedModel)) {
+  if (usesLegacyModelSelection && isOfficialModelId(selectedModel)) {
     // Reject disabled (hidden) or unavailable official models
     if (!isModelAvailable(selectedModel)) {
       return Response.json(
@@ -90,7 +118,7 @@ export async function POST(request: Request) {
       );
     }
     contextLimits = getOfficialModelContextLimits(selectedModel);
-  } else if (isCustomModelId(selectedModel)) {
+  } else if (usesLegacyModelSelection && isCustomModelId(selectedModel)) {
     isCustomModel = true;
     // Validate user has this model enabled
     const user = await userDb.query.users.findFirst({
@@ -144,15 +172,16 @@ export async function POST(request: Request) {
     );
   }
 
-  const body = await request.json();
-
-  const { messages: incomingMessages } = body as {
-    messages: UIMessage[];
-  };
-
   if (!projectId || !incomingMessages?.length) {
     console.log("Missing data - projectId:", projectId, "messages:", incomingMessages);
-    return new Response("Missing projectId or messages", { status: 400 });
+    return Response.json(
+      {
+        error: 'invalid_chat_request',
+        message: 'Expected projectId and a non-empty messages array.',
+        supportedEngines: CHAT_ENGINE_IDS,
+      },
+      { status: 400 },
+    );
   }
 
   // Check if this is a HITL continuation (plan tool with result)
@@ -215,8 +244,12 @@ export async function POST(request: Request) {
     return new Response("Forbidden", { status: 403 });
   }
 
-  // Rate limiting check (skip for custom models 鈥?user pays their own provider)
-  if (!isCustomModel) {
+  const usesLegacyExecutionBilling = engineSelection.engine === 'legacy';
+
+  // Legacy PlayKit execution billing / balance gates only apply to the legacy engine.
+  // Codex execution entitlement is checked separately above and must not depend on
+  // PlayKit wallet balance, X-Player-Token billing state, or recharge prompts.
+  if (usesLegacyExecutionBilling && !isCustomModel) {
     // Fetch balance server-side from PlayKit using player token (read-only, no token rotation)
     // The player token is passed from the frontend via X-Player-Token header
     const playerToken = request.headers.get('X-Player-Token');
@@ -235,8 +268,8 @@ export async function POST(request: Request) {
     }
   }
 
-  // For free official models, always apply cooldown (regardless of balance)
-  if (!isCustomModel && isOfficialModelId(selectedModel) && isModelFree(selectedModel)) {
+  // Legacy free-model cooldown also remains legacy-engine only.
+  if (usesLegacyExecutionBilling && !isCustomModel && isOfficialModelId(selectedModel) && isModelFree(selectedModel)) {
     const rateLimit = await db.query.userRateLimits.findFirst({
       where: eq(userRateLimits.userId, userId),
     });
@@ -336,37 +369,24 @@ if (
     versionBefore: project.currentVersion,
   });
 
-  // 鍚姩 Workflow锛堝彲鎭㈠鐨勯暱娴佺▼锛?
-  // 娉ㄦ剰锛氭暟鎹簱鍐欏叆锛堜繚瀛?assistant 娑堟伅銆佹洿鏂扮増鏈彿锛夌幇鍦ㄥ湪 workflow 鍐呴儴瀹屾垚
-  // 浣跨敤 "use step" 鎸囦护纭繚杩欎簺鎿嶄綔鍏锋湁鎸佷箙鎬у拰鑷姩閲嶈瘯鑳藉姏
-  console.log("[chat] Starting workflow with version:", project.currentVersion, "fileCount:", fileList.length);
+  console.log("[chat] Dispatching engine:", engineSelection.engine, "version:", project.currentVersion, "fileCount:", fileList.length);
 
-  const run = await start(chatWorkflow, [{
-    messages: coreMessages,
+   const execution = await engineSelection.adapter.execute({
+     projectId,
+     userId,
+     version: project.currentVersion,
+     requestText: message,
+     selectedModel,
+     conventionVer,
+     isCustomModel,
+     contextLimits,
+     customModelBaseUrl,
     systemPrompt,
-    projectId,
-    version: project.currentVersion,
-    userId,
-    selectedModel,
-    conventionVer,
-    isCustomModel,
-    contextLimits,
-    customModelBaseUrl,
-  }]);
-
-  console.log("[chat] Workflow started, runId:", run.runId, "startingVersion:", project.currentVersion);
-
-  // 杩斿洖鍙仮澶嶇殑娴佸紡鍝嶅簲
-  // x-workflow-run-id 鍏佽瀹㈡埛绔柇绾垮悗鎭㈠娴?
-  // 鏁版嵁搴撳啓鍏ョ敱 workflow 鍐呴儴鐨?step 淇濊瘉瀹屾垚锛屾棤闇€鍦ㄦ澶勭瓑寰?
-  return new Response(run.readable, {
-    headers: {
-      "Content-Type": "text/event-stream",
-      "Cache-Control": "no-cache",
-      Connection: "keep-alive",
-      "x-workflow-run-id": run.runId,
-    },
+    coreMessages,
+    incomingMessages,
   });
+
+  return execution.response;
 }
 
 

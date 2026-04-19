@@ -1,4 +1,5 @@
 import { auth } from "@clerk/nextjs/server";
+import { createAiSessionService } from "@/lib/ai-sessions";
 import { db, projects, messages } from "@/lib/db";
 import { eq, and, gte, isNull } from "drizzle-orm";
 import { NextResponse } from "next/server";
@@ -37,7 +38,10 @@ export async function POST(request: Request) {
   const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   if (messageId && uuidRegex.test(messageId)) {
     editedMessage = await db.query.messages.findFirst({
-      where: eq(messages.id, messageId),
+      where: and(
+        eq(messages.id, messageId),
+        eq(messages.projectId, projectId),
+      ),
     });
   }
   
@@ -60,7 +64,13 @@ export async function POST(request: Request) {
   // 获取回滚版本号（消息发送时的版本，即 agent 将从此版本开始工作）
   const rollbackVersion = editedMessage.versionBefore ?? 0;
 
+  if (rollbackVersion < 1 || rollbackVersion >= project.currentVersion) {
+    return new Response('Invalid rollback target version', { status: 400 });
+  }
+
   console.log('[chat/edit] Rolling back from message:', editedMessage.id, 'to version:', rollbackVersion);
+
+  const aiSessions = createAiSessionService();
 
   // 删除该消息及其之后的所有消息
   await db.delete(messages).where(
@@ -83,6 +93,27 @@ export async function POST(request: Request) {
 
   console.log('[chat/edit] Updated project.currentVersion to:', rollbackVersion);
 
+  const terminatedSessions = await aiSessions.terminateProjectSessions(projectId, {
+    lastErrorCode: 'chat_history_rolled_back',
+    lastErrorMessage: `Chat history rolled back to durable version ${rollbackVersion}.`,
+  });
+
+  await Promise.all(
+    terminatedSessions.map((session) => aiSessions.appendEvent({
+      sessionId: session.id,
+      projectId,
+      type: 'codex.session.terminated.rollback',
+      payload: {
+        rollbackVersion,
+        editedMessageId: editedMessage.id,
+        terminatedSessionId: session.id,
+        previousBaseVersion: session.baseVersion,
+      },
+    })),
+  );
+
+  console.log('[chat/edit] Terminated Codex sessions:', terminatedSessions.length);
+
   // If edit point is at/before compaction cutoff, clear rolling summary so user can branch from old history.
   if (project.contextSummaryCutoffAt && editedMessage.createdAt <= project.contextSummaryCutoffAt) {
     await db
@@ -99,6 +130,7 @@ export async function POST(request: Request) {
 
   return NextResponse.json({
     success: true,
-    rollbackVersion
+    rollbackVersion,
+    terminatedCodexSessionCount: terminatedSessions.length,
   });
 }

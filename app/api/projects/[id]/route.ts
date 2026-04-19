@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { db, projects, messages } from '@/lib/db';
-import { eq, and, isNull } from 'drizzle-orm';
+import { db, projects, messages, aiSessionTurns } from '@/lib/db';
+import { eq, and, isNull, asc } from 'drizzle-orm';
 import { getUserRole, isMaintainerOrAbove } from '@/lib/auth';
+import { buildCodexPseudoTranscript } from '@/lib/ai-sessions/codex-pseudo-stream';
 
 // 获取单个项目详情
 export async function GET(
@@ -35,9 +36,49 @@ export async function GET(
     orderBy: (messages, { asc }) => [asc(messages.createdAt)],
   });
 
+  const codexTurns = await db.query.aiSessionTurns.findMany({
+    where: eq(aiSessionTurns.projectId, id),
+    orderBy: [asc(aiSessionTurns.createdAt)],
+  });
+
+  const codexMessages = codexTurns
+    .map((turn) => ({
+      id: `codex-turn-${turn.id}`,
+      role: 'assistant' as const,
+      content: buildCodexPseudoTranscript({
+        id: turn.id,
+        sessionId: turn.sessionId,
+        projectId: turn.projectId,
+        baseVersion: turn.baseVersion,
+        workspaceVersion: turn.workspaceVersion,
+        requestText: turn.requestText,
+        requestedModel: turn.requestedModel,
+        status: turn.status,
+        codexRunId: turn.codexRunId,
+        errorCode: turn.errorCode,
+        errorMessage: turn.errorMessage,
+        resultSummary: turn.resultSummary,
+        resultPayload: turn.resultPayload ?? {},
+        acceptedAt: turn.acceptedAt.toISOString(),
+        completedAt: turn.completedAt?.toISOString() ?? null,
+        createdAt: turn.createdAt.toISOString(),
+        updatedAt: turn.updatedAt.toISOString(),
+      }),
+      versionBefore: turn.baseVersion,
+      createdAt: turn.createdAt,
+      toolCalls: undefined,
+      versionCreated: undefined,
+      rawMessages: undefined,
+    }))
+    .filter((message) => message.content.trim().length > 0);
+
+  const mergedMessages = [...projectMessages, ...codexMessages].sort(
+    (left, right) => left.createdAt.getTime() - right.createdAt.getTime(),
+  );
+
   return NextResponse.json({
     project,
-    messages: projectMessages,
+    messages: mergedMessages,
   });
 }
 

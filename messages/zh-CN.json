@@ -529,6 +529,20 @@
         "addModel": "添加模型",
         "removeModel": "移除",
         "noModels": "尚未配置模型"
+      },
+      "codex": {
+        "executionBadge": "执行授权",
+        "description": "连接 Codex 执行提供方后，当前账号才能使用 Codex 引擎对话。",
+        "disconnected": "尚未连接 Codex 执行授权",
+        "revoked": "Codex 执行授权已被撤销，请重新连接后再使用 Codex 引擎。",
+        "connectedDefaultLabel": "已连接账户",
+        "connectedStandard": "已为 {account} 连接",
+        "connectedBootstrap": "已通过开发/测试引导为 {account} 连接",
+        "bootstrapNotice": "该连接来自开发/测试脚手架，后续可以被真实浏览器授权流程替换。",
+        "connectAction": "连接 Codex",
+        "connectSuccess": "Codex 执行已连接。",
+        "disconnectSuccess": "Codex 执行已断开。",
+        "genericError": "更新 Codex 执行状态失败。"
       }
     },
     "dangerZone": {

@@ -10,7 +10,7 @@ export function PlayKitCard() {
     <div className="rounded-lg border p-4">
       <div className="flex items-center gap-3">
         <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary/10">
-          <Image src="https://playkit.ai/logo-icon.png" alt="PlayKit" width={20} height={20} />
+          <Image src="https://playkit.ai/logo-icon.png" alt="PlayKit" width={20} height={20} unoptimized />
         </div>
         <div>
           <span className="text-sm font-bold">PlayKit</span>

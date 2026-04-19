@@ -3,6 +3,7 @@ import { db, projects } from '@/lib/db';
 import { eq, and, isNull } from 'drizzle-orm';
 import * as blob from '@/lib/storage';
 import { getUserRole, isMaintainerOrAbove } from '@/lib/auth';
+import { resolveDurableProjectVersion } from '@/lib/storage/versioning';
 
 /**
  * GET /api/projects/[id]/files?version=X
@@ -33,10 +34,15 @@ export async function GET(
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
   }
 
-  // 获取版本号（默认使用当前版本）
+  // Safe-preview rule: API file reads default to the durable committed project
+  // version and may only switch to another durable restore snapshot explicitly.
   const url = new URL(request.url);
   const versionParam = url.searchParams.get('version');
-  const version = versionParam ? parseInt(versionParam, 10) : project.currentVersion;
+  const requestedVersion = versionParam ? parseInt(versionParam, 10) : null;
+  const version = resolveDurableProjectVersion({
+    currentVersion: project.currentVersion,
+    requestedVersion,
+  });
 
   if (isNaN(version) || version < 0) {
     return NextResponse.json({ error: 'Invalid version' }, { status: 400 });

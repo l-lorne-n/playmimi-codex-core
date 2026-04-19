@@ -58,6 +58,8 @@
 }
 
 :root {
+  --font-geist-sans: "Inter", "Segoe UI", Arial, sans-serif;
+  --font-geist-mono: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
   --radius: 0.625rem;
   --motion-enter-duration: 150ms;
   --motion-exit-duration: 100ms;

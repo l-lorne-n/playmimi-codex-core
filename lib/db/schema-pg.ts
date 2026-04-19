@@ -1,4 +1,4 @@
-import { pgTable, text, timestamp, integer, json, uuid, boolean } from 'drizzle-orm/pg-core';
+import { pgEnum, pgTable, text, timestamp, integer, json, uuid, boolean, index } from 'drizzle-orm/pg-core';
 import type { ProviderConfigMap, CustomModelProfileMap } from '@/lib/models/provider-config-types';
 
 // ToolCall 类型 (legacy, for backward compatibility)
@@ -15,6 +15,49 @@ export type StoredModelMessage = {
   role: "user" | "assistant" | "tool";
   content: unknown; // string | ContentPart[]
 };
+
+export const aiSessionStatusEnum = pgEnum('ai_session_status', [
+  'provisioning',
+  'ready',
+  'busy',
+  'checkpointing',
+  'failed',
+  'terminated',
+]);
+
+export const aiSessionBoxStatusEnum = pgEnum('ai_session_box_status', [
+  'unassigned',
+  'provisioning',
+  'ready',
+  'failed',
+  'terminated',
+]);
+
+export const aiSessionCheckpointStatusEnum = pgEnum('ai_session_checkpoint_status', [
+  'pending',
+  'committed',
+  'failed',
+]);
+
+export const aiSessionTurnStatusEnum = pgEnum('ai_session_turn_status', [
+  'accepted',
+  'streaming',
+  'completed',
+  'failed',
+  'cancelled',
+]);
+
+export const codexExecutionEntitlementStatusEnum = pgEnum('codex_execution_entitlement_status', [
+  'active',
+  'revoked',
+]);
+
+export const hostBrowserAuthAttemptStatusEnum = pgEnum('host_browser_auth_attempt_status', [
+  'pending',
+  'completed',
+  'failed',
+  'expired',
+]);
 
 // users 表 - 追踪平台用户，便于将来实现邀请制度
 export const users = pgTable('users', {
@@ -106,6 +149,201 @@ export const userRateLimits = pgTable('user_rate_limits', {
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow(),
 });
 
+// codexExecutionEntitlements - durable Codex execution entitlement state.
+// This is intentionally separate from provider API keys because Codex execution
+// access is an entitlement/binding concept, not a user-managed model API secret.
+export const codexExecutionEntitlements = pgTable('codex_execution_entitlements', {
+  userId: text('user_id')
+    .primaryKey()
+    .references(() => users.clerkId, { onDelete: 'cascade' }),
+  status: codexExecutionEntitlementStatusEnum('status').notNull().default('active'),
+  connectionSource: text('connection_source').notNull().default('manual'),
+  externalAccountId: text('external_account_id'),
+  accountLabel: text('account_label'),
+  entitledAt: timestamp('entitled_at').notNull().defaultNow(),
+  lastCheckedAt: timestamp('last_checked_at').notNull().defaultNow(),
+  revokedAt: timestamp('revoked_at'),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+  updatedAt: timestamp('updated_at').notNull().defaultNow(),
+}, table => [
+  index('codex_execution_entitlements_status_idx').on(table.status, table.updatedAt),
+]);
+
+export const hostAuthPendingStates = pgTable('host_auth_pending_states', {
+  state: text('state').primaryKey(),
+  userId: text('user_id')
+    .notNull()
+    .references(() => users.clerkId, { onDelete: 'cascade' }),
+  authRequestId: text('auth_request_id').notNull(),
+  verifier: text('verifier').notNull(),
+  redirectUri: text('redirect_uri').notNull(),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+  expiresAt: timestamp('expires_at').notNull(),
+}, table => [
+  index('host_auth_pending_states_user_idx').on(table.userId, table.createdAt),
+]);
+
+export const hostBrowserAuthAttempts = pgTable('host_browser_auth_attempts', {
+  authRequestId: text('auth_request_id').primaryKey(),
+  userId: text('user_id')
+    .notNull()
+    .references(() => users.clerkId, { onDelete: 'cascade' }),
+  state: text('state').notNull(),
+  authorizeUrl: text('authorize_url').notNull(),
+  redirectUri: text('redirect_uri').notNull(),
+  status: hostBrowserAuthAttemptStatusEnum('status').notNull().default('pending'),
+  authSessionId: text('auth_session_id'),
+  accountId: text('account_id'),
+  planType: text('plan_type'),
+  error: text('error'),
+  errorDescription: text('error_description'),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+  expiresAt: timestamp('expires_at').notNull(),
+  updatedAt: timestamp('updated_at').notNull().defaultNow(),
+}, table => [
+  index('host_browser_auth_attempts_user_idx').on(table.userId, table.updatedAt),
+  index('host_browser_auth_attempts_state_idx').on(table.state),
+]);
+
+export const hostAuthSessions = pgTable('host_auth_sessions', {
+  authSessionId: text('auth_session_id').primaryKey(),
+  userId: text('user_id')
+    .notNull()
+    .references(() => users.clerkId, { onDelete: 'cascade' }),
+  accessToken: text('access_token').notNull(),
+  refreshToken: text('refresh_token').notNull(),
+  idToken: text('id_token'),
+  bindToken: text('bind_token'),
+  bindTokenExpiresAt: timestamp('bind_token_expires_at'),
+  expiresAt: timestamp('expires_at').notNull(),
+  accountId: text('account_id'),
+  planType: text('plan_type'),
+  connectionSource: text('connection_source').notNull().default('oauth-browser'),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+  updatedAt: timestamp('updated_at').notNull().defaultNow(),
+  revokedAt: timestamp('revoked_at'),
+}, table => [
+  index('host_auth_sessions_user_idx').on(table.userId, table.updatedAt),
+  index('host_auth_sessions_bind_token_idx').on(table.bindToken),
+]);
+
+export const hostAuthBindings = pgTable('host_auth_bindings', {
+  aiSessionId: uuid('ai_session_id')
+    .primaryKey()
+    .references(() => aiSessions.id, { onDelete: 'cascade' }),
+  userId: text('user_id')
+    .notNull()
+    .references(() => users.clerkId, { onDelete: 'cascade' }),
+  authSessionId: text('auth_session_id')
+    .notNull()
+    .references(() => hostAuthSessions.authSessionId, { onDelete: 'cascade' }),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+  updatedAt: timestamp('updated_at').notNull().defaultNow(),
+  revokedAt: timestamp('revoked_at'),
+}, table => [
+  index('host_auth_bindings_user_idx').on(table.userId, table.updatedAt),
+  index('host_auth_bindings_auth_session_idx').on(table.authSessionId),
+]);
+
+// aiSessions 表 - durable Codex/Box session metadata for a project.
+// baseVersion is the durable project version the session started from.
+// active/latestWorkspaceVersion are Box-side working versions only, not durable project versions.
+export const aiSessions = pgTable('ai_sessions', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  projectId: uuid('project_id')
+    .notNull()
+    .references(() => projects.id, { onDelete: 'cascade' }),
+  ownerId: text('owner_id').notNull(),
+  chatEngine: text('chat_engine', { enum: ['codex'] }).notNull().default('codex'),
+  status: aiSessionStatusEnum('status').notNull().default('provisioning'),
+  baseVersion: integer('base_version').notNull(),
+  activeWorkspaceVersion: integer('active_workspace_version').notNull().default(1),
+  latestWorkspaceVersion: integer('latest_workspace_version').notNull().default(1),
+  lastCheckpointProjectVersion: integer('last_checkpoint_project_version'),
+  boxWorkspaceId: text('box_workspace_id'),
+  boxStatus: aiSessionBoxStatusEnum('box_status').notNull().default('unassigned'),
+  boxRootPath: text('box_root_path'),
+  boxWorkingDirectory: text('box_working_directory'),
+  codexSessionId: text('codex_session_id'),
+  codexResumePath: text('codex_resume_path'),
+  lastErrorCode: text('last_error_code'),
+  lastErrorMessage: text('last_error_message'),
+  lastActiveAt: timestamp('last_active_at').notNull().defaultNow(),
+  terminatedAt: timestamp('terminated_at'),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+  updatedAt: timestamp('updated_at').notNull().defaultNow(),
+}, table => [
+  index('ai_sessions_project_id_idx').on(table.projectId),
+  index('ai_sessions_project_status_idx').on(table.projectId, table.status),
+]);
+
+// aiSessionTurns 表 - durable turn records against a Box working version.
+export const aiSessionTurns = pgTable('ai_session_turns', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  sessionId: uuid('session_id')
+    .notNull()
+    .references(() => aiSessions.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id')
+    .notNull()
+    .references(() => projects.id, { onDelete: 'cascade' }),
+  baseVersion: integer('base_version').notNull(),
+  workspaceVersion: integer('workspace_version').notNull(),
+  requestText: text('request_text').notNull(),
+  requestedModel: text('requested_model'),
+  status: aiSessionTurnStatusEnum('status').notNull().default('accepted'),
+  codexRunId: text('codex_run_id'),
+  errorCode: text('error_code'),
+  errorMessage: text('error_message'),
+  resultSummary: text('result_summary'),
+  resultPayload: json('result_payload').$type<Record<string, unknown>>(),
+  acceptedAt: timestamp('accepted_at').notNull().defaultNow(),
+  completedAt: timestamp('completed_at'),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+  updatedAt: timestamp('updated_at').notNull().defaultNow(),
+}, table => [
+  index('ai_session_turns_session_id_idx').on(table.sessionId, table.createdAt),
+  index('ai_session_turns_session_status_idx').on(table.sessionId, table.status),
+]);
+
+// aiSessionCheckpoints 表 - intent and outcome for promoting a Box working version into a durable project version.
+export const aiSessionCheckpoints = pgTable('ai_session_checkpoints', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  sessionId: uuid('session_id')
+    .notNull()
+    .references(() => aiSessions.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id')
+    .notNull()
+    .references(() => projects.id, { onDelete: 'cascade' }),
+  baseVersion: integer('base_version').notNull(),
+  workspaceVersion: integer('workspace_version').notNull(),
+  targetProjectVersion: integer('target_project_version'),
+  status: aiSessionCheckpointStatusEnum('status').notNull().default('pending'),
+  intent: json('intent').$type<Record<string, unknown>>(),
+  manifest: json('manifest').$type<Record<string, unknown>>(),
+  errorCode: text('error_code'),
+  errorMessage: text('error_message'),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+  updatedAt: timestamp('updated_at').notNull().defaultNow(),
+}, table => [
+  index('ai_session_checkpoints_session_id_idx').on(table.sessionId, table.createdAt),
+]);
+
+// aiSessionEvents 表 - append-only lifecycle trail for later recovery and observability.
+export const aiSessionEvents = pgTable('ai_session_events', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  sessionId: uuid('session_id')
+    .notNull()
+    .references(() => aiSessions.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id')
+    .notNull()
+    .references(() => projects.id, { onDelete: 'cascade' }),
+  type: text('type').notNull(),
+  payload: json('payload').$type<Record<string, unknown>>(),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+}, table => [
+  index('ai_session_events_session_id_idx').on(table.sessionId, table.createdAt),
+]);
+
 // 类型导出
 export type User = typeof users.$inferSelect;
 export type NewUser = typeof users.$inferInsert;
@@ -117,3 +355,27 @@ export type Feedback = typeof feedback.$inferSelect;
 export type NewFeedback = typeof feedback.$inferInsert;
 export type UserRateLimit = typeof userRateLimits.$inferSelect;
 export type NewUserRateLimit = typeof userRateLimits.$inferInsert;
+export type CodexExecutionEntitlement = typeof codexExecutionEntitlements.$inferSelect;
+export type NewCodexExecutionEntitlement = typeof codexExecutionEntitlements.$inferInsert;
+export type HostAuthPendingState = typeof hostAuthPendingStates.$inferSelect;
+export type NewHostAuthPendingState = typeof hostAuthPendingStates.$inferInsert;
+export type HostBrowserAuthAttempt = typeof hostBrowserAuthAttempts.$inferSelect;
+export type NewHostBrowserAuthAttempt = typeof hostBrowserAuthAttempts.$inferInsert;
+export type HostAuthSession = typeof hostAuthSessions.$inferSelect;
+export type NewHostAuthSession = typeof hostAuthSessions.$inferInsert;
+export type HostAuthBinding = typeof hostAuthBindings.$inferSelect;
+export type NewHostAuthBinding = typeof hostAuthBindings.$inferInsert;
+export type AiSession = typeof aiSessions.$inferSelect;
+export type NewAiSession = typeof aiSessions.$inferInsert;
+export type AiSessionTurn = typeof aiSessionTurns.$inferSelect;
+export type NewAiSessionTurn = typeof aiSessionTurns.$inferInsert;
+export type AiSessionCheckpoint = typeof aiSessionCheckpoints.$inferSelect;
+export type NewAiSessionCheckpoint = typeof aiSessionCheckpoints.$inferInsert;
+export type AiSessionEvent = typeof aiSessionEvents.$inferSelect;
+export type NewAiSessionEvent = typeof aiSessionEvents.$inferInsert;
+export type AiSessionStatus = (typeof aiSessionStatusEnum.enumValues)[number];
+export type AiSessionBoxStatus = (typeof aiSessionBoxStatusEnum.enumValues)[number];
+export type AiSessionCheckpointStatus = (typeof aiSessionCheckpointStatusEnum.enumValues)[number];
+export type AiSessionTurnStatus = (typeof aiSessionTurnStatusEnum.enumValues)[number];
+export type CodexExecutionEntitlementStatus = (typeof codexExecutionEntitlementStatusEnum.enumValues)[number];
+export type HostBrowserAuthAttemptStatus = (typeof hostBrowserAuthAttemptStatusEnum.enumValues)[number];

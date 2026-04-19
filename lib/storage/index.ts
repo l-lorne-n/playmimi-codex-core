@@ -30,6 +30,20 @@ function stripDataUrlPrefix(base64: string): string {
   return base64;
 }
 
+function normalizeProjectAssetPath(filePath: string): string {
+  const cleanPath = filePath.trim().replace(/\\/g, '/').replace(/^\/+/, '');
+
+  if (!cleanPath.startsWith('assets/')) {
+    throw new Error('Asset path must be inside assets/');
+  }
+
+  if (cleanPath.includes('..') || cleanPath.split('/').some(segment => segment.length === 0 || segment === '.')) {
+    throw new Error('Invalid asset path');
+  }
+
+  return cleanPath;
+}
+
 /**
  * 写入文件到 Blob
  */
@@ -92,6 +106,25 @@ export async function writeBinaryFile(
 }
 
 /**
+ * Upload an approved project asset image into durable project storage.
+ */
+export async function writeProjectAssetImage(
+  projectId: string,
+  version: number,
+  filePath: string,
+  base64Data: string,
+  mimeType: string
+): Promise<{ path: string; url: string }> {
+  const normalizedPath = normalizeProjectAssetPath(filePath);
+  const url = await writeBinaryFile(projectId, version, normalizedPath, base64Data, mimeType);
+
+  return {
+    path: normalizedPath,
+    url,
+  };
+}
+
+/**
  * 读取文件内容
  */
 export async function readFile(
@@ -149,7 +182,9 @@ export async function copyVersion(
 }
 
 /**
- * 获取游戏预览 URL（index.html）
+ * 获取某个 durable 项目版本的预览 URL（index.html）。
+ * Safe-preview rule: preview 只读取 project.currentVersion 或显式选择的历史版本，
+ * 绝不直接读取 Box / sandbox workspace head。
  */
 export async function getPreviewUrl(
   projectId: string,

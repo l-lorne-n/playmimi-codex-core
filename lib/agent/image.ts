@@ -1,34 +1,120 @@
 import { generateText } from 'ai';
-import type { GoogleGenerativeAIProviderOptions } from '@ai-sdk/google';
-import { removeBackground } from './rembg';
 import * as blob from '@/lib/storage';
 import { getGoogleModel } from '@/lib/models/providers';
+import { generateHostedImagePreview, resolveAspectRatio } from './host-image';
 
-/**
- * Strip data URL prefix from base64 string if present
- * e.g., "data:image/png;base64,iVBOR..." -> "iVBOR..."
- */
-function stripDataUrlPrefix(base64: string): string {
-  const dataUrlMatch = base64.match(/^data:[^;]+;base64,(.+)$/);
-  if (dataUrlMatch) {
-    return dataUrlMatch[1];
-  }
-  return base64;
+export type AgentImageSize = '256x256' | '512x512' | '1024x1024';
+
+const IMAGE_PREVIEW_PATH_PATTERN = /^assets\/[a-zA-Z0-9/_-]+\.(png|jpg|jpeg|webp)$/;
+
+export interface AgentImagePreviewRecord {
+  id: string;
+  prompt: string;
+  requestedAssetPath: string | null;
+  suggestedAssetPath: string;
+  image: {
+    base64: string;
+    mimeType: string;
+    byteSize: number;
+  };
+  metadata: {
+    provider: 'google';
+    model: 'gemini-2.5-flash-image';
+    aspectRatio: ReturnType<typeof resolveAspectRatio>;
+    transparent: boolean;
+    generatedAt: string;
+    source: 'legacy-agent' | 'codex-host-tool';
+    toolName: 'generateImage';
+    toolCallId: string | null;
+    requestedSize: AgentImageSize | null;
+  };
 }
 
-// Supported aspect ratio types
-type AspectRatio = '1:1' | '16:9' | '9:16' | '3:4' | '4:3' | '2:3' | '3:2' | '4:5' | '5:4' | '21:9';
+interface GenerateAgentImagePreviewParams {
+  prompt: string;
+  path?: string | null;
+  size?: AgentImageSize;
+  transparent?: boolean;
+  source: AgentImagePreviewRecord['metadata']['source'];
+  toolCallId?: string | null;
+}
 
-// Size to aspect ratio mapping
-const sizeToAspectRatio: Record<string, AspectRatio> = {
-  '256x256': '1:1',
-  '512x512': '1:1',
-  '1024x1024': '1:1',
-  '1024x576': '16:9',
-  '576x1024': '9:16',
-  '768x1024': '3:4',
-  '1024x768': '4:3',
-};
+function slugifyPreviewPathSegment(value: string): string {
+  const normalized = value
+    .normalize('NFKD')
+    .replace(/[^a-zA-Z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .toLowerCase();
+
+  return normalized || 'generated-image';
+}
+
+function getExtensionForMimeType(mimeType: string): 'png' | 'jpg' | 'webp' {
+  switch (mimeType) {
+    case 'image/webp':
+      return 'webp';
+    case 'image/jpeg':
+      return 'jpg';
+    default:
+      return 'png';
+  }
+}
+
+function buildFallbackAssetPath(prompt: string, mimeType: string): string {
+  return `assets/generated/${slugifyPreviewPathSegment(prompt)}.${getExtensionForMimeType(mimeType)}`;
+}
+
+function normalizeRequestedAssetPath(path: string | null | undefined, prompt: string, mimeType: string): string {
+  if (!path?.trim()) {
+    return buildFallbackAssetPath(prompt, mimeType);
+  }
+
+  const normalized = path
+    .trim()
+    .replace(/\\+/g, '/')
+    .replace(/^\/+/, '');
+
+  if (!IMAGE_PREVIEW_PATH_PATTERN.test(normalized) || normalized.includes('..')) {
+    return buildFallbackAssetPath(prompt, mimeType);
+  }
+
+  const extension = getExtensionForMimeType(mimeType);
+  return normalized.replace(/\.(png|jpg|jpeg|webp)$/i, `.${extension}`);
+}
+
+function buildPreviewId(prompt: string, path: string | null | undefined): string {
+  return `${slugifyPreviewPathSegment(path ?? prompt)}-${Buffer.from(`${path ?? ''}:${prompt}`).toString('base64url').slice(0, 12)}`;
+}
+
+export async function generateAgentImagePreview({
+  prompt,
+  path,
+  size,
+  transparent,
+  source,
+  toolCallId,
+}: GenerateAgentImagePreviewParams): Promise<AgentImagePreviewRecord> {
+  const preview = await generateHostedImagePreview({
+    prompt: `Generate an image: ${prompt}`,
+    aspectRatio: resolveAspectRatio(size),
+    transparent,
+  });
+
+  return {
+    id: buildPreviewId(prompt, path),
+    prompt,
+    requestedAssetPath: path?.trim() || null,
+    suggestedAssetPath: normalizeRequestedAssetPath(path, prompt, preview.image.mimeType),
+    image: preview.image,
+    metadata: {
+      ...preview.metadata,
+      source,
+      toolName: 'generateImage',
+      toolCallId: toolCallId ?? null,
+      requestedSize: size ?? null,
+    },
+  };
+}
 
 /**
  * Image generation result
@@ -49,64 +135,24 @@ export interface GeneratedImageResult {
  */
 export async function generateImage(
   prompt: string,
-  size?: '256x256' | '512x512' | '1024x1024',
+  size?: AgentImageSize,
   transparent?: boolean
 ): Promise<GeneratedImageResult> {
-  // Determine aspect ratio
-  const aspectRatio: AspectRatio = size ? (sizeToAspectRatio[size] ?? '1:1') : '1:1';
-
   console.log(`[generateImage] Generating image with prompt: "${prompt.substring(0, 50)}..."${transparent ? ' (transparent)' : ''}`);
 
-  // Using Gemini 2.5 Flash image generation capabilities
-  // Images are returned in the files array
-  const model = getGoogleModel('gemini-2.5-flash-image');
-
-  const result = await generateText({
-    model,
-    prompt: `Generate an image: ${prompt}`,
-    providerOptions: {
-      google: {
-        responseModalities: ['TEXT', 'IMAGE'],
-        imageConfig: {
-          aspectRatio,
-        },
-      } satisfies GoogleGenerativeAIProviderOptions,
-    },
+  const preview = await generateAgentImagePreview({
+    prompt,
+    size,
+    transparent,
+    source: 'legacy-agent',
   });
 
-  // Extract image file from response
-  if (result.files && result.files.length > 0) {
-    for (const file of result.files) {
-      if (file.mediaType.startsWith('image/')) {
-        // Strip data URL prefix if present (e.g., "data:image/png;base64,...")
-        let cleanBase64 = stripDataUrlPrefix(file.base64);
-        let mimeType = file.mediaType;
+  console.log(`[generateImage] Image generated, mimeType: ${preview.image.mimeType}, size: ${preview.image.base64.length} chars`);
 
-        // If transparent mode, remove background (non-blocking on failure)
-        if (transparent) {
-          console.log(`[generateImage] Removing background...`);
-          try {
-            cleanBase64 = await removeBackground(cleanBase64);
-            // After rembg, the image is always PNG with transparency
-            mimeType = 'image/png';
-            console.log(`[generateImage] Background removed successfully`);
-          } catch (rembgError) {
-            // Log error but continue with original image
-            console.error(`[generateImage] Failed to remove background, using original image:`, rembgError);
-          }
-        }
-
-        console.log(`[generateImage] Image generated, mimeType: ${mimeType}, size: ${cleanBase64.length} chars`);
-        return {
-          base64: cleanBase64,
-          mimeType,
-        };
-      }
-    }
-  }
-
-  // If no image found, throw error
-  throw new Error('No image generated in response');
+  return {
+    base64: preview.image.base64,
+    mimeType: preview.image.mimeType,
+  };
 }
 
 /**
@@ -200,34 +246,15 @@ export async function generateCoverImage(
 
   console.log(`[generateCoverImage] Generating cover for: "${gameTitle}"`);
 
-  const coverModel = getGoogleModel('gemini-2.5-flash-image');
-
-  const result = await generateText({
-    model: coverModel,
+  const preview = await generateHostedImagePreview({
     prompt,
-    providerOptions: {
-      google: {
-        responseModalities: ['TEXT', 'IMAGE'],
-        imageConfig: {
-          aspectRatio: '16:9',
-        },
-      } satisfies GoogleGenerativeAIProviderOptions,
-    },
+    aspectRatio: '16:9',
   });
 
-  if (result.files && result.files.length > 0) {
-    for (const file of result.files) {
-      if (file.mediaType.startsWith('image/')) {
-        // Strip data URL prefix if present
-        const cleanBase64 = stripDataUrlPrefix(file.base64);
-        console.log(`[generateCoverImage] Cover generated, mimeType: ${file.mediaType}`);
-        return {
-          base64: cleanBase64,
-          mimeType: file.mediaType,
-        };
-      }
-    }
-  }
+  console.log(`[generateCoverImage] Cover generated, mimeType: ${preview.image.mimeType}`);
 
-  throw new Error('No cover image generated');
+  return {
+    base64: preview.image.base64,
+    mimeType: preview.image.mimeType,
+  };
 }

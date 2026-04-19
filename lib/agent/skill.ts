@@ -1,7 +1,8 @@
+import { createHash } from "crypto";
 import { promises as fs } from "fs";
 import path from "path";
 
-export type SkillSource = "prefab" | "homebrew";
+export type SkillSource = "playmimi";
 
 export interface SkillInfo {
   name: string;
@@ -11,10 +12,32 @@ export interface SkillInfo {
 }
 
 export interface SkillCatalog {
-  prefab: Record<string, SkillInfo>;
-  homebrew: Record<string, SkillInfo>;
+  playmimi: Record<string, SkillInfo>;
   merged: Record<string, SkillInfo>;
   all: SkillInfo[];
+}
+
+export interface PlaymimiSkillsManifest {
+  schemaVersion: number;
+  packageName: string;
+  packageVersion: string;
+  description: string;
+  notes?: string[];
+}
+
+export interface PlaymimiSkillPackageFile {
+  absolutePath: string;
+  relativePath: string;
+  contentHash: string;
+}
+
+export interface PlaymimiSkillsPackage {
+  rootDir: string;
+  manifest: PlaymimiSkillsManifest;
+  files: PlaymimiSkillPackageFile[];
+  catalog: SkillCatalog;
+  manifestHash: string;
+  packageHash: string;
 }
 
 interface ParsedSkillMarkdown {
@@ -23,6 +46,8 @@ interface ParsedSkillMarkdown {
 }
 
 const FRONTMATTER_REGEX = /^---\r?\n([\s\S]*?)\r?\n---\s*\r?\n?([\s\S]*)$/;
+const PLAYMIMI_SKILLS_DIRNAME = "playmimi_skills";
+export const PLAYMIMI_SKILLS_MANIFEST_FILE = "manifest.json";
 
 async function isDirectory(dirPath: string): Promise<boolean> {
   try {
@@ -66,15 +91,41 @@ async function walkSkillFiles(rootDir: string): Promise<string[]> {
   return files;
 }
 
-async function resolveSkillsRoot(): Promise<string> {
-  if (process.env.MIMO_SKILLS_DIR?.trim()) {
-    return path.resolve(process.env.MIMO_SKILLS_DIR.trim());
+async function walkPackageFiles(rootDir: string): Promise<string[]> {
+  const files: string[] = [];
+  const stack: string[] = [rootDir];
+
+  while (stack.length > 0) {
+    const current = stack.pop();
+    if (!current) continue;
+
+    let entries: Array<import("fs").Dirent> = [];
+    try {
+      entries = await fs.readdir(current, { withFileTypes: true });
+    } catch {
+      continue;
+    }
+
+    for (const entry of entries) {
+      if (entry.isSymbolicLink()) continue;
+      const fullPath = path.join(current, entry.name);
+
+      if (entry.isDirectory()) {
+        stack.push(fullPath);
+        continue;
+      }
+
+      if (entry.isFile()) {
+        files.push(fullPath);
+      }
+    }
   }
 
-  const lower = path.join(process.cwd(), "skills");
-  if (await isDirectory(lower)) return lower;
+  return files;
+}
 
-  return path.join(process.cwd(), "Skills");
+export function resolvePlaymimiSkillsRoot(): string {
+  return path.join(process.cwd(), PLAYMIMI_SKILLS_DIRNAME);
 }
 
 function stripWrappingQuotes(value: string): string {
@@ -134,27 +185,36 @@ function parseSkillMarkdown(rawContent: string): ParsedSkillMarkdown | null {
   return { frontmatter, content };
 }
 
-async function collectSkillPaths(): Promise<Array<{ location: string; source: SkillSource }>> {
-  const skillsRoot = await resolveSkillsRoot();
-  const prefabRoot = path.join(skillsRoot, "prefab");
-  const homebrewRoot = path.join(skillsRoot, "homebrew");
+async function readPlaymimiSkillsManifest(skillsRoot: string): Promise<PlaymimiSkillsManifest> {
+  const manifestPath = path.join(skillsRoot, PLAYMIMI_SKILLS_MANIFEST_FILE);
+  const raw = await fs.readFile(manifestPath, "utf8");
+  const manifest = JSON.parse(raw) as PlaymimiSkillsManifest;
 
-  const prefabPaths = (await isDirectory(prefabRoot))
-    ? await walkSkillFiles(prefabRoot)
-    : [];
-  const homebrewPaths = (await isDirectory(homebrewRoot))
-    ? await walkSkillFiles(homebrewRoot)
-    : [];
+  if (!manifest.packageName?.trim() || !manifest.packageVersion?.trim()) {
+    throw new Error(`Invalid playmimi skills manifest: ${manifestPath}`);
+  }
 
-  return [
-    ...prefabPaths.map((location) => ({ location, source: "prefab" as const })),
-    ...homebrewPaths.map((location) => ({ location, source: "homebrew" as const })),
-  ];
+  return manifest;
 }
 
-async function parseSkillsBySource(source: SkillSource): Promise<Record<string, SkillInfo>> {
+function computeSha256(value: string | Buffer): string {
+  return createHash("sha256").update(value).digest("hex");
+}
+
+async function collectSkillPaths(
+  skillsRoot: string,
+): Promise<Array<{ location: string; source: SkillSource }>> {
+  const skillPaths = await walkSkillFiles(skillsRoot);
+  return skillPaths
+    .map((location) => ({ location, source: "playmimi" as const }))
+    .sort((a, b) => a.location.localeCompare(b.location));
+}
+
+async function parseSkillsBySource(
+  source: SkillSource,
+  skillPaths: Array<{ location: string; source: SkillSource }>,
+): Promise<Record<string, SkillInfo>> {
   const skillMap: Record<string, SkillInfo> = {};
-  const skillPaths = await collectSkillPaths();
   const filteredPaths = skillPaths
     .filter((item) => item.source === source)
     .map((item) => item.location)
@@ -187,17 +247,16 @@ async function parseSkillsBySource(source: SkillSource): Promise<Record<string, 
 }
 
 export async function getSkillCatalog(): Promise<SkillCatalog> {
-  const prefab = await parseSkillsBySource("prefab");
-  const homebrew = await parseSkillsBySource("homebrew");
+  const skillsRoot = resolvePlaymimiSkillsRoot();
+  const skillPaths = await collectSkillPaths(skillsRoot);
+  const playmimi = await parseSkillsBySource("playmimi", skillPaths);
   const merged = {
-    ...prefab,
-    ...homebrew,
+    ...playmimi,
   };
   const all = Object.values(merged).sort((a, b) => a.name.localeCompare(b.name));
 
   return {
-    prefab,
-    homebrew,
+    playmimi,
     merged,
     all,
   };
@@ -215,4 +274,53 @@ export async function loadSkillContent(skillPath: string): Promise<string> {
     throw new Error(`Invalid SKILL.md format: ${skillPath}`);
   }
   return parsed.content;
+}
+
+export async function getPlaymimiSkillsPackage(): Promise<PlaymimiSkillsPackage> {
+  const rootDir = resolvePlaymimiSkillsRoot();
+  if (!(await isDirectory(rootDir))) {
+    throw new Error(`playmimi skills root not found: ${rootDir}`);
+  }
+
+  const manifest = await readPlaymimiSkillsManifest(rootDir);
+  const catalog = await getSkillCatalog();
+  const manifestHash = computeSha256(JSON.stringify(manifest));
+
+  const files = (await walkPackageFiles(rootDir))
+    .filter((absolutePath) => path.basename(absolutePath) !== PLAYMIMI_SKILLS_MANIFEST_FILE)
+    .map((absolutePath) => {
+      const relativePath = path.relative(rootDir, absolutePath).replace(/\\/g, "/");
+      return {
+        absolutePath,
+        relativePath,
+      };
+    })
+    .sort((a, b) => a.relativePath.localeCompare(b.relativePath));
+
+  const hashedFiles = await Promise.all(
+    files.map(async (file) => {
+      const content = await fs.readFile(file.absolutePath);
+      return {
+        ...file,
+        contentHash: computeSha256(content),
+      };
+    }),
+  );
+
+  const hash = createHash("sha256");
+  hash.update(manifestHash);
+
+  for (const file of hashedFiles) {
+    hash.update(file.relativePath);
+    hash.update(file.contentHash);
+  }
+
+  return {
+    rootDir,
+    manifest,
+    files: hashedFiles,
+    catalog,
+    manifestHash,
+    packageHash: hash.digest("hex"),
+  };
 }

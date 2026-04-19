@@ -1,4 +1,5 @@
 import { auth, currentUser } from '@clerk/nextjs/server';
+import { ensureTrackedUser } from '@/lib/db/user-tracking';
 
 export type UserRole = 'player' | 'developer' | 'maintainer' | 'administrator' | 'super_admin' | 'creator';
 
@@ -14,6 +15,12 @@ export async function getUserRole(): Promise<{ userId: string; role: UserRole } 
 
   const user = await currentUser();
   if (!user) return null;
+
+  const email = user.primaryEmailAddress?.emailAddress
+    ?? user.emailAddresses.find((entry) => Boolean(entry.emailAddress))?.emailAddress
+    ?? null;
+
+  await ensureTrackedUser(userId, email);
 
   const role = (user.publicMetadata?.role as UserRole) || 'player';
   return { userId, role };

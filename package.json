@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
+    "dev": "next dev --webpack",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
@@ -60,6 +60,7 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@types/three": "^0.182.0",
+    "@upstash/box": "^0.1.36",
     "@vercel/blob": "^2.0.1",
     "@vercel/functions": "^3.4.2",
     "@vercel/otel": "^2.1.0",
