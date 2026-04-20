@@ -313,11 +313,17 @@ export default function ProjectEditorPage({
       );
       const data = await res.json().catch(() => null) as {
         apply?: { outcome?: string; reason?: string; targetProjectVersion?: number | null };
-        error?: string;
+        // Server returns { error: { code, message, ... } } on 409 and may return
+        // a plain string on other non-OK responses. Accept both shapes.
+        error?: string | { code?: string; message?: string; [key: string]: unknown };
       } | null;
 
       if (!res.ok) {
-        throw new Error(data?.error ?? 'Failed to apply Codex checkpoint');
+        const errField = data?.error;
+        const message = typeof errField === 'string'
+          ? errField
+          : errField?.message ?? `Failed to apply Codex checkpoint (${res.status})`;
+        throw new Error(message);
       }
 
       if (!isCodexTurnApplyPayload(data)) {

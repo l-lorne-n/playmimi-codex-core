@@ -120,15 +120,28 @@ export async function GET(
   const session = await aiSessions.getSession(sessionId);
 
   if (!session) {
+    console.warn('[codex-events] session not found', { sessionId, turnId, userId });
     return new Response('Session not found', { status: 404 });
   }
 
   if (session.ownerId !== userId) {
+    console.warn('[codex-events] forbidden: owner mismatch', {
+      sessionId,
+      turnId,
+      sessionOwnerId: session.ownerId,
+      callerUserId: userId,
+    });
     return new Response('Forbidden', { status: 403 });
   }
 
   const existingTurn = await aiSessions.getTurn(turnId);
   if (!existingTurn || existingTurn.sessionId !== sessionId) {
+    console.warn('[codex-events] turn not found / mismatch', {
+      sessionId,
+      turnId,
+      turnExists: !!existingTurn,
+      turnSessionId: existingTurn?.sessionId ?? null,
+    });
     return new Response('Turn not found', { status: 404 });
   }
 

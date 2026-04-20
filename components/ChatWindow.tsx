@@ -1016,18 +1016,50 @@ export function ChatWindow({
     setCodexStatus('streaming');
 
     let cursor: string | null = null;
+    // Transient upstream failures (Neon DB ECONNRESET, cross-region TLS hiccups,
+    // cold-compile 500s) can return a 5xx for one poll tick. A single blip must
+    // not kill the whole turn — back off and keep polling until we exceed
+    // MAX_TRANSIENT_POLL_FAILURES consecutive failures.
+    const MAX_TRANSIENT_POLL_FAILURES = 5;
+    let consecutiveTransientFailures = 0;
 
     try {
       while (!controller.signal.aborted) {
         const search = cursor ? `?cursor=${encodeURIComponent(cursor)}` : '';
-        const response = await fetch(`/api/chat/codex/sessions/${sessionId}/turns/${turnId}/events${search}`, {
-          signal: controller.signal,
-        });
-
-        if (!response.ok) {
-          throw new Error('Failed to poll Codex turn events');
+        let response: Response;
+        try {
+          response = await fetch(`/api/chat/codex/sessions/${sessionId}/turns/${turnId}/events${search}`, {
+            signal: controller.signal,
+          });
+        } catch (fetchErr) {
+          if (fetchErr instanceof DOMException && fetchErr.name === 'AbortError') {
+            throw fetchErr;
+          }
+          // Network-level failure (e.g. TLS reset talking to the dev server).
+          consecutiveTransientFailures += 1;
+          if (consecutiveTransientFailures >= MAX_TRANSIENT_POLL_FAILURES) {
+            throw new Error('Failed to poll Codex turn events (network)');
+          }
+          await delay(Math.min(1500 * consecutiveTransientFailures, 5000), controller.signal);
+          continue;
         }
 
+        if (!response.ok) {
+          // 5xx is almost always transient (Neon cold start, cross-region ECONNRESET,
+          // Next.js cold-compile). Treat 4xx as hard failure — it means the session
+          // or turn really isn't there.
+          if (response.status >= 500 && response.status < 600) {
+            consecutiveTransientFailures += 1;
+            if (consecutiveTransientFailures >= MAX_TRANSIENT_POLL_FAILURES) {
+              throw new Error(`Failed to poll Codex turn events (persistent ${response.status})`);
+            }
+            await delay(Math.min(1500 * consecutiveTransientFailures, 5000), controller.signal);
+            continue;
+          }
+          throw new Error(`Failed to poll Codex turn events (${response.status})`);
+        }
+
+        consecutiveTransientFailures = 0;
         const payload = await response.json() as CodexTurnFeedResponse | null;
 
         if (!isCodexTurnEventsPayload(payload)) {

@@ -415,6 +415,7 @@ export default function HomePage() {
           title: prompt.slice(0, 50),
           description: prompt,
           selectedModel: model,
+          selectedEngine: engine,
         }),
       });
 

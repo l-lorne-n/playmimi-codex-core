@@ -52,9 +52,18 @@ import type {
 } from '../types';
 
 type ErrorWithCause = Error & { cause?: unknown };
+// Upstash @upstash/box's FileEntry uses snake_case: { name, path, size, is_dir, mod_time }.
+// Earlier we mistakenly assumed camelCase + a `type` discriminator, which made every
+// directory entry look like a file (type === undefined), and the workspace boundary
+// check rejected `node_modules`, `dist`, `src`, `game` etc. as "unsupported non-durable
+// paths" because they have no editable extension. Match the real SDK shape here.
 type BoxListEntry = {
+  name?: string;
   path: string;
   size: number;
+  is_dir?: boolean;
+  mod_time?: string;
+  // Tolerate older / alternative shapes too, just in case.
   modifiedAt?: string;
   type?: 'file' | 'directory';
 };
@@ -270,11 +279,17 @@ export class UpstashBoxProvider implements SandboxProvider {
     return entries.map((entry) => {
       const normalizedEntry = entry as BoxListEntry;
 
+      // Prefer the SDK's `is_dir` flag; fall back to a legacy `type` field if present.
+      const resolvedType: 'file' | 'directory' | undefined =
+        typeof normalizedEntry.is_dir === 'boolean'
+          ? (normalizedEntry.is_dir ? 'directory' : 'file')
+          : normalizedEntry.type;
+
       return {
-      path: entry.path,
-      type: normalizedEntry.type,
-      size: entry.size,
-      modifiedAt: normalizedEntry.modifiedAt,
+        path: normalizedEntry.path,
+        type: resolvedType,
+        size: normalizedEntry.size,
+        modifiedAt: normalizedEntry.mod_time ?? normalizedEntry.modifiedAt,
       };
     });
   }

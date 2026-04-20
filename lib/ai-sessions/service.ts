@@ -469,8 +469,22 @@ export function createAiSessionService(repository: AiSessionRepository = new Dri
     return repository.listSessionCheckpoints(sessionId);
   }
 
-  async function appendEvent(input: CreateAiSessionEventInput): Promise<AiSessionEventRecord> {
-    return repository.appendEvent(input);
+  async function appendEvent(input: CreateAiSessionEventInput): Promise<AiSessionEventRecord | null> {
+    // ai_session_events is a diagnostic/audit trail, not authoritative state.
+    // A failed insert (e.g. Neon ECONNRESET on a cross-border connection) must
+    // NOT blow up the surrounding operation (bootstrap, turn submit, apply).
+    // The Neon client already retries transient errors at the transport level
+    // (see lib/db/index.ts); if it still fails after that, we swallow it.
+    try {
+      return await repository.appendEvent(input);
+    } catch (err) {
+      console.warn('[ai-sessions] appendEvent failed (swallowed, non-critical)', {
+        sessionId: input.sessionId,
+        type: input.type,
+        message: err instanceof Error ? err.message : String(err),
+      });
+      return null;
+    }
   }
 
   async function listEvents(sessionId: string): Promise<AiSessionEventRecord[]> {
@@ -981,8 +995,9 @@ export function createAiSessionService(repository: AiSessionRepository = new Dri
         lastCheckpointProjectVersion: session.lastCheckpointProjectVersion,
         boxRootPath: session.boxRootPath,
         previewRule: 'durable-project-version-only',
-        editablePathConstraint: 'durable-project-version-file-set',
-        unsupportedWorkspaceMutations: 'create-and-rename-not-supported',
+        editablePathConstraint: 'durable-project-version-file-set-plus-new-editable-workspace-files',
+        supportedWorkspaceMutations: 'modify-delete-create',
+        unsupportedWorkspaceMutations: 'rename-not-supported',
         applyFreshnessRule: 'latest-completed-turn-and-current-workspace-version-only',
         turnCompletionDoesNotPromote: true,
       },

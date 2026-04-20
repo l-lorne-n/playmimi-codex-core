@@ -72,7 +72,7 @@ export interface AiSessionCheckpointRecord {
 
 export type AiSessionCheckpointOutcome = 'applied' | 'no-op';
 
-export type WorkspaceDiffEntryStatus = 'modified' | 'deleted' | 'unchanged';
+export type WorkspaceDiffEntryStatus = 'modified' | 'deleted' | 'unchanged' | 'added';
 
 export interface WorkspaceDiffEntry {
   path: string;
@@ -90,6 +90,7 @@ export interface WorkspaceDiffSummary {
   changedPathCount: number;
   deletedPathCount: number;
   modifiedPathCount: number;
+  addedPathCount: number;
 }
 
 export interface ApplyAiSessionCheckpointInput {

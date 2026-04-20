@@ -1,6 +1,10 @@
+import fs from 'fs/promises';
+import nodePath from 'path';
 import { getProvider } from './providers';
 
 export type { StorageFileEntry, StorageProvider, PutOptions } from './types';
+
+const REPO_SAMPLE_ROOT = nodePath.join(process.cwd(), 'sample');
 
 /**
  * 获取项目版本的 Blob 路径前缀
@@ -42,6 +46,104 @@ function normalizeProjectAssetPath(filePath: string): string {
   }
 
   return cleanPath;
+}
+
+function getRepoSampleRoot(template: string): string {
+  return nodePath.join(REPO_SAMPLE_ROOT, template);
+}
+
+function getContentType(filePath: string): string | undefined {
+  switch (nodePath.extname(filePath).toLowerCase()) {
+    case '.css':
+      return 'text/css; charset=utf-8';
+    case '.html':
+      return 'text/html; charset=utf-8';
+    case '.js':
+    case '.mjs':
+      return 'text/javascript; charset=utf-8';
+    case '.json':
+      return 'application/json; charset=utf-8';
+    case '.jsx':
+      return 'text/jsx; charset=utf-8';
+    case '.md':
+      return 'text/markdown; charset=utf-8';
+    case '.png':
+      return 'image/png';
+    case '.svg':
+      return 'image/svg+xml';
+    case '.ts':
+      return 'text/typescript; charset=utf-8';
+    case '.tsx':
+      return 'text/tsx; charset=utf-8';
+    case '.txt':
+      return 'text/plain; charset=utf-8';
+    default:
+      return undefined;
+  }
+}
+
+async function walkRepoSampleFiles(
+  absoluteDir: string,
+  rootDir: string,
+  files: string[]
+): Promise<void> {
+  const entries = await fs.readdir(absoluteDir, { withFileTypes: true });
+
+  for (const entry of entries) {
+    const absolutePath = nodePath.join(absoluteDir, entry.name);
+
+    if (entry.isDirectory()) {
+      await walkRepoSampleFiles(absolutePath, rootDir, files);
+      continue;
+    }
+
+    files.push(nodePath.relative(rootDir, absolutePath).replace(/\\/g, '/'));
+  }
+}
+
+async function listRepoSampleFiles(template: string): Promise<string[]> {
+  const repoSampleRoot = getRepoSampleRoot(template);
+
+  try {
+    await fs.access(repoSampleRoot);
+  } catch {
+    return [];
+  }
+
+  const files: string[] = [];
+  await walkRepoSampleFiles(repoSampleRoot, repoSampleRoot, files);
+  return files;
+}
+
+async function copyRepoSampleToProject(
+  template: string,
+  projectId: string,
+  version: number
+): Promise<{ copiedFiles: string[] }> {
+  const provider = getProvider();
+  const repoSampleRoot = getRepoSampleRoot(template);
+  const repoSampleFiles = await listRepoSampleFiles(template);
+
+  if (repoSampleFiles.length === 0) {
+    throw new Error(`No sample files found for template: ${template}`);
+  }
+
+  const copiedFiles: string[] = [];
+
+  await Promise.all(
+    repoSampleFiles.map(async (filePath) => {
+      const absolutePath = nodePath.join(repoSampleRoot, filePath);
+      const content = await fs.readFile(absolutePath);
+      const contentType = getContentType(filePath);
+
+      await provider.put(getFilePath(projectId, version, filePath), content, contentType ? { contentType } : undefined);
+      copiedFiles.push(filePath);
+    })
+  );
+
+  console.log(`[blob] Copied ${copiedFiles.length} repo sample files from template "${template}" to project ${projectId} v${version}`);
+
+  return { copiedFiles };
 }
 
 /**
@@ -240,7 +342,7 @@ export async function copySampleToProject(
   const sampleFiles = await listSampleFiles(template);
 
   if (sampleFiles.length === 0) {
-    throw new Error(`No sample files found for template: ${template}`);
+    return copyRepoSampleToProject(template, projectId, version);
   }
 
   const copiedFiles: string[] = [];

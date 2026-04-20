@@ -545,11 +545,11 @@ console.log('🎮 Mimo - Waiting for game generation...');`,
           externalResources: isReactProject ? [] : [
             'https://unpkg.com/playkit-sdk@latest/dist/playkit-sdk.umd.js',
           ],
-          // Enable service worker to serve files from nested directories (e.g., /game/config.js)
           experimental_enableServiceWorker: true,
         }}
         theme="dark"
         style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}
+        
       >
         <div className="flex flex-col flex-1 min-h-0">
           <SandpackContent

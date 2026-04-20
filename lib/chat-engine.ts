@@ -180,6 +180,12 @@ const codexChatEngineAdapter: ChatEngineAdapter = {
         requestedModel: context.selectedModel,
       });
 
+      console.log('[codex-adapter] submission ids', {
+        sessionId: submission.session.id,
+        turnId: submission.turn.id,
+        turnSessionId: submission.turn.sessionId,
+        status: submission.turn.status,
+      });
       const references = buildCodexTurnReferences(submission.session.id, submission.turn.id);
       const turn = await aiSessions.updateTurn(submission.turn.id, {
         resultPayload: {

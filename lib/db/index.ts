@@ -1,8 +1,45 @@
 import { neon } from '@neondatabase/serverless';
 import { drizzle } from 'drizzle-orm/neon-http';
 import * as schema from './schema-pg';
+import { retryTransient } from '@/lib/retry';
 
-const sqlClient = neon(process.env.DATABASE_URL!);
+const rawSqlClient = neon(process.env.DATABASE_URL!);
+
+// Wrap the Neon HTTP client so every query transparently retries on transient
+// TCP/TLS resets (the dev box in mainland China hits Neon us-east-1 via a flaky
+// cross-border link). Only fetch-layer errors are retried — real SQL errors
+// (constraint violations, syntax, etc.) still propagate immediately.
+//
+// drizzle-orm/neon-http does `client.query ?? client` and uses `.query` when it
+// exists — so we must wrap the `.query` method (and `.transaction` for batch()),
+// not just the function-call path.
+type NeonQueryFn = typeof rawSqlClient;
+
+const METHODS_TO_RETRY = new Set(['query', 'transaction']);
+
+const sqlClient: NeonQueryFn = new Proxy(rawSqlClient, {
+  apply(target, thisArg, args: Parameters<NeonQueryFn>) {
+    // Template-tag / direct-function invocation path: `sql\`...\`` or `sql(str, params, opts)`.
+    return retryTransient(
+      () => Reflect.apply(target, thisArg, args) as ReturnType<NeonQueryFn>,
+      { label: 'neon-db' },
+    );
+  },
+  get(target, prop, receiver) {
+    const value = Reflect.get(target, prop, receiver);
+    if (typeof prop === 'string' && METHODS_TO_RETRY.has(prop) && typeof value === 'function') {
+      // Wrap `.query(...)` and `.transaction(...)` with retry. Bind `this` to the
+      // raw client so internal state access inside Neon's implementation works.
+      return (...args: unknown[]) =>
+        retryTransient(
+          () => (value as (...a: unknown[]) => unknown).apply(target, args) as Promise<unknown>,
+          { label: `neon-db.${prop}` },
+        );
+    }
+    return value;
+  },
+}) as NeonQueryFn;
+
 export const db = drizzle(sqlClient, { schema });
 
 // Export table objects

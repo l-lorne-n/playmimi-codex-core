@@ -149,3 +149,5 @@ dist
 *.db-journal
 *.db-wal
 drizzle-sqlite/
+
+.sisyphus/

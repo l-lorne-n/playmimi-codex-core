@@ -1,5 +1,6 @@
 import { auth, currentUser } from '@clerk/nextjs/server';
 import { ensureTrackedUser } from '@/lib/db/user-tracking';
+import { retryTransient } from '@/lib/retry';
 
 export type UserRole = 'player' | 'developer' | 'maintainer' | 'administrator' | 'super_admin' | 'creator';
 
@@ -13,7 +14,9 @@ export async function getUserRole(): Promise<{ userId: string; role: UserRole } 
   const { userId } = await auth();
   if (!userId) return null;
 
-  const user = await currentUser();
+  // currentUser() hits Clerk's US API — retry transient TLS/ECONNRESET failures
+  // that are routine from mainland China.
+  const user = await retryTransient(() => currentUser(), { label: 'clerk-currentUser' });
   if (!user) return null;
 
   const email = user.primaryEmailAddress?.emailAddress
