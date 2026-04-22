@@ -24,7 +24,14 @@ export interface ChatEngineErrorPayload {
   ok: false;
   type: 'chat_engine_error';
   error: {
-    code: 'invalid_chat_engine' | 'chat_engine_disabled' | 'chat_engine_execution_failed' | 'chat_engine_entitlement_required';
+    code:
+      | 'invalid_chat_engine'
+      | 'chat_engine_disabled'
+      | 'chat_engine_execution_failed'
+      | 'chat_engine_entitlement_required'
+      | 'codex_session_not_ready'
+      | 'codex_session_not_found'
+      | 'codex_session_unusable';
     message: string;
     requestedEngine?: string;
     engine?: ChatEngineId;

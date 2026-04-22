@@ -9,6 +9,7 @@ import {
   buildCodexSessionPreviewPath,
 } from '@/lib/chat-engine-contract';
 import { db, projects } from '@/lib/db';
+import { getCodexExecutionEntitlement } from '@/lib/codex-execution-entitlements/service';
 import {
   buildPreviewErrorContract,
   buildUnknownPreviewStartupErrorContract,
@@ -21,6 +22,11 @@ export async function GET(
   const { userId } = await auth();
   if (!userId) {
     return new Response('Unauthorized', { status: 401 });
+  }
+
+  const entitlement = await getCodexExecutionEntitlement(userId);
+  if (!entitlement.connected) {
+    return Response.json({ error: 'Codex execution entitlement required' }, { status: 403 });
   }
 
   const { sessionId } = await params;

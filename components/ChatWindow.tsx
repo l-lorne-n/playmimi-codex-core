@@ -237,6 +237,7 @@ interface ChatWindowProps {
   isTitleGenerated?: boolean;  // 标题是否已由 AI 生成（来自数据库）
   selectedModel?: AnyModelId;
   chatEngine?: ChatEngineMode;
+  codexSessionId?: string | null;
   initialMessages?: Array<{
     id: string;
     role: 'user' | 'assistant';
@@ -820,6 +821,7 @@ export function ChatWindow({
   isTitleGenerated = false,
   selectedModel = DEFAULT_MODEL,
   chatEngine = 'legacy',
+  codexSessionId,
   initialMessages = [],
   initialPrompt,
   onToolCall,
@@ -1144,6 +1146,7 @@ export function ChatWindow({
           body: JSON.stringify({
             messages: outgoingMessages,
             engine: 'codex',
+            ...(codexSessionId ? { codexSessionId } : {}),
           }),
         },
       );
@@ -1192,7 +1195,7 @@ export function ChatWindow({
       setCodexImagePreviews(assistantMessageId, []);
       setCodexStatus('ready');
     }
-  }, [messages, onCodexTurnAccepted, pollCodexTurn, projectId, selectedModel, setAssistantMessageText, setCodexImagePreviews, setMessages]);
+  }, [codexSessionId, messages, onCodexTurnAccepted, pollCodexTurn, projectId, selectedModel, setAssistantMessageText, setCodexImagePreviews, setMessages]);
 
   const dispatchMessage = useCallback((text: string) => {
     if (isCodexMode) {

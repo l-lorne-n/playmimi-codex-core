@@ -50,6 +50,7 @@ export interface ChatEngineExecutionContext {
   systemPrompt: string;
   coreMessages: ModelMessage[];
   incomingMessages: UIMessage[];
+  codexSessionId?: string;
 }
 
 export interface ChatEngineExecutionResult {
@@ -152,13 +153,94 @@ const codexChatEngineAdapter: ChatEngineAdapter = {
   async execute(context) {
     const aiSessions = createAiSessionService();
     try {
-      let session = await aiSessions.getReusableSessionForProject({
-        projectId: context.projectId,
-        ownerId: context.userId,
-        baseVersion: context.version,
-      });
+      if (context.codexSessionId) {
+        console.log('[codex-adapter] codexSessionId pinned by client', {
+          projectId: context.projectId,
+          sessionId: context.codexSessionId,
+        });
+      }
 
-      let reusedSession = true;
+      let session = context.codexSessionId
+        ? await aiSessions.getSession(context.codexSessionId)
+        : await aiSessions.getReusableSessionForProject({
+          projectId: context.projectId,
+          ownerId: context.userId,
+          baseVersion: context.version,
+        });
+
+      let reusedSession = Boolean(session);
+
+      if (context.codexSessionId) {
+        if (!session || session.projectId !== context.projectId || session.ownerId !== context.userId) {
+          console.warn('[codex-adapter] pinned codexSessionId not found for project/user', {
+            projectId: context.projectId,
+            sessionId: context.codexSessionId,
+          });
+          return {
+            response: buildChatEngineErrorResponse({
+              ok: false,
+              type: 'chat_engine_error',
+              error: {
+                code: 'codex_session_not_found',
+                message: 'Codex session not found for this project.',
+                requestedEngine: 'codex',
+                engine: 'codex',
+                supportedEngines: CHAT_ENGINE_IDS,
+                availableEngines: CHAT_ENGINE_IDS,
+                retryable: false,
+              },
+            }, 404),
+          };
+        }
+
+        if (session.terminatedAt !== null || session.status === 'terminated' || session.status === 'failed') {
+          console.warn('[codex-adapter] pinned codexSessionId is unusable', {
+            projectId: context.projectId,
+            sessionId: session.id,
+            status: session.status,
+            terminatedAt: session.terminatedAt,
+          });
+          return {
+            response: buildChatEngineErrorResponse({
+              ok: false,
+              type: 'chat_engine_error',
+              error: {
+                code: 'codex_session_unusable',
+                message: 'Codex session is no longer usable. Please refresh and try again.',
+                requestedEngine: 'codex',
+                engine: 'codex',
+                supportedEngines: CHAT_ENGINE_IDS,
+                availableEngines: CHAT_ENGINE_IDS,
+                retryable: false,
+              },
+            }, 409),
+          };
+        }
+
+        if (session.baseVersion !== context.version) {
+          console.warn('[codex-adapter] pinned codexSessionId baseVersion mismatch', {
+            projectId: context.projectId,
+            sessionId: session.id,
+            sessionBaseVersion: session.baseVersion,
+            projectVersion: context.version,
+          });
+          return {
+            response: buildChatEngineErrorResponse({
+              ok: false,
+              type: 'chat_engine_error',
+              error: {
+                code: 'codex_session_unusable',
+                message: `Codex session is pinned to durable v${session.baseVersion} but project is at v${context.version}. Refresh to continue.`,
+                requestedEngine: 'codex',
+                engine: 'codex',
+                supportedEngines: CHAT_ENGINE_IDS,
+                availableEngines: CHAT_ENGINE_IDS,
+                retryable: false,
+              },
+            }, 409),
+          };
+        }
+      }
 
       if (!session) {
         reusedSession = false;
@@ -171,6 +253,24 @@ const codexChatEngineAdapter: ChatEngineAdapter = {
           latestWorkspaceVersion: 1,
           boxStatus: "unassigned",
         });
+      }
+
+      if (reusedSession && session.status !== 'ready') {
+        return {
+          response: buildChatEngineErrorResponse({
+            ok: false,
+            type: 'chat_engine_error',
+            error: {
+              code: 'codex_session_not_ready',
+              message: `Codex session is not ready (status: ${session.status}). Please retry in a moment.`,
+              requestedEngine: 'codex',
+              engine: 'codex',
+              supportedEngines: CHAT_ENGINE_IDS,
+              availableEngines: CHAT_ENGINE_IDS,
+              retryable: true,
+            },
+          }, 409),
+        };
       }
 
       const runtimeSession = await aiSessions.ensureCodexSessionRuntime(session.id);
@@ -243,6 +343,23 @@ const codexChatEngineAdapter: ChatEngineAdapter = {
         }),
       };
     } catch (error) {
+      if (error instanceof Error && error.message.includes('already in progress')) {
+        return {
+          response: buildChatEngineErrorResponse({
+            ok: false,
+            type: 'chat_engine_error',
+            error: {
+              code: 'codex_session_not_ready',
+              message: error.message,
+              requestedEngine: 'codex',
+              engine: 'codex',
+              supportedEngines: CHAT_ENGINE_IDS,
+              availableEngines: CHAT_ENGINE_IDS,
+              retryable: true,
+            },
+          }, 409),
+        };
+      }
       return {
         response: buildChatEngineErrorResponse({
           ok: false,

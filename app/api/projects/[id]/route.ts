@@ -50,6 +50,7 @@ export async function GET(
   // sessionId to keep the live preview mounted.
   const previewCodexSession = projectSessions.find((session) => (
     session.ownerId === userId
+    && session.baseVersion === project.currentVersion
     && session.terminatedAt === null
     && session.status !== 'terminated'
     && session.status !== 'failed'

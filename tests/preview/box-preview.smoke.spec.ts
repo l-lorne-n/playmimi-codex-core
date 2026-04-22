@@ -61,6 +61,15 @@ type ApplyResponse = {
   };
 };
 
+type ChatEngineAcceptedResponse = {
+  ok: true;
+  type: 'chat_engine_accepted';
+  engine: 'codex';
+  session: {
+    id: string;
+  };
+};
+
 type RestoreResponse = {
   success: true;
   newVersion: number;
@@ -193,6 +202,40 @@ test.describe.serial('Box preview/version smoke', () => {
     expect(apply.apply.durableProjectVersionAfter).toBe(projectBefore.project.currentVersion + 1);
 
     await waitForProjectVersion(request, env.projectId!, projectBefore.project.currentVersion + 1);
+
+    // Regression: after Apply, subsequent Codex turns must reuse the same session/rollout.
+    // We pin `codexSessionId` explicitly to avoid any server-side guessing when multiple sessions exist.
+    const chatAfterApply = await fetchJson<ChatEngineAcceptedResponse>(
+      request,
+      `/api/chat?projectId=${encodeURIComponent(env.projectId!)}&engine=codex`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        data: {
+          engine: 'codex',
+          codexSessionId: env.codexSessionId!,
+          messages: [
+            {
+              id: 'e2e-msg-1',
+              role: 'user',
+              parts: [{ type: 'text', text: 'Ping. Keep using the current Codex session context; do not reset rollout.' }],
+            },
+          ],
+        },
+      },
+    );
+
+    expect(chatAfterApply.session.id).toBe(env.codexSessionId);
+
+    const projectAfterApply = await fetchProject(request, env.projectId!);
+    const sessionAfterApply = await fetchJson<{ session: { baseVersion: number } }>(
+      request,
+      `/api/chat/codex/sessions/${env.codexSessionId!}`,
+    );
+
+    expect(sessionAfterApply.session.baseVersion).toBe(projectAfterApply.project.currentVersion);
 
     const appliedFiles = await fetchFiles(request, env.projectId!, projectBefore.project.currentVersion + 1);
     expect(Object.keys(appliedFiles.files).length).toBeGreaterThan(0);

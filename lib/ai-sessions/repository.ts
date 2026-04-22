@@ -160,6 +160,7 @@ export class DrizzleAiSessionRepository implements AiSessionRepository {
       .update(aiSessions)
       .set({
         ...('status' in input ? { status: input.status } : {}),
+        ...('baseVersion' in input ? { baseVersion: input.baseVersion } : {}),
         ...('activeWorkspaceVersion' in input ? { activeWorkspaceVersion: input.activeWorkspaceVersion } : {}),
         ...('latestWorkspaceVersion' in input ? { latestWorkspaceVersion: input.latestWorkspaceVersion } : {}),
         ...('lastCheckpointProjectVersion' in input ? { lastCheckpointProjectVersion: input.lastCheckpointProjectVersion ?? null } : {}),

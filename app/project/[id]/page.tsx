@@ -1316,6 +1316,7 @@ if (typeof localStorage !== 'undefined') {
               isTitleGenerated={project?.isTitleGenerated}
               selectedModel={effectiveModelForChat}
               chatEngine={chatEngine}
+              codexSessionId={chatEngine === 'codex' ? previewSessionId : null}
               initialMessages={messages}
               initialPrompt={initialPrompt}
               onToolCall={handleToolCall}

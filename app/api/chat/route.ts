@@ -77,13 +77,33 @@ export async function POST(request: Request) {
   const body = await request.json().catch(() => null) as {
     messages?: UIMessage[];
     engine?: unknown;
+    codexSessionId?: unknown;
   } | null;
   const incomingMessages = Array.isArray(body?.messages) ? body.messages : null;
   const requestedEngine = typeof body?.engine === 'string' ? body.engine : undefined;
+  const requestedCodexSessionId = typeof body?.codexSessionId === 'string' ? body.codexSessionId : undefined;
   const engineSelection = selectChatEngine(requestedEngine ?? url.searchParams.get("engine"));
+
+  const isUuid = (value: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 
   if (!engineSelection.ok) {
     return buildChatEngineErrorResponse(engineSelection.payload, engineSelection.status);
+  }
+
+  if (engineSelection.engine === 'codex' && requestedCodexSessionId && !isUuid(requestedCodexSessionId)) {
+    return buildChatEngineErrorResponse({
+      ok: false,
+      type: 'chat_engine_error',
+      error: {
+        code: 'codex_session_not_found',
+        message: 'Codex session not found for this project.',
+        requestedEngine: 'codex',
+        engine: 'codex',
+        supportedEngines: CHAT_ENGINE_IDS,
+        availableEngines: CHAT_ENGINE_IDS,
+        retryable: false,
+      },
+    }, 404);
   }
 
   if (engineSelection.engine === 'codex') {
@@ -372,19 +392,20 @@ if (
   console.log("[chat] Dispatching engine:", engineSelection.engine, "version:", project.currentVersion, "fileCount:", fileList.length);
 
    const execution = await engineSelection.adapter.execute({
-     projectId,
-     userId,
-     version: project.currentVersion,
-     requestText: message,
-     selectedModel,
-     conventionVer,
-     isCustomModel,
-     contextLimits,
-     customModelBaseUrl,
-    systemPrompt,
-    coreMessages,
-    incomingMessages,
-  });
+      projectId,
+      userId,
+      version: project.currentVersion,
+      requestText: message,
+      selectedModel,
+      conventionVer,
+      isCustomModel,
+      contextLimits,
+      customModelBaseUrl,
+     systemPrompt,
+     coreMessages,
+     incomingMessages,
+     codexSessionId: requestedCodexSessionId,
+   });
 
   return execution.response;
 }

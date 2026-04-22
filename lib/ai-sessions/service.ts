@@ -381,7 +381,6 @@ export function createAiSessionService(repository: AiSessionRepository = new Dri
       && session.terminatedAt === null
       && session.status !== 'terminated'
       && session.status !== 'failed'
-      && session.status !== 'checkpointing'
     )) ?? null;
   }
 
@@ -980,6 +979,12 @@ export function createAiSessionService(repository: AiSessionRepository = new Dri
       throw new Error(`AI session not found: ${input.sessionId}`);
     }
 
+    if (session.baseVersion !== input.durableProjectVersion) {
+      throw new ApplyCheckpointConflictError(
+        `Apply is blocked because session ${session.id} is pinned to durable v${session.baseVersion} but the project head is v${input.durableProjectVersion}. Refresh and retry Apply from the latest durable version.`,
+      );
+    }
+
     const turn = await repository.getTurn(input.turnId);
     if (!turn || turn.sessionId !== input.sessionId) {
       throw new Error(`AI session turn not found: ${input.turnId}`);
@@ -1089,6 +1094,7 @@ export function createAiSessionService(repository: AiSessionRepository = new Dri
 
         const readySession = await repository.updateSession(session.id, {
           status: 'ready',
+          baseVersion: input.durableProjectVersion,
           lastCheckpointProjectVersion: input.durableProjectVersion,
           lastErrorCode: null,
           lastErrorMessage: null,
@@ -1179,6 +1185,7 @@ export function createAiSessionService(repository: AiSessionRepository = new Dri
 
       const readySession = await repository.updateSession(session.id, {
         status: 'ready',
+        baseVersion: targetProjectVersion,
         lastCheckpointProjectVersion: targetProjectVersion,
         lastErrorCode: null,
         lastErrorMessage: null,

@@ -172,6 +172,7 @@ export interface CreateAiSessionInput {
 
 export interface UpdateAiSessionInput {
   status?: AiSessionStatus;
+  baseVersion?: number;
   activeWorkspaceVersion?: number;
   latestWorkspaceVersion?: number;
   lastCheckpointProjectVersion?: number | null;
