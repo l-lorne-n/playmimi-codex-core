@@ -200,6 +200,7 @@ export default function ProjectEditorPage({
   const hasFiles = !!(gameFiles.html || gameFiles.css || gameFiles.js || gameFiles['App.js'] || gameFiles['App.tsx']);
   const shouldRenderMobilePreview = isDesktopViewport === false && mobileTab === 'preview' && !isFullscreen;
   const shouldRenderDesktopPreview = isDesktopViewport === true && showPreview && hasFiles && !isStreaming && !isFullscreen;
+  const effectiveModelForChat = chatEngine === 'codex' ? DEFAULT_MODEL : selectedModel;
   const sharedPreviewProps = {
     isUpdating: isUpdatingPreview,
     sessionId: previewSessionId,
@@ -1313,7 +1314,7 @@ if (typeof localStorage !== 'undefined') {
               projectId={id}
               projectTitle={project?.title}
               isTitleGenerated={project?.isTitleGenerated}
-              selectedModel={selectedModel}
+              selectedModel={effectiveModelForChat}
               chatEngine={chatEngine}
               initialMessages={messages}
               initialPrompt={initialPrompt}
@@ -1363,11 +1364,26 @@ if (typeof localStorage !== 'undefined') {
               externalMessage={externalMessage}
               onExternalMessageSent={() => setExternalMessage(null)}
               inputSlot={
-                <ModelSelectorButton
-                  selectedModel={selectedModel}
-                  onModelChange={handleModelChange}
-                  disabled={isStreaming}
-                />
+                chatEngine === 'codex'
+                  ? (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      disabled
+                      className="h-8 px-2 gap-1.5 text-zinc-600 disabled:opacity-100 disabled:cursor-default"
+                      title="Codex"
+                    >
+                      <span className="text-xs font-medium">Codex</span>
+                    </Button>
+                  )
+                  : (
+                    <ModelSelectorButton
+                      selectedModel={selectedModel}
+                      onModelChange={handleModelChange}
+                      disabled={isStreaming}
+                    />
+                  )
               }
             />
           </div>
