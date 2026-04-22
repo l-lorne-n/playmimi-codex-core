@@ -296,6 +296,7 @@ export const aiSessionTurns = pgTable('ai_session_turns', {
   errorMessage: text('error_message'),
   resultSummary: text('result_summary'),
   resultPayload: json('result_payload').$type<Record<string, unknown>>(),
+  appliedProjectVersion: integer('applied_project_version'),
   acceptedAt: timestamp('accepted_at').notNull().defaultNow(),
   completedAt: timestamp('completed_at'),
   createdAt: timestamp('created_at').notNull().defaultNow(),

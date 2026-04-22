@@ -46,6 +46,7 @@ export interface AiSessionTurnRecord {
   errorMessage: string | null;
   resultSummary: string | null;
   resultPayload: Record<string, unknown>;
+  appliedProjectVersion: number | null;
   acceptedAt: string;
   completedAt: string | null;
   createdAt: string;
@@ -210,6 +211,7 @@ export interface UpdateAiSessionTurnInput {
   errorMessage?: string | null;
   resultSummary?: string | null;
   resultPayload?: Record<string, unknown>;
+  appliedProjectVersion?: number | null;
   completedAt?: string | null;
 }
 

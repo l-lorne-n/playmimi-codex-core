@@ -375,6 +375,10 @@ export default function ProjectEditorPage({
         message: reason,
       });
 
+      if (outcome === 'applied') {
+        setActiveCodexTurn(null);
+      }
+
       await loadProject();
       loadSidebarProjects();
     } catch (err) {

@@ -63,6 +63,7 @@ function toAiSessionTurnRecord(row: typeof aiSessionTurns.$inferSelect): AiSessi
     errorMessage: row.errorMessage,
     resultSummary: row.resultSummary,
     resultPayload: row.resultPayload ?? {},
+    appliedProjectVersion: row.appliedProjectVersion,
     acceptedAt: row.acceptedAt.toISOString(),
     completedAt: row.completedAt?.toISOString() ?? null,
     createdAt: row.createdAt.toISOString(),
@@ -235,6 +236,7 @@ export class DrizzleAiSessionRepository implements AiSessionRepository {
         ...('errorMessage' in input ? { errorMessage: input.errorMessage ?? null } : {}),
         ...('resultSummary' in input ? { resultSummary: input.resultSummary ?? null } : {}),
         ...('resultPayload' in input ? { resultPayload: input.resultPayload ?? {} } : {}),
+        ...('appliedProjectVersion' in input ? { appliedProjectVersion: input.appliedProjectVersion ?? null } : {}),
         ...('completedAt' in input ? { completedAt: input.completedAt ? new Date(input.completedAt) : null } : {}),
         updatedAt: new Date(),
       })

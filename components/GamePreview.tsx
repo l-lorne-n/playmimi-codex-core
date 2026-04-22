@@ -267,13 +267,13 @@ export function GamePreview({
 
       try {
         const canReuseCachedPreview = Boolean(previewRequestKey) && reloadNonce === 0;
-        if (canReuseCachedPreview) {
-          const cachedPreview = previewResultCache.get(previewRequestKey!);
-          if (cachedPreview) {
-            setResolvedPreview(cachedPreview);
-            setIsResolving(false);
-            return;
-          }
+        const cachedPreview = canReuseCachedPreview
+          ? previewResultCache.get(previewRequestKey!)
+          : undefined;
+        if (cachedPreview) {
+          setResolvedPreview(cachedPreview);
+          setIsResolving(false);
+          return;
         }
 
         const fetchPreview = async () => {
@@ -317,7 +317,28 @@ export function GamePreview({
           previewInFlightRequests.set(previewRequestKey!, requestPromise);
         }
 
-        const previewResult = await requestPromise;
+        let previewResult: ResolvedPreview;
+        try {
+          previewResult = await requestPromise;
+        } catch (error) {
+          const errorCode = error && typeof error === 'object' && 'code' in error
+            ? (error as { code?: string }).code
+            : undefined;
+          const canRetryTransient = canReuseCachedPreview
+            && errorCode === 'preview_healthcheck_failed'
+            && !inFlightRequest;
+          if (!canRetryTransient) {
+            throw error;
+          }
+          previewInFlightRequests.delete(previewRequestKey!);
+          await new Promise((resolve) => setTimeout(resolve, 1500));
+          if (cancelled) {
+            return;
+          }
+          const retryPromise = fetchPreview();
+          previewInFlightRequests.set(previewRequestKey!, retryPromise);
+          previewResult = await retryPromise;
+        }
 
         if (canReuseCachedPreview) {
           previewResultCache.set(previewRequestKey!, previewResult);

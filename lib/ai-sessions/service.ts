@@ -1152,6 +1152,10 @@ export function createAiSessionService(repository: AiSessionRepository = new Dri
         throw new Error(`Durable project version advanced while applying workspace ${turn.workspaceVersion}; refusing to move preview to a stale checkpoint.`);
       }
 
+      await repository.updateTurn(turn.id, {
+        appliedProjectVersion: targetProjectVersion,
+      });
+
       const reason = buildCheckpointAppliedReason(diff, targetProjectVersion);
       const checkpoint = await repository.updateCheckpoint(checkpointIntent.id, {
         status: 'committed',

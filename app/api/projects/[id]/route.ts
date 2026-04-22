@@ -52,7 +52,10 @@ export async function GET(
     && session.status !== 'checkpointing'
   )) ?? null;
   const latestActiveCodexTurn = activeCodexSession
-    ? [...codexTurns].reverse().find((turn) => turn.sessionId === activeCodexSession.id) ?? null
+    ? [...codexTurns].reverse().find((turn) => (
+        turn.sessionId === activeCodexSession.id
+        && turn.appliedProjectVersion == null
+      )) ?? null
     : null;
 
   const codexMessages = codexTurns
@@ -73,6 +76,7 @@ export async function GET(
         errorMessage: turn.errorMessage,
         resultSummary: turn.resultSummary,
         resultPayload: turn.resultPayload ?? {},
+        appliedProjectVersion: turn.appliedProjectVersion,
         acceptedAt: turn.acceptedAt.toISOString(),
         completedAt: turn.completedAt?.toISOString() ?? null,
         createdAt: turn.createdAt.toISOString(),
@@ -81,7 +85,7 @@ export async function GET(
       versionBefore: turn.baseVersion,
       createdAt: turn.createdAt,
       toolCalls: undefined,
-      versionCreated: undefined,
+      versionCreated: turn.appliedProjectVersion ?? undefined,
       rawMessages: undefined,
     }))
     .filter((message) => message.content.trim().length > 0);

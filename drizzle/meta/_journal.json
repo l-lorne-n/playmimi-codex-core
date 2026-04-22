@@ -78,6 +78,13 @@
       "when": 1771700000000,
       "tag": "0011_add_host_auth_tables",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1771800000000,
+      "tag": "0012_ai_session_turns_applied_project_version",
+      "breakpoints": true
     }
   ]
 }
