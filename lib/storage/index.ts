@@ -6,20 +6,45 @@ export type { StorageFileEntry, StorageProvider, PutOptions } from './types';
 
 const REPO_SAMPLE_ROOT = nodePath.join(process.cwd(), 'sample');
 
+function normalizeStorageIdentifierSegment(value: string | number, label: string): string {
+  const normalized = String(value).trim();
+
+  if (!normalized || normalized === '.' || normalized === '..' || normalized.includes('/') || normalized.includes('\\')) {
+    throw new Error(`Invalid storage ${label}`);
+  }
+
+  return normalized;
+}
+
+function normalizeDurableFilePath(filePath: string): string {
+  const cleanPath = filePath.trim().replace(/\\/g, '/').replace(/^\/+/, '');
+
+  if (!cleanPath) {
+    throw new Error('Project file path cannot be empty');
+  }
+
+  const segments = cleanPath.split('/');
+  if (segments.some((segment) => segment.length === 0 || segment === '.' || segment === '..')) {
+    throw new Error(`Project file path must stay within the durable version root: ${filePath}`);
+  }
+
+  return segments.join('/');
+}
+
 /**
  * 获取项目版本的 Blob 路径前缀
  */
 function getVersionPath(projectId: string, version: number): string {
-  return `projects/${projectId}/v${version}`;
+  const normalizedProjectId = normalizeStorageIdentifierSegment(projectId, 'project id');
+  const normalizedVersion = normalizeStorageIdentifierSegment(version, 'project version');
+  return `projects/${normalizedProjectId}/v${normalizedVersion}`;
 }
 
 /**
  * 获取文件的完整 Blob 路径
  */
 function getFilePath(projectId: string, version: number, filePath: string): string {
-  // 确保 filePath 不以 / 开头
-  const cleanPath = filePath.startsWith('/') ? filePath.slice(1) : filePath;
-  return `${getVersionPath(projectId, version)}/${cleanPath}`;
+  return `${getVersionPath(projectId, version)}/${normalizeDurableFilePath(filePath)}`;
 }
 
 /**
@@ -285,8 +310,8 @@ export async function copyVersion(
 
 /**
  * 获取某个 durable 项目版本的预览 URL（index.html）。
- * Safe-preview rule: preview 只读取 project.currentVersion 或显式选择的历史版本，
- * 绝不直接读取 Box / sandbox workspace head。
+ * Durable blob preview remains version-based. Live workspace preview is served
+ * separately from the Box runtime and is never written back into durable storage.
  */
 export async function getPreviewUrl(
   projectId: string,

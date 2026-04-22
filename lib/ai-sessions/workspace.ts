@@ -1,9 +1,9 @@
 import { createHash } from 'node:crypto';
 import path from 'node:path';
 
-import { deleteFile, listFiles, readFile, writeFile, copyVersion } from '@/lib/storage';
-import { getSandboxProvider, getSandboxWorkspaceRoot, normalizeSandboxRelativePath } from '@/lib/sandbox';
-import type { SandboxWorkspace, SandboxWorkspaceFile } from '@/lib/sandbox';
+import { listFiles, readFile, writeFile } from '@/lib/storage';
+import { getSandboxProvider, getSandboxRuntimeRoot, getSandboxWorkspaceRoot, normalizeSandboxRelativePath } from '@/lib/sandbox';
+import type { SandboxRuntimeWorkspace, SandboxWorkspace, SandboxWorkspaceFile } from '@/lib/sandbox';
 import type { WorkspaceDiffEntry, WorkspaceDiffSummary } from '@/lib/ai-sessions/types';
 
 const WORKSPACE_CONTRACT_MARKDOWN_PATH = 'WORKSPACE_CONTRACT.md';
@@ -26,7 +26,12 @@ const EDITABLE_TEXT_EXTENSIONS = new Set([
   '.yml',
 ]);
 
-interface DurableWorkspaceFile {
+interface DurableSourceFile {
+  path: string;
+  content: string;
+}
+
+interface WorkspaceSourceFile {
   path: string;
   content: string;
 }
@@ -62,12 +67,15 @@ function buildWorkspaceContractMarkdown(input: {
     `- projectId: ${input.projectId}`,
     `- durableProjectVersion: ${input.durableProjectVersion}`,
     `- workspaceRoot: ${input.workspaceRoot}`,
-    '- previewRule: preview must continue reading the last committed durable project version until explicit apply succeeds.',
-    '- durableAuthority: Box workspace is mutable only; durable project versions remain authoritative and append-only.',
+    '- historicalPreviewRule: history preview must continue reading durable committed project versions only; selecting an older version never moves the durable head.',
+    '- liveWorkspaceRule: Box workspace may be previewed live outside durable history, but workspace state remains mutable and non-authoritative until explicit apply succeeds.',
+    '- durableAuthority: durable project versions remain authoritative and append-only.',
     '- applyFreshnessRule: apply is only allowed from the latest completed turn while the session still points at that same workspace version.',
-    '- applyPathScope: the paths below plus any NEW editable text files created in the workspace may be promoted back into durable project storage during apply.',
-    '- supportedApplyOperations: modify existing durable paths, delete existing durable paths, and create new editable text files. Renaming is not promotable (delete old path + create new path produces the same durable outcome).',
-    '- nonPromotablePaths: workspace files with non-editable extensions (e.g. binaries) that do not already exist in the durable set are rejected during apply.',
+    '- applySnapshotRule: explicit apply creates a NEW durable version from the promotable workspace source snapshot; it never mutates an older durable version in place.',
+    '- applyPathScope: source files under the workspace are promotable unless they are contract scaffolding, non-source files, or denylisted runtime/build artifacts.',
+    '- denylistedRuntimeArtifacts: node_modules, dist, build, .next, caches, coverage, .codex-turns, .codex-daemon.*, .playmimi-preview, and similar runtime scratch files are ignored and never stored durably.',
+    '- supportedApplyOperations: create, modify, and delete source files by materializing a fresh durable snapshot from workspace source.',
+    '- renameNote: rename is still represented as delete old path + create new path within that new durable snapshot.',
     '',
     ...input.editablePaths.map(path => `  - ${path}`),
   ].join('\n');
@@ -83,12 +91,26 @@ function buildWorkspaceContractJson(input: {
     projectId: input.projectId,
     durableProjectVersion: input.durableProjectVersion,
     workspaceRoot: input.workspaceRoot,
-    previewRule: 'durable-project-version-only-until-apply-succeeds',
+    historicalPreviewRule: 'durable-history-reads-committed-project-versions-only',
+    liveWorkspaceRule: 'box-workspace-preview-may-read-live-workspace-without-moving-durable-history',
     durableAuthority: 'durable-project-versions',
     applyFreshnessRule: 'latest-completed-turn-and-current-workspace-version-only',
-    promotablePathScope: 'durable-editable-paths-plus-new-editable-workspace-files',
+    applySnapshotRule: 'explicit-apply-creates-new-durable-version-from-workspace-source-snapshot',
+    promotablePathScope: 'workspace-source-files-minus-runtime-artifacts',
     supportedApplyOperations: ['modify', 'delete', 'create'],
-    unsupportedApplyOperations: ['rename'],
+    unsupportedApplyOperations: [],
+    denylistedRuntimeArtifacts: [
+      'node_modules',
+      '.git',
+      'dist',
+      'build',
+      '.next',
+      '.cache',
+      '.turbo',
+      'coverage',
+      '.codex-turns',
+      '.codex-daemon.*',
+    ],
     editablePaths: input.editablePaths,
   }, null, 2);
 }
@@ -116,8 +138,13 @@ const WORKSPACE_SCAN_EXCLUDED_DIRS = new Set([
   '.next',
   '.cache',
   '.turbo',
+  '.vite',
+  '.output',
+  '.vercel',
+  '.nyc_output',
   'coverage',
   '.codex-turns',
+  '.playmimi-preview',
 ]);
 const WORKSPACE_SCAN_EXCLUDED_FILE_PREFIXES = ['.codex-daemon.'];
 
@@ -135,6 +162,7 @@ const WORKSPACE_SCAN_EXCLUDED_FILE_SUFFIXES = [
 const WORKSPACE_SCAN_EXCLUDED_FILE_NAMES = new Set<string>([
   '.DS_Store',
   'Thumbs.db',
+  '.eslintcache',
 ]);
 
 function shouldSkipWorkspaceDirectory(relativePath: string): boolean {
@@ -205,7 +233,7 @@ async function listWorkspaceFilePaths(workspace: SandboxWorkspace): Promise<stri
   return sortPaths(filePaths);
 }
 
-async function readDurableWorkspaceFiles(projectId: string, durableProjectVersion: number): Promise<DurableWorkspaceFile[]> {
+async function readDurableSourceFiles(projectId: string, durableProjectVersion: number): Promise<DurableSourceFile[]> {
   const durableEntries = await listFiles(projectId, durableProjectVersion);
   const editablePaths = sortPaths(durableEntries.map(file => file.path).filter(isEditableWorkspacePath));
 
@@ -218,19 +246,30 @@ async function readDurableWorkspaceFiles(projectId: string, durableProjectVersio
     return {
       path,
       content,
-    } satisfies DurableWorkspaceFile;
+    } satisfies DurableSourceFile;
   }));
+}
+
+async function readPromotableWorkspaceSourceFiles(workspace: SandboxWorkspace): Promise<WorkspaceSourceFile[]> {
+  const sandboxProvider = getSandboxProvider();
+  const workspacePaths = await listWorkspaceFilePaths(workspace);
+  const sourcePaths = workspacePaths.filter((workspacePath) => !WORKSPACE_CONTRACT_PATHS.has(workspacePath) && isEditableWorkspacePath(workspacePath));
+
+  return Promise.all(sourcePaths.map(async (workspacePath) => ({
+    path: workspacePath,
+    content: await sandboxProvider.readFile(workspace, workspacePath),
+  })));
 }
 
 export async function materializeDurableProjectWorkspace(input: {
   projectId: string;
   durableProjectVersion: number;
-  workspace: SandboxWorkspace;
+  workspace: SandboxRuntimeWorkspace;
 }): Promise<{ editablePaths: string[]; workspaceRoot: string }> {
   const sandboxProvider = getSandboxProvider();
-  const durableFiles = await readDurableWorkspaceFiles(input.projectId, input.durableProjectVersion);
+  const durableFiles = await readDurableSourceFiles(input.projectId, input.durableProjectVersion);
   const editablePaths = durableFiles.map(file => file.path);
-  const workspaceRoot = getSandboxWorkspaceRoot(input.workspace);
+  const workspaceRoot = getSandboxRuntimeRoot(input.workspace);
 
   const files: SandboxWorkspaceFile[] = [
     ...durableFiles,
@@ -273,62 +312,35 @@ export async function computeWorkspaceDiff(input: {
   durableProjectVersion: number;
   workspace: SandboxWorkspace;
 }): Promise<WorkspaceDiffSummary> {
-  const sandboxProvider = getSandboxProvider();
-  const durableFiles = await readDurableWorkspaceFiles(input.projectId, input.durableProjectVersion);
-  const durablePathSet = new Set(durableFiles.map(file => file.path));
+  const durableFiles = await readDurableSourceFiles(input.projectId, input.durableProjectVersion);
+  const workspaceFiles = await readPromotableWorkspaceSourceFiles(input.workspace);
+  const durableByPath = new Map(durableFiles.map((file) => [file.path, file]));
+  const workspaceByPath = new Map(workspaceFiles.map((file) => [file.path, file]));
+  const allPaths = sortPaths([...durableByPath.keys(), ...workspaceByPath.keys()]);
   const entries: WorkspaceDiffEntry[] = [];
 
-  // 1) Compare every durable file against workspace content: modified / deleted / unchanged.
-  for (const durableFile of durableFiles) {
-    let workspaceContent: string | null = null;
-
-    try {
-      workspaceContent = await sandboxProvider.readFile(input.workspace, durableFile.path);
-    } catch {
-      workspaceContent = null;
-    }
-
-    const durableHash = createContentHash(durableFile.content);
+  for (const filePath of allPaths) {
+    const durableFile = durableByPath.get(filePath) ?? null;
+    const workspaceFile = workspaceByPath.get(filePath) ?? null;
+    const durableContent = durableFile?.content ?? null;
+    const workspaceContent = workspaceFile?.content ?? null;
+    const durableHash = durableContent === null ? null : createContentHash(durableContent);
     const workspaceHash = workspaceContent === null ? null : createContentHash(workspaceContent);
-    const status: WorkspaceDiffEntry['status'] = workspaceContent === null
+    const status: WorkspaceDiffEntry['status'] = durableContent === null
+      ? 'added'
+      : workspaceContent === null
       ? 'deleted'
-      : workspaceContent === durableFile.content
+      : workspaceContent === durableContent
         ? 'unchanged'
         : 'modified';
 
     entries.push({
-      path: durableFile.path,
+      path: filePath,
       status,
       durableHash,
       workspaceHash,
-      durableSize: Buffer.byteLength(durableFile.content, 'utf8'),
+      durableSize: durableContent === null ? 0 : Buffer.byteLength(durableContent, 'utf8'),
       workspaceSize: workspaceContent === null ? 0 : Buffer.byteLength(workspaceContent, 'utf8'),
-    });
-  }
-
-  // 2) Scan the workspace for files that don't exist in the durable set and mark them 'added'.
-  //    Only promote editable text files, and ignore the workspace-contract scaffolding paths
-  //    (those are generated on every materialization, not user content).
-  const workspacePaths = await listWorkspaceFilePaths(input.workspace);
-  for (const workspacePath of workspacePaths) {
-    if (durablePathSet.has(workspacePath)) continue;
-    if (WORKSPACE_CONTRACT_PATHS.has(workspacePath)) continue;
-    if (!isEditableWorkspacePath(workspacePath)) continue;
-
-    let workspaceContent: string;
-    try {
-      workspaceContent = await sandboxProvider.readFile(input.workspace, workspacePath);
-    } catch {
-      continue;
-    }
-
-    entries.push({
-      path: workspacePath,
-      status: 'added',
-      durableHash: null,
-      workspaceHash: createContentHash(workspaceContent),
-      durableSize: 0,
-      workspaceSize: Buffer.byteLength(workspaceContent, 'utf8'),
     });
   }
 
@@ -350,16 +362,12 @@ export async function summarizeWorkspaceApplyBoundary(input: {
   durableProjectVersion: number;
   workspace: SandboxWorkspace;
 }): Promise<WorkspaceApplyBoundarySummary> {
-  const durableFiles = await readDurableWorkspaceFiles(input.projectId, input.durableProjectVersion);
+  const durableFiles = await readDurableSourceFiles(input.projectId, input.durableProjectVersion);
   const editablePaths = durableFiles.map(file => file.path);
-  const durableAllowed = new Set([...editablePaths, ...WORKSPACE_CONTRACT_PATHS]);
   const workspacePaths = await listWorkspaceFilePaths(input.workspace);
 
-  // Phase-1b: new files with an editable text extension ARE supported — apply will
-  // create them as new durable paths. Only reject workspace entries that we cannot
-  // safely promote (non-editable extensions that also don't exist in durable).
   const unsupportedPaths = workspacePaths.filter((filePath) => {
-    if (durableAllowed.has(filePath)) return false;
+    if (WORKSPACE_CONTRACT_PATHS.has(filePath)) return false;
     if (isEditableWorkspacePath(filePath)) return false;
     return true;
   });
@@ -372,22 +380,24 @@ export async function summarizeWorkspaceApplyBoundary(input: {
 
 export async function promoteWorkspaceDiffToDurableVersion(input: {
   projectId: string;
-  durableProjectVersion: number;
   targetProjectVersion: number;
   workspace: SandboxWorkspace;
   diff: WorkspaceDiffSummary;
 }): Promise<void> {
-  await copyVersion(input.projectId, input.durableProjectVersion, input.targetProjectVersion);
-
-  const sandboxProvider = getSandboxProvider();
-
-  for (const entry of input.diff.changedEntries) {
-    if (entry.status === 'deleted') {
-      await deleteFile(input.projectId, input.targetProjectVersion, entry.path);
-      continue;
-    }
-
-    const workspaceContent = await sandboxProvider.readFile(input.workspace, entry.path);
-    await writeFile(input.projectId, input.targetProjectVersion, entry.path, workspaceContent);
+  if (input.diff.changedPathCount === 0) {
+    return;
   }
+
+  const existingTargetFiles = await listFiles(input.projectId, input.targetProjectVersion);
+  if (existingTargetFiles.length > 0) {
+    throw new Error(`Durable project version ${input.targetProjectVersion} already exists; refusing to overwrite an existing durable snapshot.`);
+  }
+
+  const workspaceFiles = await readPromotableWorkspaceSourceFiles(input.workspace);
+  await Promise.all(workspaceFiles.map((workspaceFile) => writeFile(
+    input.projectId,
+    input.targetProjectVersion,
+    workspaceFile.path,
+    workspaceFile.content,
+  )));
 }

@@ -264,7 +264,7 @@ interface ChatWindowProps {
   currentVersion?: number;
   /** Callback when user wants to restore a version */
   onRestore?: (version: number) => void;
-  /** Console errors from Sandpack preview */
+  /** Console errors from preview runtime */
   consoleErrors?: string[];
   /** External message to inject into the chat (changes trigger send) */
   externalMessage?: string | null;

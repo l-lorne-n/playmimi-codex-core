@@ -50,6 +50,10 @@ export const WebPreview = ({
   const [url, setUrl] = useState(defaultUrl);
   const [consoleOpen, setConsoleOpen] = useState(false);
 
+  useEffect(() => {
+    setUrl(defaultUrl);
+  }, [defaultUrl]);
+
   const handleUrlChange = (newUrl: string) => {
     setUrl(newUrl);
     onUrlChange?.(newUrl);
@@ -66,7 +70,7 @@ export const WebPreview = ({
     <WebPreviewContext.Provider value={contextValue}>
       <div
         className={cn(
-          "flex size-full flex-col rounded-lg border bg-card",
+          "flex size-full flex-col overflow-hidden rounded-lg border bg-card",
           className
         )}
         {...props}
@@ -178,9 +182,9 @@ export const WebPreviewBody = ({
   const { url } = useWebPreview();
 
   return (
-    <div className="flex-1">
+    <div className={cn("relative flex-1 min-h-0 overflow-hidden", className)}>
       <iframe
-        className={cn("size-full", className)}
+        className="size-full"
         sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-presentation"
         src={(src ?? url) || undefined}
         title="Preview"

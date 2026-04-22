@@ -7,6 +7,9 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
+    "preview:smoke:auth": "playwright test --config playwright.preview.config.ts --project setup",
+    "preview:smoke": "playwright test --config playwright.preview.config.ts --project chromium",
+    "preview:smoke:install": "playwright install chromium",
     "db:generate": "drizzle-kit generate",
     "db:push": "drizzle-kit push",
     "db:studio": "drizzle-kit studio"
@@ -23,7 +26,6 @@
     "@clerk/nextjs": "^6.36.10",
     "@clerk/themes": "^2.4.51",
     "@clerk/types": "^4.101.14",
-    "@codesandbox/sandpack-react": "^2.20.0",
     "@lobehub/icons": "^4.4.3",
     "@monaco-editor/react": "^4.7.0",
     "@neondatabase/serverless": "^1.0.2",
@@ -100,6 +102,7 @@
     "zod": "^4.3.6"
   },
   "devDependencies": {
+    "@playwright/test": "^1.59.1",
     "@tailwindcss/postcss": "^4",
     "@types/file-saver": "^2.0.7",
     "@types/js-cookie": "^3.0.6",

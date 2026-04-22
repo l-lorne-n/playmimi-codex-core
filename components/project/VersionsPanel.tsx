@@ -57,7 +57,7 @@ export function VersionsPanel({
   }, [messages]);
 
   return (
-    <div className="flex flex-col h-full">
+    <div className="flex flex-col h-full" data-testid="versions-panel">
       {/* Header */}
       <div className="h-10 border-b border-border flex items-center px-3 bg-muted">
         <span className="text-xs text-muted-foreground font-medium">
@@ -89,6 +89,7 @@ export function VersionsPanel({
 
               return (
                 <button
+                  data-testid={`version-entry-${version}`}
                   key={version}
                   className={cn(
                     'w-full text-left rounded-md px-2.5 py-2 relative transition-colors',
@@ -143,6 +144,7 @@ export function VersionsPanel({
                   {!isCurrent && isPreviewing && (
                     <div className="flex gap-1.5 mt-1.5">
                       <Button
+                        data-testid={`restore-version-${version}`}
                         variant="outline"
                         size="sm"
                         className="h-6 text-[10px] px-2"

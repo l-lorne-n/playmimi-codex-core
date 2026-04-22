@@ -3,11 +3,11 @@ export const CHAT_ENGINE_IDS = ['legacy', 'codex'] as const;
 export type ChatEngineId = (typeof CHAT_ENGINE_IDS)[number];
 export type ChatEngineTurnState = 'accepted' | 'streaming' | 'completed' | 'failed' | 'cancelled';
 export type ChatEngineFileApplyMode = 'workflow-managed' | 'host-managed' | 'not-supported';
-export type ChatEnginePromotablePathScope = 'durable-editable-paths-only';
+export type ChatEnginePromotablePathScope = 'workspace-source-files-only';
 
 export interface ChatEngineWorkspaceApplyCapabilities {
   promotablePathScope: ChatEnginePromotablePathScope;
-  supportsNewFiles: false;
+  supportsNewFiles: true;
   supportsRename: false;
   supportsDelete: true;
 }
@@ -49,7 +49,8 @@ export interface ChatEngineLifecycleDescriptor {
   applyRequiresLatestCompletedTurn: true;
   applyRejectsWorkspaceDrift: true;
   resultPathMatchesTurnPath: true;
-  previewReadsDurableProjectVersionOnly: true;
+  previewCurrentTarget: 'live-workspace';
+  historicalPreviewReadsDurableSnapshotsOnly: true;
   publishWorkflowUnaffected: true;
 }
 
@@ -176,8 +177,8 @@ export const CODEX_ENGINE_CAPABILITIES = Object.freeze({
   cancellation: false,
   fileApply: 'host-managed' as const,
   workspaceApply: {
-    promotablePathScope: 'durable-editable-paths-only' as const,
-    supportsNewFiles: false as const,
+    promotablePathScope: 'workspace-source-files-only' as const,
+    supportsNewFiles: true as const,
     supportsRename: false as const,
     supportsDelete: true as const,
   },
@@ -192,7 +193,8 @@ export const CODEX_CHAT_LIFECYCLE = Object.freeze({
   applyRequiresLatestCompletedTurn: true as const,
   applyRejectsWorkspaceDrift: true as const,
   resultPathMatchesTurnPath: true as const,
-  previewReadsDurableProjectVersionOnly: true as const,
+  previewCurrentTarget: 'live-workspace' as const,
+  historicalPreviewReadsDurableSnapshotsOnly: true as const,
   publishWorkflowUnaffected: true as const,
 });
 
@@ -214,6 +216,10 @@ export function isChatEngineId(value: string): value is ChatEngineId {
 
 export function buildCodexSessionResumePath(sessionId: string): string {
   return `/api/chat/codex/sessions/${sessionId}`;
+}
+
+export function buildCodexSessionPreviewPath(sessionId: string): string {
+  return `${buildCodexSessionResumePath(sessionId)}/preview`;
 }
 
 export function buildCodexTurnResumePath(sessionId: string, turnId: string): string {
@@ -257,7 +263,8 @@ function hasCodexLifecycle(value: unknown): value is ChatEngineLifecycleDescript
     && value.applyRequiresLatestCompletedTurn === true
     && value.applyRejectsWorkspaceDrift === true
     && value.resultPathMatchesTurnPath === true
-    && value.previewReadsDurableProjectVersionOnly === true
+    && value.previewCurrentTarget === 'live-workspace'
+    && value.historicalPreviewReadsDurableSnapshotsOnly === true
     && value.publishWorkflowUnaffected === true
     && isStringArray(value.progressStates)
     && isStringArray(value.terminalStates);

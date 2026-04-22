@@ -32,10 +32,10 @@ import {
   type PlaymimiSkillsPackage,
 } from '@/lib/agent/skill';
 import {
+  getSandboxRuntimeRoot,
   getSandboxWorkspaceDirectoryPath,
   getSandboxWorkspaceFilePath,
   getSandboxWorkspaceParentDirectoryPath,
-  getSandboxWorkspaceRoot,
   isSandboxPathWithinWorkspace,
 } from '../paths';
 import type {
@@ -44,10 +44,11 @@ import type {
   SandboxCommandResult,
   SandboxExecCommand,
   SandboxProviderFileEntry,
+  SandboxPreviewUrl,
   SandboxProvider,
+  SandboxRuntimeWorkspace,
   SandboxWorkspaceFile,
   SandboxWorkingCopyBinding,
-  SandboxWorkspace,
   UpstashBoxHandle,
 } from '../types';
 
@@ -246,7 +247,7 @@ export class UpstashBoxProvider implements SandboxProvider {
   }
 
   async materializeWorkspace(binding: SandboxWorkingCopyBinding, files: SandboxWorkspaceFile[]): Promise<void> {
-    const workspaceRoot = getSandboxWorkspaceRoot(binding.workspace);
+    const workspaceRoot = getSandboxRuntimeRoot(binding.workspace);
     const box = await this.getBoxHandle();
 
     await this.ensureDirectories(box, [workspaceRoot, ...files.map(file => getSandboxWorkspaceParentDirectoryPath(binding.workspace, file.path))]);
@@ -259,7 +260,7 @@ export class UpstashBoxProvider implements SandboxProvider {
     );
   }
 
-  async writeFile(workspace: SandboxWorkspace, filePath: string, content: string): Promise<void> {
+  async writeFile(workspace: SandboxRuntimeWorkspace, filePath: string, content: string): Promise<void> {
     const box = await this.getBoxHandle();
     const absolutePath = getSandboxWorkspaceFilePath(workspace, filePath);
 
@@ -267,12 +268,12 @@ export class UpstashBoxProvider implements SandboxProvider {
     await box.files.write({ path: absolutePath, content });
   }
 
-  async readFile(workspace: SandboxWorkspace, filePath: string): Promise<string> {
+  async readFile(workspace: SandboxRuntimeWorkspace, filePath: string): Promise<string> {
     const box = await this.getBoxHandle();
     return box.files.read(getSandboxWorkspaceFilePath(workspace, filePath));
   }
 
-  async listFiles(workspace: SandboxWorkspace, directory = '.'): Promise<SandboxProviderFileEntry[]> {
+  async listFiles(workspace: SandboxRuntimeWorkspace, directory = '.'): Promise<SandboxProviderFileEntry[]> {
     const box = await this.getBoxHandle();
     const entries = await box.files.list(getSandboxWorkspaceDirectoryPath(workspace, directory));
 
@@ -294,11 +295,11 @@ export class UpstashBoxProvider implements SandboxProvider {
     });
   }
 
-  async execCommand(workspace: SandboxWorkspace, command: SandboxExecCommand): Promise<SandboxCommandResult> {
+  async execCommand(workspace: SandboxRuntimeWorkspace, command: SandboxExecCommand): Promise<SandboxCommandResult> {
     const box = await this.getBoxHandle();
     const cwd = command.cwd
       ? getSandboxWorkspaceDirectoryPath(workspace, command.cwd)
-      : getSandboxWorkspaceRoot(workspace);
+      : getSandboxRuntimeRoot(workspace);
 
     if (!isSandboxPathWithinWorkspace(workspace, cwd)) {
       throw new Error(`Sandbox command cwd escapes workspace root: ${cwd}`);
@@ -319,6 +320,30 @@ export class UpstashBoxProvider implements SandboxProvider {
     }
 
     return normalizeStreamRunResult(run);
+  }
+
+  async getPreviewUrl(port: number): Promise<SandboxPreviewUrl> {
+    if (!Number.isInteger(port) || port <= 0) {
+      throw new Error(`Invalid preview port: ${port}`);
+    }
+
+    const box = await this.getBoxHandle();
+    const preview = await (box as unknown as {
+      getPreviewUrl: (previewPort: number) => Promise<{
+        url: string;
+        token?: string;
+        username?: string;
+        password?: string;
+      }>;
+    }).getPreviewUrl(port);
+
+    return {
+      port,
+      url: preview.url,
+      token: preview.token ?? null,
+      username: preview.username ?? null,
+      password: preview.password ?? null,
+    };
   }
 
   private async ensureDirectories(box: UpstashBoxHandle, directories: string[]): Promise<void> {

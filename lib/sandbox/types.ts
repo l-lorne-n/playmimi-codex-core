@@ -14,9 +14,17 @@ export interface SandboxWorkspace {
   workspaceVersion: number | string;
 }
 
+export interface SandboxHistoricalPreviewWorkspace {
+  projectId: string;
+  sessionId: string;
+  projectVersion: number | string;
+}
+
+export type SandboxRuntimeWorkspace = SandboxWorkspace | SandboxHistoricalPreviewWorkspace;
+
 export interface SandboxWorkingCopyBinding {
   durableProject: SandboxDurableProjectVersion;
-  workspace: SandboxWorkspace;
+  workspace: SandboxRuntimeWorkspace;
 }
 
 export interface SandboxWorkspaceFile {
@@ -78,6 +86,14 @@ export interface SandboxProviderFileEntry {
   modifiedAt?: string;
 }
 
+export interface SandboxPreviewUrl {
+  port: number;
+  url: string;
+  token?: string | null;
+  username?: string | null;
+  password?: string | null;
+}
+
 export interface SandboxProvider {
   readonly name: SandboxProviderName;
 
@@ -89,8 +105,9 @@ export interface SandboxProvider {
   connect(): Promise<UpstashBoxHandle>;
   getBoxHandle(): Promise<UpstashBoxHandle>;
   materializeWorkspace(binding: SandboxWorkingCopyBinding, files: SandboxWorkspaceFile[]): Promise<void>;
-  writeFile(workspace: SandboxWorkspace, filePath: string, content: string): Promise<void>;
-  readFile(workspace: SandboxWorkspace, filePath: string): Promise<string>;
-  listFiles(workspace: SandboxWorkspace, directory?: string): Promise<SandboxProviderFileEntry[]>;
-  execCommand(workspace: SandboxWorkspace, command: SandboxExecCommand): Promise<SandboxCommandResult>;
+  writeFile(workspace: SandboxRuntimeWorkspace, filePath: string, content: string): Promise<void>;
+  readFile(workspace: SandboxRuntimeWorkspace, filePath: string): Promise<string>;
+  listFiles(workspace: SandboxRuntimeWorkspace, directory?: string): Promise<SandboxProviderFileEntry[]>;
+  execCommand(workspace: SandboxRuntimeWorkspace, command: SandboxExecCommand): Promise<SandboxCommandResult>;
+  getPreviewUrl(port: number): Promise<SandboxPreviewUrl>;
 }

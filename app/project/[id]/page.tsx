@@ -96,11 +96,11 @@ interface GameFiles {
   html?: string;
   css?: string;
   js?: string;
-  // React files (Sandpack uses .js extension)
+    // React files (preview runtime still accepts .js entry points)
   'App.js'?: string;
   // TypeScript React files
   'App.tsx'?: string;
-  // Package.json for Sandpack dependencies
+    // Package.json for preview runtime dependencies
   'package.json'?: string;
   [key: string]: string | undefined;
 }
@@ -113,6 +113,21 @@ interface SidebarProject {
 interface CodexApplyState {
   level: 'info' | 'success' | 'error';
   message: string;
+}
+
+interface ProjectCodexPreviewSession {
+  sessionId: string;
+  sessionStatus: 'provisioning' | 'ready' | 'busy' | 'checkpointing' | 'failed' | 'terminated';
+  latestTurn: {
+    id: string;
+    state: CodexAcceptedTurnHandle['state'];
+  } | null;
+}
+
+interface ProjectRoutePayload {
+  project: Project;
+  messages?: Message[];
+  codexPreviewSession?: ProjectCodexPreviewSession | null;
 }
 
 export default function ProjectEditorPage({
@@ -146,6 +161,7 @@ export default function ProjectEditorPage({
   const [selectedModel, setSelectedModel] = useState<AnyModelId>(DEFAULT_MODEL);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [mobileTab, setMobileTab] = useState<'chat' | 'prompts' | 'assets' | 'versions' | 'preview'>('chat');
+  const [isDesktopViewport, setIsDesktopViewport] = useState<boolean | null>(null);
   const [previewingVersion, setPreviewingVersion] = useState<number | null>(null);
   const [activeTab, setActiveTab] = useState<TabId>('chat');
   const [projectsDrawerOpen, setProjectsDrawerOpen] = useState(false);
@@ -156,8 +172,7 @@ export default function ProjectEditorPage({
   const hasFetchedBalanceRef = useRef(false);
   const [tokenReady, setTokenReady] = useState(false);
   const [cooldownSeconds, setCooldownSeconds] = useState(0);
-  // Sandpack 控制台错误
-  const [consoleErrors, setConsoleErrors] = useState<string[]>([]);
+  // 预览控制台错误
   // TypeScript type check diagnostics
   const [tscDiagnostics, setTscDiagnostics] = useState<TscDiagnostic[]>([]);
   const [isTscChecking, setIsTscChecking] = useState(false);
@@ -171,11 +186,23 @@ export default function ProjectEditorPage({
   const [isResizing, setIsResizing] = useState(false);
   const resizeContainerRef = useRef<HTMLDivElement>(null);
   const [activeCodexTurn, setActiveCodexTurn] = useState<CodexAcceptedTurnHandle | null>(null);
+  const [previewSessionId, setPreviewSessionId] = useState<string | null>(null);
   const [isApplyingCodexTurn, setIsApplyingCodexTurn] = useState(false);
   const [codexApplyState, setCodexApplyState] = useState<CodexApplyState | null>(null);
 
   // 检查是否有文件
   const hasFiles = !!(gameFiles.html || gameFiles.css || gameFiles.js || gameFiles['App.js'] || gameFiles['App.tsx']);
+  const shouldRenderMobilePreview = isDesktopViewport === false && mobileTab === 'preview' && !isFullscreen;
+  const shouldRenderDesktopPreview = isDesktopViewport === true && showPreview && hasFiles && !isStreaming && !isFullscreen;
+  const sharedPreviewProps = {
+    isUpdating: isUpdatingPreview,
+    sessionId: previewSessionId,
+    previewVersion: previewingVersion,
+    projectTitle: project?.title,
+    showReturnToLive: previewingVersion !== null,
+    onReturnToLive: handleExitPreview,
+    tscDiagnostics,
+  };
 
   const handleChatEngineChange = useCallback((nextEngine: 'legacy' | 'codex') => {
     const params = new URLSearchParams(searchParams.toString());
@@ -193,6 +220,7 @@ export default function ProjectEditorPage({
 
   const handleCodexTurnAccepted = useCallback((turn: CodexAcceptedTurnHandle) => {
     setActiveCodexTurn(turn);
+    setPreviewSessionId(turn.sessionId);
     setCodexApplyState({
       level: 'info',
       message: 'Codex turn accepted. Apply commits durable project changes only when a promotable checkpoint exists.',
@@ -272,9 +300,19 @@ export default function ProjectEditorPage({
         return;
       }
 
-      const data = await res.json();
+      const data = await res.json() as ProjectRoutePayload;
       setProject(data.project);
       setMessages(data.messages || []);
+
+      const restoredCodexSession = data.codexPreviewSession ?? null;
+      setPreviewSessionId(restoredCodexSession?.sessionId ?? null);
+      setActiveCodexTurn(restoredCodexSession?.latestTurn
+        ? {
+          sessionId: restoredCodexSession.sessionId,
+          turnId: restoredCodexSession.latestTurn.id,
+          state: restoredCodexSession.latestTurn.state,
+        }
+        : null);
 
       // Sync selected model from project
       if (data.project.selectedModel) {
@@ -434,7 +472,7 @@ export default function ProjectEditorPage({
             .then(content => { if (content) files['App.tsx'] = replaceAssetPaths(content); })
         );
       }
-      // Load package.json (for Sandpack dependencies)
+      // Load package.json (for preview runtime dependencies)
       if (fileMap['package.json']) {
         fetchPromises.push(
           fetch(fileMap['package.json'])
@@ -477,7 +515,7 @@ export default function ProjectEditorPage({
       console.log('[loadGameFiles] fileMap from API:', Object.keys(fileMap));
       console.log('[loadGameFiles] files loaded:', Object.keys(files));
 
-      // 注入 shared_token 到 JS 代码中（Sandpack iframe 有独立的 localStorage）
+      // 注入 shared_token 到预览代码中（iframe 有独立的 localStorage）
       const sharedToken = getStoredToken();
       console.log('[loadGameFiles] sharedToken:', sharedToken ? 'exists' : 'null', 'files.js:', !!files.js, 'files.App.js:', !!files['App.js']);
 
@@ -566,6 +604,23 @@ if (typeof localStorage !== 'undefined') {
   useEffect(() => {
     if (activeTab === 'code' && !codeTabMounted) setCodeTabMounted(true);
   }, [activeTab, codeTabMounted]);
+
+  useEffect(() => {
+    const mediaQuery = window.matchMedia('(min-width: 768px)');
+    const updateViewport = () => {
+      setIsDesktopViewport(mediaQuery.matches);
+    };
+
+    updateViewport();
+
+    if (typeof mediaQuery.addEventListener === 'function') {
+      mediaQuery.addEventListener('change', updateViewport);
+      return () => mediaQuery.removeEventListener('change', updateViewport);
+    }
+
+    mediaQuery.addListener(updateViewport);
+    return () => mediaQuery.removeListener(updateViewport);
+  }, []);
 
   // 整理提示词：切换到 chat tab 并发送指令
   function handleOrganizePrompts() {
@@ -1163,7 +1218,7 @@ if (typeof localStorage !== 'undefined') {
                     </div>
                   </div>
                   {activeCodexTurn && (
-                    <Button size="sm" className="h-7 px-2 text-xs" onClick={handleApplyCodexTurn} disabled={isApplyingCodexTurn}>
+                    <Button size="sm" className="h-7 px-2 text-xs" onClick={handleApplyCodexTurn} disabled={isApplyingCodexTurn || previewingVersion !== null}>
                       {isApplyingCodexTurn ? 'Applying…' : 'Apply'}
                     </Button>
                   )}
@@ -1270,7 +1325,7 @@ if (typeof localStorage !== 'undefined') {
               onCooldownEnd={() => setCooldownSeconds(0)}
               currentVersion={project?.currentVersion}
               onRestore={handleRestore}
-              consoleErrors={consoleErrors}
+                consoleErrors={[]}
               externalMessage={externalMessage}
               onExternalMessageSent={() => setExternalMessage(null)}
               inputSlot={
@@ -1389,72 +1444,63 @@ if (typeof localStorage !== 'undefined') {
           </div>
 
           {/* 移动端预览 - 根据 tab 显示 */}
-          <div className={cn(
-            "md:hidden flex-1 flex flex-col min-h-0",
-            mobileTab === 'preview' ? 'flex' : 'hidden'
-          )}>
-            {hasFiles ? (
-              <>
-                {previewingVersion !== null ? (
-                  <div className="h-10 border-b border-border flex items-center justify-between px-3 bg-amber-50 dark:bg-amber-950">
-                    <div className="flex items-center gap-2 text-xs font-medium text-amber-800 dark:text-amber-200">
-                      <Eye className="h-3.5 w-3.5" />
-                      <span>{t('common.previewingVersion', { version: previewingVersion })}</span>
+          {shouldRenderMobilePreview && (
+            <div className="flex-1 flex flex-col min-h-0">
+              {hasFiles ? (
+                <>
+                  {previewingVersion !== null ? (
+                    <div className="h-10 border-b border-border flex items-center justify-between px-3 bg-amber-50 dark:bg-amber-950">
+                      <div className="flex items-center gap-2 text-xs font-medium text-amber-800 dark:text-amber-200">
+                        <Eye className="h-3.5 w-3.5" />
+                        <span>{t('common.previewingVersion', { version: previewingVersion })}</span>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="h-6 text-[11px] px-2 border-amber-300 dark:border-amber-700"
+                          onClick={() => handleRestore(previewingVersion)}
+                        >
+                          {t('common.restoreVersion')}
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="h-6 text-[11px] px-2"
+                          onClick={handleExitPreview}
+                        >
+                          {t('common.backToCurrent')}
+                        </Button>
+                      </div>
                     </div>
-                    <div className="flex items-center gap-1.5">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className="h-6 text-[11px] px-2 border-amber-300 dark:border-amber-700"
-                        onClick={() => handleRestore(previewingVersion)}
-                      >
-                        {t('common.restoreVersion')}
-                      </Button>
+                  ) : (
+                    <div className="h-10 border-b border-border flex items-center justify-end px-3 bg-muted">
                       <Button
                         variant="ghost"
                         size="sm"
-                        className="h-6 text-[11px] px-2"
-                        onClick={handleExitPreview}
+                        onClick={() => setIsFullscreen(true)}
+                        className="h-9 w-9 p-0 text-muted-foreground hover:text-foreground"
+                        title="Fullscreen"
                       >
-                        {t('common.backToCurrent')}
+                        <Maximize2 className="h-4 w-4" />
                       </Button>
                     </div>
-                  </div>
-                ) : (
-                  <div className="h-10 border-b border-border flex items-center justify-end px-3 bg-muted">
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => setIsFullscreen(true)}
-                      className="h-9 w-9 p-0 text-muted-foreground hover:text-foreground"
-                      title="Fullscreen"
-                    >
-                      <Maximize2 className="h-4 w-4" />
-                    </Button>
-                  </div>
-                )}
-                <GamePreview
-                  files={gameFiles}
-                  isUpdating={isUpdatingPreview}
-                  className="flex-1 min-h-0"
-                  showDownload
-                  projectTitle={project?.title}
-                  onConsoleErrors={setConsoleErrors}
-                  tscDiagnostics={tscDiagnostics}
-                />
-              </>
-            ) : (
-              <div className="flex-1 flex items-center justify-center text-muted-foreground">
-                {t('project.noPreview')}
-              </div>
-            )}
-          </div>
+                  )}
+                  <GamePreview {...sharedPreviewProps} className="flex-1 min-h-0" />
+                </>
+              ) : (
+                <div className="flex-1 flex items-center justify-center text-muted-foreground">
+                  {t('project.noPreview')}
+                </div>
+              )}
+            </div>
+          )}
 
           {/* 桌面端游戏预览 - 只在有文件、showPreview 且不在流式对话时显示 */}
-          {showPreview && hasFiles && !isStreaming && (
+          {shouldRenderDesktopPreview && (
             <div
               className={cn(
-                "hidden md:flex flex-col min-h-0 relative",
+                "flex flex-col min-h-0 relative",
                 !isResizing && "transition-all duration-300"
               )}
               style={{ width: `${previewWidth}%` }}
@@ -1520,15 +1566,7 @@ if (typeof localStorage !== 'undefined') {
                 </div>
               )}
               <div className="flex-1 min-h-0 border-l border-border">
-                <GamePreview
-                  files={gameFiles}
-                  isUpdating={isUpdatingPreview}
-                  className="h-full"
-                  showDownload
-                  projectTitle={project?.title}
-                  onConsoleErrors={setConsoleErrors}
-                  tscDiagnostics={tscDiagnostics}
-                />
+                <GamePreview {...sharedPreviewProps} className="h-full" />
               </div>
             </div>
           )}
@@ -1610,15 +1648,7 @@ if (typeof localStorage !== 'undefined') {
           </div>
           {/* 全屏预览 */}
           <div className="pt-12 h-full">
-            <GamePreview
-              files={gameFiles}
-              isUpdating={isUpdatingPreview}
-              className="h-full"
-              showDownload
-              projectTitle={project?.title}
-              onConsoleErrors={setConsoleErrors}
-              tscDiagnostics={tscDiagnostics}
-            />
+            <GamePreview {...sharedPreviewProps} className="h-full" />
           </div>
         </div>
       )}

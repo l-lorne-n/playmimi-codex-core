@@ -1,8 +1,8 @@
 /**
- * Safe-preview rule:
- * project preview reads only durable committed versions — either the current
- * committed project version or an explicitly selected restore snapshot.
- * It must never read sandbox / Box workspace head directly.
+ * Historical preview reads only durable committed versions — either the
+ * current durable head or an explicitly selected restore snapshot.
+ * Live Box workspace preview, when available elsewhere, must not mutate or
+ * replace this durable history selector.
  */
 export function resolveDurableProjectVersion(input: {
   currentVersion: number;

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { db, projects, messages, aiSessionTurns } from '@/lib/db';
 import { eq, and, isNull, asc } from 'drizzle-orm';
 import { getUserRole, isMaintainerOrAbove } from '@/lib/auth';
+import { createAiSessionService } from '@/lib/ai-sessions';
 import { buildCodexPseudoTranscript } from '@/lib/ai-sessions/codex-pseudo-stream';
 
 // 获取单个项目详情
@@ -41,6 +42,19 @@ export async function GET(
     orderBy: [asc(aiSessionTurns.createdAt)],
   });
 
+  const aiSessions = createAiSessionService();
+  const projectSessions = await aiSessions.listProjectSessions(id);
+  const activeCodexSession = projectSessions.find((session) => (
+    session.ownerId === userId
+    && session.terminatedAt === null
+    && session.status !== 'terminated'
+    && session.status !== 'failed'
+    && session.status !== 'checkpointing'
+  )) ?? null;
+  const latestActiveCodexTurn = activeCodexSession
+    ? [...codexTurns].reverse().find((turn) => turn.sessionId === activeCodexSession.id) ?? null
+    : null;
+
   const codexMessages = codexTurns
     .map((turn) => ({
       id: `codex-turn-${turn.id}`,
@@ -79,6 +93,18 @@ export async function GET(
   return NextResponse.json({
     project,
     messages: mergedMessages,
+    codexPreviewSession: activeCodexSession
+      ? {
+        sessionId: activeCodexSession.id,
+        sessionStatus: activeCodexSession.status,
+        latestTurn: latestActiveCodexTurn
+          ? {
+            id: latestActiveCodexTurn.id,
+            state: latestActiveCodexTurn.status,
+          }
+          : null,
+      }
+      : null,
   });
 }
 

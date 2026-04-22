@@ -112,6 +112,33 @@ export interface ApplyAiSessionCheckpointResult {
   diff: WorkspaceDiffSummary;
 }
 
+export type AiSessionPreviewTarget = 'live' | 'history';
+
+export interface AiSessionPreviewResult {
+  session: AiSessionRecord;
+  target: AiSessionPreviewTarget;
+  readonly: boolean;
+  requestedVersion: number | null;
+  durableProjectVersion: number;
+  workspaceRoot: string;
+  previewPort: number;
+  previewUrl: string;
+  healthUrl: string;
+  runtime: {
+    supervisorPort: number;
+    status: 'starting' | 'ready' | 'failed';
+    childPid: number | null;
+    startedAt: string | null;
+    manifestHash: string | null;
+    installStatus: 'skipped' | 'ran';
+    installReason: string;
+    command: string[];
+    strategy: 'package-dev' | 'next-dev' | 'vite-dev' | 'static-http-server';
+    logPath: string;
+    error: string | null;
+  };
+}
+
 export interface AiSessionEventRecord {
   id: string;
   sessionId: string;

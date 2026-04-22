@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useRef, use } from 'react';
+import { useCallback, useEffect, useState, useRef, use } from 'react';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
@@ -14,21 +14,9 @@ import {
   PopoverTrigger,
 } from '@/components/ui/popover';
 import { ArrowLeft, Maximize2, X, ThumbsUp, MessageSquare, Check, GitFork } from 'lucide-react';
-import { getStoredToken, fetchAndStorePlayerToken, normalizePlaykitUrl } from '@/lib/playkit/auth';
-import { buildLocalStorageSyncScript, buildLocalStorageRestoreScript } from '@/lib/game-save/injection';
-import { buildIDBRestoreScript, buildIDBSyncScript } from '@/lib/game-save/idb-injection';
 import { useGameSaveSync } from '@/lib/game-save/use-game-save-sync';
-import { useUser, useAuth } from '@clerk/nextjs';
+import { useUser } from '@clerk/nextjs';
 import { LoginForm } from '@/components/auth/login-form';
-
-interface GameFiles {
-  html?: string;
-  css?: string;
-  js?: string;
-  // React files (Sandpack uses .js extension)
-  'App.js'?: string;
-  [key: string]: string | undefined;
-}
 
 interface Game {
   id: string;
@@ -48,9 +36,8 @@ export default function PlayPage({
   const router = useRouter();
   const t = useTranslations();
   const { isSignedIn, isLoaded } = useUser();
-  const { getToken } = useAuth();
   const [game, setGame] = useState<Game | null>(null);
-  const [gameFiles, setGameFiles] = useState<GameFiles>({});
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -61,74 +48,12 @@ export default function PlayPage({
   const [feedbackText, setFeedbackText] = useState('');
   const [feedbackSubmitted, setFeedbackSubmitted] = useState(false);
   const [isRemixing, setIsRemixing] = useState(false);
-  const [tokenReady, setTokenReady] = useState(false);
   const [showLoginOverlay, setShowLoginOverlay] = useState(false);
   const hasRecordedView = useRef(false);
   const hasRecordedPlay = useRef(false);
-  const hasFetchedTokenRef = useRef(false);
 
   // 游戏存档同步：监听 iframe postMessage，存储到宿主 localStorage
-  const { getSavedData, getIDBSavedData } = useGameSaveSync({ id });
-
-  // 获取 PlayKit token（如果用户已登录）
-  useEffect(() => {
-    async function initToken() {
-      // 未登录用户直接标记 ready
-      if (!isLoaded) return;
-      if (!isSignedIn) {
-        setTokenReady(true);
-        return;
-      }
-
-      // 检查是否已有 token
-      const existingToken = getStoredToken();
-      if (existingToken) {
-        setTokenReady(true);
-        return;
-      }
-
-      // 防止重复获取（StrictMode 可能触发两次）
-      if (hasFetchedTokenRef.current) {
-        console.log('[PlayPage] Fetch already in progress, polling for token');
-        // 轮询等待 token 存储完成
-        const checkToken = setInterval(() => {
-          const token = getStoredToken();
-          if (token) {
-            console.log('[PlayPage] Token now available');
-            clearInterval(checkToken);
-            setTokenReady(true);
-          }
-        }, 100);
-        // 最多等待 10 秒
-        setTimeout(() => {
-          clearInterval(checkToken);
-          console.log('[PlayPage] Timeout waiting for token');
-          setTokenReady(true);
-        }, 10000);
-        return;
-      }
-      hasFetchedTokenRef.current = true;
-
-      // 获取新 token
-      try {
-        const clerkToken = await getToken();
-        if (clerkToken) {
-          await fetchAndStorePlayerToken(clerkToken);
-        }
-        setTokenReady(true);
-      } catch (err) {
-        console.error('[PlayPage] Failed to fetch token:', err);
-      }
-    }
-    initToken();
-  }, [isLoaded, isSignedIn, getToken]);
-
-  // 等待 token 准备好后再加载游戏
-  useEffect(() => {
-    if (tokenReady) {
-      loadGame();
-    }
-  }, [id, tokenReady]);
+  useGameSaveSync({ id });
 
   // 未登录且游戏启用了 AI 功能时，显示登录遮罩（阻止 SDK 触发 device-auth）
   useEffect(() => {
@@ -139,7 +64,7 @@ export default function PlayPage({
 
   // 记录游玩次数（当游戏文件加载完成时）
   useEffect(() => {
-    if (gameFiles.html && !hasRecordedPlay.current) {
+    if (previewUrl && !hasRecordedPlay.current) {
       hasRecordedPlay.current = true;
       fetch(`/api/games/${id}/stats`, {
         method: 'POST',
@@ -147,9 +72,9 @@ export default function PlayPage({
         body: JSON.stringify({ type: 'play' }),
       }).catch(console.error);
     }
-  }, [gameFiles, id]);
+  }, [previewUrl, id]);
 
-  async function loadGame() {
+  const loadGame = useCallback(async () => {
     setIsLoading(true);
     try {
       // 获取游戏信息（公开 API）
@@ -176,150 +101,18 @@ export default function PlayPage({
         }).catch(console.error);
       }
 
-      // 加载游戏文件
-      if (data.game.currentVersion > 0) {
-        await loadGameFiles(data.game.id, data.game.currentVersion, data.files);
-      }
+      setPreviewUrl(data.files?.['index.html'] ?? null);
     } catch (err) {
       console.error('Failed to load game:', err);
       setError(t('play.loadFailed'));
     } finally {
       setIsLoading(false);
     }
-  }
+  }, [id, t]);
 
-  async function loadGameFiles(
-    gameId: string,
-    version: number,
-    fileMap: Record<string, string>
-  ) {
-    // 构建资源路径到 URL 的映射（排除代码文件）
-    const assetUrlMap: Record<string, string> = {};
-    const codeFiles = ['index.html', 'style.css', 'styles.css', 'script.js', 'App.js'];
-    for (const [path, url] of Object.entries(fileMap)) {
-      // 排除主要代码文件和所有 JS 文件，其他都是资源
-      if (!codeFiles.includes(path) && !path.endsWith('.js')) {
-        assetUrlMap[path] = url;
-      }
-    }
-
-    // 替换代码中的资源路径为实际 URL，并规范化 PlayKit URL
-    function replaceAssetPaths(content: string): string {
-      let result = content;
-      for (const [path, url] of Object.entries(assetUrlMap)) {
-        const escapedPath = path.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-        result = result.replace(new RegExp(`(src=["'])${escapedPath}(["'])`, 'g'), `$1${url}$2`);
-        result = result.replace(new RegExp(`url\\(["']?${escapedPath}["']?\\)`, 'g'), `url("${url}")`);
-        result = result.replace(new RegExp(`(["'])${escapedPath}\\1`, 'g'), `$1${url}$1`);
-      }
-      // 根据环境规范化 PlayKit API URL
-      return normalizePlaykitUrl(result);
-    }
-
-    const files: GameFiles = {};
-    const fetchPromises: Promise<void>[] = [];
-
-    if (fileMap['index.html']) {
-      fetchPromises.push(
-        fetch(fileMap['index.html'])
-          .then(r => r.ok ? r.text() : null)
-          .then(content => { if (content) files.html = replaceAssetPaths(content); })
-      );
-    }
-    if (fileMap['style.css']) {
-      fetchPromises.push(
-        fetch(fileMap['style.css'])
-          .then(r => r.ok ? r.text() : null)
-          .then(content => { if (content) files.css = replaceAssetPaths(content); })
-      );
-    }
-    if (fileMap['script.js']) {
-      fetchPromises.push(
-        fetch(fileMap['script.js'])
-          .then(r => r.ok ? r.text() : null)
-          .then(content => { if (content) files.js = replaceAssetPaths(content); })
-      );
-    }
-
-    // Load React files
-    if (fileMap['App.js']) {
-      fetchPromises.push(
-        fetch(fileMap['App.js'])
-          .then(r => r.ok ? r.text() : null)
-          .then(content => { if (content) files['App.js'] = replaceAssetPaths(content); })
-      );
-    }
-    // Load styles.css for React projects
-    if (fileMap['styles.css']) {
-      fetchPromises.push(
-        fetch(fileMap['styles.css'])
-          .then(r => r.ok ? r.text() : null)
-          .then(content => { if (content) files.css = replaceAssetPaths(content); })
-      );
-    }
-    // Load other JS files (game/config.js, components, etc.)
-    for (const [path, url] of Object.entries(fileMap)) {
-      if (path.endsWith('.js') && !['script.js', 'App.js'].includes(path)) {
-        fetchPromises.push(
-          fetch(url)
-            .then(r => r.ok ? r.text() : null)
-            .then(content => { if (content) files[path] = replaceAssetPaths(content); })
-        );
-      }
-    }
-
-    await Promise.all(fetchPromises);
-
-    // 注入 shared_token 到 JS 代码中（Sandpack iframe 有独立的 localStorage）
-    const sharedToken = getStoredToken();
-    console.log('[PlayPage] sharedToken:', sharedToken ? 'exists' : 'null', 'files.js:', !!files.js, 'files[App.js]:', !!files['App.js']);
-
-    if (sharedToken) {
-      const tokenInjection = `// PlayKit Auth Token Injection
-if (typeof localStorage !== 'undefined') {
-  localStorage.setItem('shared_token', ${JSON.stringify(sharedToken)});
-}
-`;
-      // 注入到普通 JS 游戏
-      if (files.js) {
-        files.js = tokenInjection + files.js;
-        console.log('[PlayPage] Token injected to script.js');
-      }
-      // 注入到 React 游戏
-      if (files['App.js']) {
-        files['App.js'] = tokenInjection + files['App.js'];
-        console.log('[PlayPage] Token injected to App.js');
-      }
-    } else if (files.js || files['App.js']) {
-      console.warn('[PlayPage] No token available for injection');
-    }
-
-    // 注入游戏存档恢复 + 同步轮询脚本（localStorage）
-    const savedData = getSavedData();
-    const restoreScript = buildLocalStorageRestoreScript(savedData);
-    const syncScript = buildLocalStorageSyncScript();
-
-    if (files.js) {
-      files.js = restoreScript + syncScript + files.js;
-    }
-    if (files['App.js']) {
-      files['App.js'] = restoreScript + syncScript + files['App.js'];
-    }
-
-    // 注入 IndexedDB 恢复 + 同步轮询脚本
-    const idbSavedData = await getIDBSavedData();
-    const idbRestoreScript = buildIDBRestoreScript(idbSavedData);
-    const idbSyncScript = buildIDBSyncScript();
-
-    if (files.js) {
-      files.js = idbRestoreScript + idbSyncScript + files.js;
-    }
-    if (files['App.js']) {
-      files['App.js'] = idbRestoreScript + idbSyncScript + files['App.js'];
-    }
-
-    setGameFiles(files);
-  }
+  useEffect(() => {
+    void loadGame();
+  }, [loadGame]);
 
   // 处理点赞
   async function handleLike() {
@@ -577,9 +370,9 @@ if (typeof localStorage !== 'undefined') {
       {/* 游戏区域 */}
       <div className="flex-1 min-h-0">
         <GamePreview
-          files={gameFiles}
+          previewUrl={previewUrl}
+          projectTitle={game?.title}
           className="h-full"
-          showConsole={false}
         />
       </div>
 
@@ -612,9 +405,9 @@ if (typeof localStorage !== 'undefined') {
           </div>
           <div className="pt-12 h-full">
             <GamePreview
-              files={gameFiles}
+              previewUrl={previewUrl}
+              projectTitle={game?.title}
               className="h-full"
-              showConsole={false}
             />
           </div>
         </div>

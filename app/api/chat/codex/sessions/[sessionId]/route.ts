@@ -5,6 +5,7 @@ import { buildCodexRuntimeModelSelection } from '@/lib/ai-sessions/service';
 import {
   CODEX_CHAT_LIFECYCLE,
   CODEX_ENGINE_CAPABILITIES,
+  buildCodexSessionPreviewPath,
   buildCodexSessionResumePath,
   buildCodexTurnReferences,
 } from '@/lib/chat-engine-contract';
@@ -54,6 +55,10 @@ export async function GET(
       workspaceVersion: session.activeWorkspaceVersion,
       latestWorkspaceVersion: session.latestWorkspaceVersion,
       resumePath: session.codexResumePath ?? buildCodexSessionResumePath(session.id),
+      preview: {
+        livePath: buildCodexSessionPreviewPath(session.id),
+        historicalPathTemplate: `${buildCodexSessionPreviewPath(session.id)}?version={version}`,
+      },
     },
     latestTurn: latestTurn
       ? {

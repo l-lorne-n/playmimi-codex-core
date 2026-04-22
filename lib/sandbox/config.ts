@@ -8,6 +8,8 @@ const DEFAULT_CODEX_RUNTIME_INSTALL_DIR = '/workspace/home/playmimi/.codex-runti
 const DEFAULT_CODEX_RUNTIME_BINARY_NAME = 'codex';
 const DEFAULT_CODEX_APP_SERVER_COMMAND = 'codex';
 const DEFAULT_CODEX_APP_SERVER_ARGS = ['app-server'];
+const DEFAULT_SANDBOX_LIVE_PREVIEW_PORT_BASE = 3200;
+const DEFAULT_SANDBOX_HISTORY_PREVIEW_PORT_BASE = 4200;
 
 function readEnv(name: string): string | null {
   const value = process.env[name]?.trim();
@@ -101,6 +103,16 @@ export function getCodexAppServerModel(): string {
 
 export function getCodexAppServerSandboxMode(): string {
   return readEnv('CODEX_APP_SERVER_SANDBOX') ?? 'danger-full-access';
+}
+
+export function getSandboxLivePreviewPortBase(): number {
+  const value = Number(readEnv('SANDBOX_LIVE_PREVIEW_PORT_BASE'));
+  return Number.isInteger(value) && value > 0 ? value : DEFAULT_SANDBOX_LIVE_PREVIEW_PORT_BASE;
+}
+
+export function getSandboxHistoryPreviewPortBase(): number {
+  const value = Number(readEnv('SANDBOX_HISTORY_PREVIEW_PORT_BASE'));
+  return Number.isInteger(value) && value > 0 ? value : DEFAULT_SANDBOX_HISTORY_PREVIEW_PORT_BASE;
 }
 
 export function isUpstashBoxConfigured(): boolean {

@@ -15,6 +15,11 @@ import {
   submitCodexAppServerDaemonTurn,
 } from '@/lib/ai-sessions/app-server-daemon';
 import {
+  ensureAiSessionHistoricalPreview,
+  ensureAiSessionLivePreview,
+  PreviewRuntimeError,
+} from '@/lib/ai-sessions/preview-runtime';
+import {
   collectAgentMessageText,
   createExternalAuthLoginMessage,
   createInitializeMessages,
@@ -34,6 +39,7 @@ import type {
   ApplyAiSessionCheckpointResult,
   AiSessionCheckpointRecord,
   AiSessionEventRecord,
+  AiSessionPreviewResult,
   AiSessionRecord,
   AiSessionRepository,
   AiSessionTurnRecord,
@@ -313,11 +319,11 @@ function buildCheckpointNoopReason(turn: AiSessionTurnRecord, diff: WorkspaceDif
     return `Turn ended as ${turn.status}. Turn completion alone never promotes Box state, and this turn has no promotable durable workspace output.`;
   }
 
-  return `No promotable workspace changes were detected between durable project version ${durableProjectVersion} and workspace version ${turn.workspaceVersion}. Checked ${diff.editablePaths.length} editable path(s); project.currentVersion remains unchanged until a future explicit apply produces a real diff.`;
+  return `No promotable workspace source changes were detected between durable project version ${durableProjectVersion} and workspace version ${turn.workspaceVersion}. Checked ${diff.entries.length} source path(s); project.currentVersion remains unchanged until a future explicit apply produces a real durable snapshot.`;
 }
 
 function buildCheckpointAppliedReason(diff: WorkspaceDiffSummary, targetProjectVersion: number): string {
-  return `Promoted ${diff.changedPathCount} changed workspace path(s) into durable project version ${targetProjectVersion} via explicit apply. Preview can now safely read the newly committed durable version.`;
+  return `Created durable project version ${targetProjectVersion} from ${diff.entries.length} workspace source path(s), with ${diff.changedPathCount} path change(s) relative to the previous durable head. Historical preview can now read the newly committed durable snapshot.`;
 }
 
 function mergeTurnPayload(turn: AiSessionTurnRecord, updates: Record<string, unknown>): Record<string, unknown> {
@@ -683,6 +689,47 @@ export function createAiSessionService(repository: AiSessionRepository = new Dri
     });
   }
 
+  async function ensureSessionWorkspace(sessionId: string): Promise<AiSessionRecord> {
+    const session = await getSession(sessionId);
+    if (!session) {
+      throw new Error(`AI session not found: ${sessionId}`);
+    }
+
+    const workspace = getSessionWorkspace(session);
+    const workspaceRoot = getSandboxWorkspaceRoot(workspace);
+
+    if (session.boxStatus === 'ready' && session.boxWorkingDirectory === workspaceRoot) {
+      return session;
+    }
+
+    return hydrateSessionWorkspace(session);
+  }
+
+  async function ensureSessionPreview(input: {
+    sessionId: string;
+    durableProjectVersion: number;
+    previewVersion?: number | null;
+  }): Promise<AiSessionPreviewResult> {
+    if (input.previewVersion == null) {
+      const session = await ensureSessionWorkspace(input.sessionId);
+      return ensureAiSessionLivePreview({
+        session,
+        durableProjectVersion: input.durableProjectVersion,
+      });
+    }
+
+    const session = await getSession(input.sessionId);
+    if (!session) {
+      throw new Error(`AI session not found: ${input.sessionId}`);
+    }
+
+    return ensureAiSessionHistoricalPreview({
+      session,
+      durableProjectVersion: input.durableProjectVersion,
+      previewVersion: input.previewVersion,
+    });
+  }
+
   async function submitCodexTurn(input: {
     sessionId: string;
     requestText: string;
@@ -976,7 +1023,7 @@ export function createAiSessionService(repository: AiSessionRepository = new Dri
     });
 
     if (workspaceBoundary.unsupportedPaths.length > 0) {
-      throw new ApplyCheckpointConflictError(`Apply is blocked because workspace version ${turn.workspaceVersion} contains unsupported non-durable paths (${workspaceBoundary.unsupportedPaths.join(', ')}). Phase-1 apply only promotes the durable editable path set and does not support creating new files or renaming paths.`);
+      throw new ApplyCheckpointConflictError(`Apply is blocked because workspace version ${turn.workspaceVersion} contains non-source files outside the durable source contract (${workspaceBoundary.unsupportedPaths.join(', ')}). Explicit apply only stores promotable workspace source files and always drops denylisted runtime/build artifacts.`);
     }
 
     const turnPhase = getTurnPhase(turn);
@@ -994,10 +1041,11 @@ export function createAiSessionService(repository: AiSessionRepository = new Dri
         requestedDurableProjectVersion: input.durableProjectVersion,
         lastCheckpointProjectVersion: session.lastCheckpointProjectVersion,
         boxRootPath: session.boxRootPath,
-        previewRule: 'durable-project-version-only',
-        editablePathConstraint: 'durable-project-version-file-set-plus-new-editable-workspace-files',
+        historicalPreviewRule: 'durable-history-reads-committed-project-versions-only',
+        applySnapshotRule: 'workspace-source-snapshot-to-new-durable-version',
+        editablePathConstraint: 'workspace-source-files-minus-runtime-artifacts',
         supportedWorkspaceMutations: 'modify-delete-create',
-        unsupportedWorkspaceMutations: 'rename-not-supported',
+        unsupportedWorkspaceMutations: 'non-source-files-rejected-runtime-artifacts-ignored',
         applyFreshnessRule: 'latest-completed-turn-and-current-workspace-version-only',
         turnCompletionDoesNotPromote: true,
       },
@@ -1080,7 +1128,6 @@ export function createAiSessionService(repository: AiSessionRepository = new Dri
       const targetProjectVersion = input.durableProjectVersion + 1;
         await promoteWorkspaceDiffToDurableVersion({
           projectId: session.projectId,
-          durableProjectVersion: input.durableProjectVersion,
           targetProjectVersion,
           workspace,
           diff,
@@ -1227,9 +1274,15 @@ export function createAiSessionService(repository: AiSessionRepository = new Dri
     listCheckpoints,
     appendEvent,
     listEvents,
+    ensureSessionWorkspace,
+    ensureSessionPreview,
     ensureCodexSessionRuntime,
     submitCodexTurn,
     syncCodexTurn,
     applyCheckpointForTurn,
   };
+}
+
+export function isPreviewRuntimeError(error: unknown): error is PreviewRuntimeError {
+  return error instanceof PreviewRuntimeError;
 }

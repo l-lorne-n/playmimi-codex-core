@@ -3,6 +3,8 @@ export { createAiSessionService } from '@/lib/ai-sessions/service';
 export type {
   ApplyAiSessionCheckpointInput,
   ApplyAiSessionCheckpointResult,
+  AiSessionPreviewResult,
+  AiSessionPreviewTarget,
   AiSessionCheckpointRecord,
   AiSessionEventRecord,
   AiSessionRecord,

@@ -10,7 +10,7 @@ interface UseGameSaveSyncOptions {
 }
 
 /**
- * 监听 Sandpack iframe 通过 postMessage 发送的 localStorage / IndexedDB 变化，
+ * 监听预览 iframe 通过 postMessage 发送的 localStorage / IndexedDB 变化，
  * 并将游戏存档数据存储到宿主页面。
  *
  * 返回 getSavedData() 和 getIDBSavedData() 方法，用于获取已保存的存档数据（供恢复注入使用）。

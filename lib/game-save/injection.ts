@@ -1,7 +1,7 @@
 import { LOCALSTORAGE_SYNC_MESSAGE_TYPE, SYSTEM_LOCALSTORAGE_KEYS } from './constants';
 
 /**
- * 生成 localStorage 轮询同步脚本，注入到 Sandpack iframe 内的游戏代码中。
+ * 生成 localStorage 轮询同步脚本，注入到预览 iframe 内的游戏代码中。
  * 每 3 秒对比 localStorage 快照，有变化则通过 postMessage 发送给宿主页面。
  */
 export function buildLocalStorageSyncScript(): string {

@@ -1,7 +1,12 @@
 import path from 'node:path';
 
 import { getSandboxWorkspaceBasePath } from './config';
-import type { SandboxDurableProjectVersion, SandboxWorkspace } from './types';
+import type {
+  SandboxDurableProjectVersion,
+  SandboxHistoricalPreviewWorkspace,
+  SandboxRuntimeWorkspace,
+  SandboxWorkspace,
+} from './types';
 
 const posixPath = path.posix;
 
@@ -43,10 +48,13 @@ export function getDurableProjectVersionPrefix(project: SandboxDurableProjectVer
   return `projects/${projectId}/v${version}`;
 }
 
-export function getSandboxWorkspaceRoot(workspace: SandboxWorkspace): string {
+export function isSandboxHistoricalPreviewWorkspace(workspace: SandboxRuntimeWorkspace): workspace is SandboxHistoricalPreviewWorkspace {
+  return 'projectVersion' in workspace;
+}
+
+export function getSandboxLiveWorkspaceRoot(workspace: Pick<SandboxWorkspace, 'projectId' | 'sessionId'>): string {
   const projectId = normalizeIdentifierSegment(workspace.projectId, 'project id');
   const sessionId = normalizeIdentifierSegment(workspace.sessionId, 'session id');
-  const workspaceVersion = normalizeIdentifierSegment(workspace.workspaceVersion, 'workspace version');
 
   return posixPath.join(
     getSandboxWorkspaceBasePath(),
@@ -54,8 +62,34 @@ export function getSandboxWorkspaceRoot(workspace: SandboxWorkspace): string {
     projectId,
     'sessions',
     sessionId,
-    'workspace-v' + workspaceVersion,
+    'live-workspace',
   );
+}
+
+export function getSandboxHistoricalPreviewRoot(workspace: SandboxHistoricalPreviewWorkspace): string {
+  const projectId = normalizeIdentifierSegment(workspace.projectId, 'project id');
+  const sessionId = normalizeIdentifierSegment(workspace.sessionId, 'session id');
+  const version = normalizeIdentifierSegment(workspace.projectVersion, 'project version');
+
+  return posixPath.join(
+    getSandboxWorkspaceBasePath(),
+    'projects',
+    projectId,
+    'sessions',
+    sessionId,
+    'history-preview',
+    `v${version}`,
+  );
+}
+
+export function getSandboxRuntimeRoot(workspace: SandboxRuntimeWorkspace): string {
+  return isSandboxHistoricalPreviewWorkspace(workspace)
+    ? getSandboxHistoricalPreviewRoot(workspace)
+    : getSandboxLiveWorkspaceRoot(workspace);
+}
+
+export function getSandboxWorkspaceRoot(workspace: SandboxWorkspace): string {
+  return getSandboxLiveWorkspaceRoot(workspace);
 }
 
 export function getSandboxSessionRoot(workspace: Pick<SandboxWorkspace, 'projectId' | 'sessionId'>): string {
@@ -71,30 +105,30 @@ export function getSandboxSessionRoot(workspace: Pick<SandboxWorkspace, 'project
   );
 }
 
-export function getSandboxWorkspaceFilePath(workspace: SandboxWorkspace, filePath: string): string {
-  return posixPath.join(getSandboxWorkspaceRoot(workspace), normalizeSandboxRelativePath(filePath));
+export function getSandboxWorkspaceFilePath(workspace: SandboxRuntimeWorkspace, filePath: string): string {
+  return posixPath.join(getSandboxRuntimeRoot(workspace), normalizeSandboxRelativePath(filePath));
 }
 
-export function getSandboxWorkspaceDirectoryPath(workspace: SandboxWorkspace, directory = '.'): string {
+export function getSandboxWorkspaceDirectoryPath(workspace: SandboxRuntimeWorkspace, directory = '.'): string {
   if (directory === '.' || directory.trim() === '') {
-    return getSandboxWorkspaceRoot(workspace);
+    return getSandboxRuntimeRoot(workspace);
   }
 
-  return posixPath.join(getSandboxWorkspaceRoot(workspace), normalizeSandboxRelativePath(directory));
+  return posixPath.join(getSandboxRuntimeRoot(workspace), normalizeSandboxRelativePath(directory));
 }
 
-export function getSandboxWorkspaceParentDirectoryPath(workspace: SandboxWorkspace, filePath: string): string {
+export function getSandboxWorkspaceParentDirectoryPath(workspace: SandboxRuntimeWorkspace, filePath: string): string {
   const parentDirectory = posixPath.dirname(normalizeSandboxRelativePath(filePath));
 
   if (parentDirectory === '.' || parentDirectory === '') {
-    return getSandboxWorkspaceRoot(workspace);
+    return getSandboxRuntimeRoot(workspace);
   }
 
   return getSandboxWorkspaceDirectoryPath(workspace, parentDirectory);
 }
 
-export function isSandboxPathWithinWorkspace(workspace: SandboxWorkspace, candidatePath: string): boolean {
-  const root = getSandboxWorkspaceRoot(workspace);
+export function isSandboxPathWithinWorkspace(workspace: SandboxRuntimeWorkspace, candidatePath: string): boolean {
+  const root = getSandboxRuntimeRoot(workspace);
   const resolved = posixPath.normalize(candidatePath.replace(/\\+/g, '/'));
   return resolved === root || resolved.startsWith(`${root}/`);
 }

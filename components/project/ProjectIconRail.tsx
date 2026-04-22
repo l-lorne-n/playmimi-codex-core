@@ -65,6 +65,7 @@ export function ProjectIconRail({ activeTab, onTabChange, onProjectsClick, class
             <Tooltip key={id}>
               <TooltipTrigger asChild>
                 <Button
+                  data-testid={`project-tab-${id}`}
                   variant="ghost"
                   size="icon"
                   className={cn(
