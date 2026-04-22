@@ -189,6 +189,12 @@ export default function ProjectEditorPage({
   const [previewSessionId, setPreviewSessionId] = useState<string | null>(null);
   const [isApplyingCodexTurn, setIsApplyingCodexTurn] = useState(false);
   const [codexApplyState, setCodexApplyState] = useState<CodexApplyState | null>(null);
+  const loadProjectSeqRef = useRef(0);
+  const isApplyingCodexTurnRef = useRef(false);
+
+  useEffect(() => {
+    isApplyingCodexTurnRef.current = isApplyingCodexTurn;
+  }, [isApplyingCodexTurn]);
 
   // 检查是否有文件
   const hasFiles = !!(gameFiles.html || gameFiles.css || gameFiles.js || gameFiles['App.js'] || gameFiles['App.tsx']);
@@ -287,9 +293,16 @@ export default function ProjectEditorPage({
 
   // 加载项目数据
   const loadProject = useCallback(async () => {
+    const requestSeq = (loadProjectSeqRef.current += 1);
     try {
       const res = await fetch(`/api/projects/${id}`);
+      if (requestSeq !== loadProjectSeqRef.current) {
+        return;
+      }
       if (!res.ok) {
+        if (requestSeq !== loadProjectSeqRef.current) {
+          return;
+        }
         if (res.status === 404) {
           setError(t('project.notFound'));
         } else if (res.status === 401 || res.status === 403) {
@@ -301,18 +314,30 @@ export default function ProjectEditorPage({
       }
 
       const data = await res.json() as ProjectRoutePayload;
+      if (requestSeq !== loadProjectSeqRef.current) {
+        return;
+      }
       setProject(data.project);
       setMessages(data.messages || []);
 
       const restoredCodexSession = data.codexPreviewSession ?? null;
-      setPreviewSessionId(restoredCodexSession?.sessionId ?? null);
-      setActiveCodexTurn(restoredCodexSession?.latestTurn
-        ? {
+      const isApplying = isApplyingCodexTurnRef.current;
+
+      if (restoredCodexSession?.sessionId) {
+        setPreviewSessionId(restoredCodexSession.sessionId);
+      } else if (!isApplying) {
+        setPreviewSessionId(null);
+      }
+
+      if (restoredCodexSession?.latestTurn) {
+        setActiveCodexTurn({
           sessionId: restoredCodexSession.sessionId,
           turnId: restoredCodexSession.latestTurn.id,
           state: restoredCodexSession.latestTurn.state,
-        }
-        : null);
+        });
+      } else if (!isApplying) {
+        setActiveCodexTurn(null);
+      }
 
       // Sync selected model from project
       if (data.project.selectedModel) {
@@ -331,10 +356,15 @@ export default function ProjectEditorPage({
         }));
       }
     } catch (err) {
+      if (requestSeq !== loadProjectSeqRef.current) {
+        return;
+      }
       console.error('Failed to load project:', err);
       setError(t('project.loadFailed'));
     } finally {
-      setIsLoadingProject(false);
+      if (requestSeq === loadProjectSeqRef.current) {
+        setIsLoadingProject(false);
+      }
     }
   }, [id]);
 

@@ -44,16 +44,25 @@ export async function GET(
 
   const aiSessions = createAiSessionService();
   const projectSessions = await aiSessions.listProjectSessions(id);
-  const activeCodexSession = projectSessions.find((session) => (
+
+  // Keep Codex preview session stable during apply.
+  // Apply flips the session to `checkpointing` briefly, but the UI still needs the
+  // sessionId to keep the live preview mounted.
+  const previewCodexSession = projectSessions.find((session) => (
     session.ownerId === userId
     && session.terminatedAt === null
     && session.status !== 'terminated'
     && session.status !== 'failed'
-    && session.status !== 'checkpointing'
   )) ?? null;
-  const latestActiveCodexTurn = activeCodexSession
+
+  // During checkpointing we should not expose an interactive turn to apply again.
+  const interactiveCodexSession = previewCodexSession?.status === 'checkpointing'
+    ? null
+    : previewCodexSession;
+
+  const latestActiveCodexTurn = interactiveCodexSession
     ? [...codexTurns].reverse().find((turn) => (
-        turn.sessionId === activeCodexSession.id
+        turn.sessionId === interactiveCodexSession.id
         && turn.appliedProjectVersion == null
       )) ?? null
     : null;
@@ -97,10 +106,10 @@ export async function GET(
   return NextResponse.json({
     project,
     messages: mergedMessages,
-    codexPreviewSession: activeCodexSession
+    codexPreviewSession: previewCodexSession
       ? {
-        sessionId: activeCodexSession.id,
-        sessionStatus: activeCodexSession.status,
+        sessionId: previewCodexSession.id,
+        sessionStatus: previewCodexSession.status,
         latestTurn: latestActiveCodexTurn
           ? {
             id: latestActiveCodexTurn.id,
