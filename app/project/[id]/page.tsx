@@ -119,6 +119,7 @@ interface CodexApplyState {
 interface ProjectCodexPreviewSession {
   sessionId: string;
   sessionStatus: 'provisioning' | 'ready' | 'busy' | 'checkpointing' | 'failed' | 'terminated';
+  hasBuildTurn?: boolean;
   latestTurn: {
     id: string;
     state: CodexAcceptedTurnHandle['state'];
@@ -195,6 +196,7 @@ export default function ProjectEditorPage({
   const resizeContainerRef = useRef<HTMLDivElement>(null);
   const [activeCodexTurn, setActiveCodexTurn] = useState<CodexAcceptedTurnHandle | null>(null);
   const [previewSessionId, setPreviewSessionId] = useState<string | null>(null);
+  const [codexHasBuild, setCodexHasBuild] = useState(false);
   const [isApplyingCodexTurn, setIsApplyingCodexTurn] = useState(false);
   const [codexApplyState, setCodexApplyState] = useState<CodexApplyState | null>(null);
   const loadProjectSeqRef = useRef(0);
@@ -222,8 +224,11 @@ export default function ProjectEditorPage({
 
   // 检查是否有文件
   const hasFiles = !!(gameFiles.html || gameFiles.css || gameFiles.js || gameFiles['App.js'] || gameFiles['App.tsx']);
-  const shouldRenderMobilePreview = isDesktopViewport === false && mobileTab === 'preview' && !isFullscreen;
-  const shouldRenderDesktopPreview = isDesktopViewport === true && showPreview && hasFiles && !isStreaming && !isFullscreen;
+  // Codex plan-only sessions should not mount the preview pane at all; a build turn
+  // must have happened (this session or a prior apply) before we ever show preview.
+  const codexPreviewEligible = chatEngine !== 'codex' || codexHasBuild;
+  const shouldRenderMobilePreview = isDesktopViewport === false && mobileTab === 'preview' && !isFullscreen && codexPreviewEligible;
+  const shouldRenderDesktopPreview = isDesktopViewport === true && showPreview && hasFiles && !isStreaming && !isFullscreen && codexPreviewEligible;
   const effectiveModelForChat = chatEngine === 'codex' ? DEFAULT_MODEL : selectedModel;
   const sharedPreviewProps = {
     isUpdating: isUpdatingPreview,
@@ -250,8 +255,9 @@ export default function ProjectEditorPage({
   }, [id, router, searchParams]);
 
   const handleCodexTurnAccepted = useCallback((turn: CodexAcceptedTurnHandle) => {
-    setPreviewSessionId(turn.sessionId);
     if (executionMode === 'build') {
+      setPreviewSessionId(turn.sessionId);
+      setCodexHasBuild(true);
       setActiveCodexTurn(turn);
       setCodexApplyState({
         level: 'info',
@@ -358,8 +364,12 @@ export default function ProjectEditorPage({
 
       if (restoredCodexSession?.sessionId) {
         setPreviewSessionId(restoredCodexSession.sessionId);
+        if (restoredCodexSession.hasBuildTurn) {
+          setCodexHasBuild(true);
+        }
       } else if (!isApplying) {
         setPreviewSessionId(null);
+        setCodexHasBuild(false);
       }
 
       if (restoredCodexSession?.latestTurn) {
@@ -1678,7 +1688,7 @@ if (typeof localStorage !== 'undefined') {
           )}
 
           {/* 桌面端悬浮的 Show Preview 按钮 - 从右侧浮出 */}
-          {!showPreview && hasFiles && !isStreaming && (
+          {!showPreview && hasFiles && !isStreaming && codexPreviewEligible && (
             <motion.div
               initial={{ x: 50, opacity: 0 }}
               animate={{ x: 0, opacity: 1 }}

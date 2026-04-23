@@ -119,6 +119,19 @@ export async function GET(
     (left, right) => left.createdAt.getTime() - right.createdAt.getTime(),
   );
 
+  const previewSessionHasBuildTurn = previewCodexSession
+    ? codexTurns.some((turn) => {
+        if (turn.sessionId !== previewCodexSession.id) {
+          return false;
+        }
+        const payload = turn.resultPayload as unknown;
+        if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+          return false;
+        }
+        return (payload as Record<string, unknown>).executionMode === 'build';
+      })
+    : false;
+
   return NextResponse.json({
     project,
     messages: mergedMessages,
@@ -126,6 +139,7 @@ export async function GET(
       ? {
         sessionId: previewCodexSession.id,
         sessionStatus: previewCodexSession.status,
+        hasBuildTurn: previewSessionHasBuildTurn,
         latestTurn: latestActiveCodexTurn
           ? {
             id: latestActiveCodexTurn.id,
