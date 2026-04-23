@@ -65,8 +65,25 @@ type ChatEngineAcceptedResponse = {
   ok: true;
   type: 'chat_engine_accepted';
   engine: 'codex';
+  executionMode: 'build' | 'plan';
+  sandbox: 'read-only' | 'workspace-write' | 'danger-full-access';
+  message: string;
   session: {
     id: string;
+  };
+  turn: {
+    id: string;
+    state: 'accepted' | 'streaming' | 'completed' | 'failed' | 'cancelled';
+  };
+};
+
+type CodexEventsResponse = {
+  ok: true;
+  done: boolean;
+  pollAfterMs: number | null;
+  cursor: string | null;
+  turn: {
+    state: 'accepted' | 'streaming' | 'completed' | 'failed' | 'cancelled';
   };
 };
 
@@ -116,6 +133,33 @@ async function waitForProjectVersion(request: APIRequestContext, projectId: stri
     timeout: 20_000,
     message: `expected project ${projectId} to reach durable version ${expectedVersion}`,
   }).toBe(expectedVersion);
+}
+
+async function waitForCodexTurnDone(
+  request: APIRequestContext,
+  sessionId: string,
+  turnId: string,
+  timeoutMs = 120_000,
+) {
+  const startedAt = Date.now();
+  let cursor: string | null = null;
+
+  while (Date.now() - startedAt < timeoutMs) {
+    const search = cursor ? `?cursor=${encodeURIComponent(cursor)}` : '';
+    const payload = await fetchJson<CodexEventsResponse>(
+      request,
+      `/api/chat/codex/sessions/${sessionId}/turns/${turnId}/events${search}`,
+    );
+
+    cursor = payload.cursor;
+    if (payload.done) {
+      return payload;
+    }
+
+    await new Promise((resolve) => setTimeout(resolve, payload.pollAfterMs ?? 700));
+  }
+
+  throw new Error(`Timed out waiting for Codex turn ${turnId} in session ${sessionId}`);
 }
 
 async function openCodexProject(page: Page, projectId: string) {
@@ -286,5 +330,72 @@ test.describe.serial('Box preview/version smoke', () => {
 
     await page.getByTestId('return-to-live-button').click();
     await expect(page.getByTestId('preview-mode-badge')).toContainText(/live/i);
+  });
+
+  test('plan->build toggle keeps same session and flips sandbox deterministically', async ({ request }) => {
+    const planAccepted = await fetchJson<ChatEngineAcceptedResponse>(
+      request,
+      `/api/chat?projectId=${encodeURIComponent(env.projectId!)}&engine=codex`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        data: {
+          engine: 'codex',
+          executionMode: 'plan',
+          codexSessionId: env.codexSessionId!,
+          messages: [
+            {
+              id: 'e2e-mode-plan-msg',
+              role: 'user',
+              parts: [{ type: 'text', text: 'Plan mode check: explain briefly without file changes.' }],
+            },
+          ],
+        },
+      },
+    );
+
+    expect(planAccepted.executionMode).toBe('plan');
+    expect(planAccepted.sandbox).toBe('read-only');
+
+    const planApplyResponse = await request.post(
+      `/api/chat/codex/sessions/${encodeURIComponent(planAccepted.session.id)}/turns/${encodeURIComponent(planAccepted.turn.id)}/apply`,
+    );
+    expect(planApplyResponse.status()).toBe(409);
+    const planApplyPayload = await planApplyResponse.json() as {
+      error?: { message?: string };
+    };
+    expect(planApplyPayload.error?.message ?? '').toContain('Plan mode');
+
+    await waitForCodexTurnDone(request, planAccepted.session.id, planAccepted.turn.id);
+
+    const buildAccepted = await fetchJson<ChatEngineAcceptedResponse>(
+      request,
+      `/api/chat?projectId=${encodeURIComponent(env.projectId!)}&engine=codex`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        data: {
+          engine: 'codex',
+          executionMode: 'build',
+          codexSessionId: planAccepted.session.id,
+          messages: [
+            {
+              id: 'e2e-mode-build-msg',
+              role: 'user',
+              parts: [{ type: 'text', text: 'Build mode check: proceed with a writable turn.' }],
+            },
+          ],
+        },
+      },
+    );
+
+    expect(buildAccepted.session.id).toBe(planAccepted.session.id);
+    expect(buildAccepted.executionMode).toBe('build');
+    expect(buildAccepted.sandbox).toBe('danger-full-access');
+    expect(buildAccepted.message.toLowerCase()).not.toContain('read-only');
   });
 });

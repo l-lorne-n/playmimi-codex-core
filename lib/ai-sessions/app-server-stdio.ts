@@ -14,6 +14,23 @@ export type HostTokenRuntimeConfig = {
   apiKey?: string;
 };
 
+const SUPPORTED_SANDBOX_MODES = new Set(['read-only', 'workspace-write', 'danger-full-access']);
+
+function resolveSandboxMode(override?: string): string {
+  const candidate = (override ?? getCodexAppServerSandboxMode()).trim();
+  if (!candidate) {
+    throw new Error('[codex-sandbox] Sandbox mode is empty. Set CODEX_APP_SERVER_SANDBOX or pass a non-empty sandbox override.');
+  }
+
+  if (!SUPPORTED_SANDBOX_MODES.has(candidate)) {
+    throw new Error(
+      `[codex-sandbox] Unsupported sandbox mode: ${candidate}. Supported modes: ${Array.from(SUPPORTED_SANDBOX_MODES).join(', ')}`,
+    );
+  }
+
+  return candidate;
+}
+
 export function createInitializeMessages(): JsonRpcMessage[] {
   return [
     {
@@ -54,6 +71,8 @@ export function createThreadStartMessage(
   cwd: string,
   options?: { sandbox?: string },
 ): JsonRpcMessage {
+  const sandbox = resolveSandboxMode(options?.sandbox);
+
   return {
     method: 'thread/start',
     id: 2,
@@ -61,7 +80,7 @@ export function createThreadStartMessage(
       model: getCodexAppServerModel(),
       cwd,
       approvalPolicy: 'never',
-      sandbox: options?.sandbox ?? getCodexAppServerSandboxMode(),
+      sandbox,
       serviceName: 'playmimi',
     },
   };
@@ -73,6 +92,8 @@ export function createTurnStartMessage(
   cwd: string,
   options?: { sandbox?: string },
 ): JsonRpcMessage {
+  const sandbox = resolveSandboxMode(options?.sandbox);
+
   return {
     method: 'turn/start',
     id: 3,
@@ -80,7 +101,7 @@ export function createTurnStartMessage(
       threadId,
       cwd,
       approvalPolicy: 'never',
-      sandbox: options?.sandbox ?? getCodexAppServerSandboxMode(),
+      sandbox,
       input: [{ type: 'text', text: prompt }],
     },
   };

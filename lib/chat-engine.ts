@@ -9,9 +9,11 @@ import {
   CODEX_ENGINE_CAPABILITIES,
   buildCodexTurnReferences,
   isChatEngineId,
+  type ChatExecutionMode,
   type ChatEngineAcceptedPayload,
   type ChatEngineErrorPayload,
   type ChatEngineId,
+  type CodexSandboxMode,
 } from "@/lib/chat-engine-contract";
 import type { AnyModelId } from "@/lib/models/config";
 import type { ContextLimits } from "@/lib/agent/context-compaction";
@@ -76,6 +78,42 @@ interface ChatEngineSelectionFailure {
 }
 
 export type ChatEngineSelection = ChatEngineSelectionSuccess | ChatEngineSelectionFailure;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function normalizeExecutionMode(mode: ChatExecutionMode | undefined): ChatExecutionMode {
+  return mode === 'plan' ? 'plan' : 'build';
+}
+
+function resolveSandboxFromMode(mode: ChatExecutionMode): CodexSandboxMode {
+  return mode === 'plan' ? 'read-only' : 'danger-full-access';
+}
+
+function parseAcceptedTurnMetadata(
+  turnPayload: unknown,
+  fallbackMode: ChatExecutionMode,
+): { executionMode: ChatExecutionMode; sandbox: CodexSandboxMode } {
+  if (!isRecord(turnPayload)) {
+    return {
+      executionMode: fallbackMode,
+      sandbox: resolveSandboxFromMode(fallbackMode),
+    };
+  }
+
+  const rawMode = turnPayload.executionMode;
+  const executionMode = rawMode === 'plan' || rawMode === 'build' ? rawMode : fallbackMode;
+  const rawSandbox = turnPayload.sandbox;
+  const sandbox = rawSandbox === 'read-only' || rawSandbox === 'workspace-write' || rawSandbox === 'danger-full-access'
+    ? rawSandbox
+    : resolveSandboxFromMode(executionMode);
+
+  return {
+    executionMode,
+    sandbox,
+  };
+}
 
 function parseBooleanFlag(value: string | undefined): boolean {
   if (!value) {
@@ -275,11 +313,12 @@ const codexChatEngineAdapter: ChatEngineAdapter = {
         };
       }
 
+      const requestedExecutionMode = normalizeExecutionMode(context.executionMode);
       const submission = await aiSessions.submitCodexTurn({
         sessionId: session.id,
         requestText: context.requestText,
         requestedModel: context.selectedModel,
-        executionMode: context.executionMode ?? 'build',
+        executionMode: requestedExecutionMode,
       });
 
       console.log('[codex-adapter] submission ids', {
@@ -295,6 +334,32 @@ const codexChatEngineAdapter: ChatEngineAdapter = {
           references,
         },
       });
+      const turnExecution = parseAcceptedTurnMetadata(turn.resultPayload, requestedExecutionMode);
+
+      if (turnExecution.executionMode === 'build' && turnExecution.sandbox !== 'danger-full-access') {
+        console.error('[codex-adapter] build turn sandbox mismatch', {
+          requestedExecutionMode,
+          resolvedExecutionMode: turnExecution.executionMode,
+          resolvedSandbox: turnExecution.sandbox,
+          sessionId: submission.session.id,
+          turnId: turn.id,
+        });
+        return {
+          response: buildChatEngineErrorResponse({
+            ok: false,
+            type: 'chat_engine_error',
+            error: {
+              code: 'chat_engine_execution_failed',
+              message: 'Codex build mode failed to acquire danger-full-access sandbox.',
+              requestedEngine: 'codex',
+              engine: 'codex',
+              supportedEngines: CHAT_ENGINE_IDS,
+              availableEngines: CHAT_ENGINE_IDS,
+              retryable: true,
+            },
+          }, 500),
+        };
+      }
 
       const workspaceRoot = getSandboxWorkspaceRoot({
         projectId: submission.session.projectId,
@@ -308,7 +373,9 @@ const codexChatEngineAdapter: ChatEngineAdapter = {
           ok: true,
           type: "chat_engine_accepted",
           engine: "codex",
-          message: (context.executionMode === 'plan')
+          executionMode: turnExecution.executionMode,
+          sandbox: turnExecution.sandbox,
+          message: (turnExecution.executionMode === 'plan')
             ? 'Codex Plan: chat-only turn accepted (read-only sandbox). Apply is disabled.'
             : (reusedSession
               ? "Codex turn accepted and linked to the active Box-resident session."

@@ -69,6 +69,8 @@ import {
 import type { SandboxWorkspace, SandboxWorkspaceFile } from '@/lib/sandbox/types';
 
 type TurnTerminalStatus = Extract<AiSessionTurnRecord['status'], 'completed' | 'failed' | 'cancelled'>;
+type CodexExecutionMode = 'build' | 'plan';
+type CodexSandboxMode = 'danger-full-access' | 'read-only';
 const MAX_CODEX_IMAGE_PREVIEWS = 2;
 const MAX_CODEX_IMAGE_PREVIEW_BYTES = 5 * 1024 * 1024;
 
@@ -111,6 +113,14 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function isTerminalTurnStatus(status: AiSessionTurnRecord['status']): status is TurnTerminalStatus {
   return status === 'completed' || status === 'failed' || status === 'cancelled';
+}
+
+function normalizeExecutionMode(executionMode: CodexExecutionMode | undefined): CodexExecutionMode {
+  return executionMode === 'plan' ? 'plan' : 'build';
+}
+
+function resolveCodexSandbox(mode: CodexExecutionMode): CodexSandboxMode {
+  return mode === 'plan' ? 'read-only' : 'danger-full-access';
 }
 
 function isAgentImageSize(value: unknown): value is AgentImageSize {
@@ -738,7 +748,8 @@ export function createAiSessionService(repository: AiSessionRepository = new Dri
     requestedModel: string | null;
     executionMode?: 'build' | 'plan';
   }): Promise<{ session: AiSessionRecord; turn: AiSessionTurnRecord }> {
-    const sandbox = input.executionMode === 'plan' ? 'read-only' : undefined;
+    const executionMode = normalizeExecutionMode(input.executionMode);
+    const sandbox = resolveCodexSandbox(executionMode);
     const session = await ensureCodexSessionRuntime(input.sessionId, { sandbox });
     const liveTurn = (await listTurns(session.id)).find((turn) => !isTerminalTurnStatus(turn.status));
     if (liveTurn) {
@@ -766,7 +777,7 @@ export function createAiSessionService(repository: AiSessionRepository = new Dri
       resultPayload: {
         phase: 'phase1-daemon-accepted',
         engine: 'codex',
-        executionMode: input.executionMode,
+        executionMode,
         threadId: session.codexSessionId,
         workspaceRoot,
         sandbox,
@@ -832,6 +843,8 @@ export function createAiSessionService(repository: AiSessionRepository = new Dri
         turnId: updatedTurn.id,
         runId,
         workspaceVersion: updatedTurn.workspaceVersion,
+        executionMode,
+        sandbox,
         requestedModel: input.requestedModel,
         runtimeModel: modelSelection.runtimeModel,
         selectionHonored: modelSelection.selectionHonored,

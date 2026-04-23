@@ -4,6 +4,8 @@ export type ChatEngineId = (typeof CHAT_ENGINE_IDS)[number];
 export type ChatEngineTurnState = 'accepted' | 'streaming' | 'completed' | 'failed' | 'cancelled';
 export type ChatEngineFileApplyMode = 'workflow-managed' | 'host-managed' | 'not-supported';
 export type ChatEnginePromotablePathScope = 'workspace-source-files-only';
+export type ChatExecutionMode = 'build' | 'plan';
+export type CodexSandboxMode = 'read-only' | 'workspace-write' | 'danger-full-access';
 
 export interface ChatEngineWorkspaceApplyCapabilities {
   promotablePathScope: ChatEnginePromotablePathScope;
@@ -74,6 +76,8 @@ export interface ChatEngineAcceptedPayload {
   ok: true;
   type: 'chat_engine_accepted';
   engine: 'codex';
+  executionMode: ChatExecutionMode;
+  sandbox: CodexSandboxMode;
   message: string;
   session: {
     id: string;
@@ -213,6 +217,14 @@ function isTurnState(value: unknown): value is ChatEngineTurnState {
   return value === 'accepted' || value === 'streaming' || value === 'completed' || value === 'failed' || value === 'cancelled';
 }
 
+function isExecutionMode(value: unknown): value is ChatExecutionMode {
+  return value === 'build' || value === 'plan';
+}
+
+function isCodexSandboxMode(value: unknown): value is CodexSandboxMode {
+  return value === 'read-only' || value === 'workspace-write' || value === 'danger-full-access';
+}
+
 function isStringArray(value: unknown): value is string[] {
   return Array.isArray(value) && value.every((entry) => typeof entry === 'string');
 }
@@ -304,6 +316,8 @@ export function isChatEngineAcceptedPayload(value: unknown): value is ChatEngine
     && value.ok === true
     && value.type === 'chat_engine_accepted'
     && value.engine === 'codex'
+    && isExecutionMode(value.executionMode)
+    && isCodexSandboxMode(value.sandbox)
     && isRecord(value.session)
     && typeof value.session.id === 'string'
     && isRecord(value.turn)
