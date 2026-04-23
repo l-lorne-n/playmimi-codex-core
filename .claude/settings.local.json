@@ -63,7 +63,11 @@
       "WebFetch(domain:monaco-react.surenatoyan.com)",
       "Bash(npx:*)",
       "Bash(echo:*)",
-      "WebFetch(domain:nitro.build)"
+      "WebFetch(domain:nitro.build)",
+      "Bash(gh api *)",
+      "Bash(mkdir -p /c/tmp)",
+      "Read(//c//**)",
+      "Bash(git fetch *)"
     ]
   }
 }
