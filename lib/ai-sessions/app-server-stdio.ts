@@ -16,6 +16,12 @@ export type HostTokenRuntimeConfig = {
 
 const SUPPORTED_SANDBOX_MODES = new Set(['read-only', 'workspace-write', 'danger-full-access']);
 
+const SANDBOX_POLICY_TYPE_BY_MODE: Record<string, 'readOnly' | 'workspaceWrite' | 'dangerFullAccess'> = {
+  'read-only': 'readOnly',
+  'workspace-write': 'workspaceWrite',
+  'danger-full-access': 'dangerFullAccess',
+};
+
 function resolveSandboxMode(override?: string): string {
   const candidate = (override ?? getCodexAppServerSandboxMode()).trim();
   if (!candidate) {
@@ -29,6 +35,14 @@ function resolveSandboxMode(override?: string): string {
   }
 
   return candidate;
+}
+
+function toSandboxPolicy(mode: string): { type: 'readOnly' | 'workspaceWrite' | 'dangerFullAccess' } {
+  const type = SANDBOX_POLICY_TYPE_BY_MODE[mode];
+  if (!type) {
+    throw new Error(`[codex-sandbox] Cannot map sandbox mode to turn/start sandboxPolicy.type: ${mode}`);
+  }
+  return { type };
 }
 
 export function createInitializeMessages(): JsonRpcMessage[] {
@@ -101,7 +115,7 @@ export function createTurnStartMessage(
       threadId,
       cwd,
       approvalPolicy: 'never',
-      sandbox,
+      sandboxPolicy: toSandboxPolicy(sandbox),
       input: [{ type: 'text', text: prompt }],
     },
   };
