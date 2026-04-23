@@ -9,6 +9,10 @@ import {
   buildCodexTurnReferences,
 } from '@/lib/chat-engine-contract';
 import { getCodexExecutionEntitlement } from '@/lib/codex-execution-entitlements/service';
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
 import { db, projects } from '@/lib/db';
 
 /**
@@ -47,6 +51,20 @@ export async function POST(
   const turn = await aiSessions.getTurn(turnId);
   if (!turn || turn.sessionId !== sessionId) {
     return new Response('Turn not found', { status: 404 });
+  }
+
+  const payload = isRecord(turn.resultPayload) ? turn.resultPayload : null;
+  const executionMode = typeof payload?.executionMode === 'string' ? payload.executionMode : null;
+  if (executionMode === 'plan' || payload?.phase === 'plan-only') {
+    return Response.json({
+      ok: false,
+      engine: 'codex',
+      error: {
+        code: 'codex_session_unusable',
+        message: 'Apply is not available in Plan mode turns (chat-only).',
+        retryable: false,
+      },
+    }, { status: 409 });
   }
 
   const project = await db.query.projects.findFirst({

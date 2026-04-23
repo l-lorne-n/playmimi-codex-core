@@ -57,7 +57,7 @@ import {
   promoteWorkspaceDiffToDurableVersion,
   summarizeWorkspaceApplyBoundary,
 } from '@/lib/ai-sessions/workspace';
-import { db, projects } from '@/lib/db';
+import { db, projects, messages as messagesTable } from '@/lib/db';
 import { HostTokenServiceClient } from '@/lib/host-tokens/client';
 import { getHostTokenService } from '@/lib/host-tokens/server';
 import {
@@ -535,7 +535,10 @@ export function createAiSessionService(repository: AiSessionRepository = new Dri
     });
   }
 
-  async function ensureCodexSessionRuntime(sessionId: string): Promise<AiSessionRecord> {
+  async function ensureCodexSessionRuntime(
+    sessionId: string,
+    options?: { sandbox?: string },
+  ): Promise<AiSessionRecord> {
     const session = await getSession(sessionId);
     if (!session) {
       throw new Error(`AI session not found: ${sessionId}`);
@@ -634,7 +637,7 @@ export function createAiSessionService(repository: AiSessionRepository = new Dri
         messages: [
           ...createInitializeMessages(),
           createExternalAuthLoginMessage(bootstrapTokens),
-          createThreadStartMessage(workspaceRoot),
+          createThreadStartMessage(workspaceRoot, { sandbox: options?.sandbox }),
         ],
         stopOnMethods: ['thread/started'],
         timeoutMs: 90_000,
@@ -733,8 +736,10 @@ export function createAiSessionService(repository: AiSessionRepository = new Dri
     sessionId: string;
     requestText: string;
     requestedModel: string | null;
+    executionMode?: 'build' | 'plan';
   }): Promise<{ session: AiSessionRecord; turn: AiSessionTurnRecord }> {
-    const session = await ensureCodexSessionRuntime(input.sessionId);
+    const sandbox = input.executionMode === 'plan' ? 'read-only' : undefined;
+    const session = await ensureCodexSessionRuntime(input.sessionId, { sandbox });
     const liveTurn = (await listTurns(session.id)).find((turn) => !isTerminalTurnStatus(turn.status));
     if (liveTurn) {
       throw new Error(`A Codex turn is already in progress for session ${session.id}.`);
@@ -761,8 +766,10 @@ export function createAiSessionService(repository: AiSessionRepository = new Dri
       resultPayload: {
         phase: 'phase1-daemon-accepted',
         engine: 'codex',
+        executionMode: input.executionMode,
         threadId: session.codexSessionId,
         workspaceRoot,
+        sandbox,
         modelSelection,
         daemon: {
           phase: 'submitted',
@@ -775,7 +782,7 @@ export function createAiSessionService(repository: AiSessionRepository = new Dri
     const submitResponse = await submitCodexAppServerDaemonTurn(getSandboxProvider(), workspace, {
       turnId: turn.id,
       phase: 'turn',
-      messages: [createTurnStartMessage(session.codexSessionId, input.requestText, workspaceRoot)],
+      messages: [createTurnStartMessage(session.codexSessionId, input.requestText, workspaceRoot, { sandbox })],
       stopOnMethods: ['turn/completed'],
       timeoutMs: 10 * 60 * 1000,
     });
@@ -842,6 +849,63 @@ export function createAiSessionService(repository: AiSessionRepository = new Dri
       session: busySession,
       turn: updatedTurn,
     };
+  }
+
+  function isPlanOnlyTurn(turn: AiSessionTurnRecord): boolean {
+    const payload = isRecord(turn.resultPayload) ? turn.resultPayload : null;
+    return payload?.executionMode === 'plan';
+  }
+
+  function getPersistedMessageId(turn: AiSessionTurnRecord): string | null {
+    const payload = isRecord(turn.resultPayload) ? turn.resultPayload : null;
+    const persistedMessageId = payload?.persistedMessageId;
+    return typeof persistedMessageId === 'string' && persistedMessageId.trim()
+      ? persistedMessageId.trim()
+      : null;
+  }
+
+  async function persistPlanTurnAssistantMessage(input: {
+    session: AiSessionRecord;
+    turn: AiSessionTurnRecord;
+    agentText: string;
+    completedAt: string;
+  }): Promise<AiSessionTurnRecord> {
+    if (!isPlanOnlyTurn(input.turn)) {
+      return input.turn;
+    }
+
+    if (!input.agentText.trim()) {
+      return input.turn;
+    }
+
+    if (getPersistedMessageId(input.turn)) {
+      return input.turn;
+    }
+
+    const [inserted] = await db
+      .insert(messagesTable)
+      .values({
+        projectId: input.session.projectId,
+        role: 'assistant',
+        content: `${input.agentText.trim()}\n`,
+        versionBefore: input.session.baseVersion,
+        toolCalls: [],
+      })
+      .returning({ id: messagesTable.id });
+
+    // Touch project updatedAt so it stays fresh in the sidebar ordering.
+    await db.update(projects).set({ updatedAt: new Date() }).where(eq(projects.id, input.session.projectId));
+
+    if (!inserted?.id) {
+      return input.turn;
+    }
+
+    return updateTurn(input.turn.id, {
+      resultPayload: mergeTurnPayload(input.turn, {
+        persistedMessageId: inserted.id,
+        persistedToMessagesAt: input.completedAt,
+      }),
+    });
   }
 
   async function syncCodexTurn(sessionId: string, turnId: string): Promise<AiSessionTurnRecord> {
@@ -916,7 +980,7 @@ export function createAiSessionService(repository: AiSessionRepository = new Dri
         lastErrorMessage: null,
       });
 
-      return updateTurn(turn.id, {
+      const completedTurn = await updateTurn(turn.id, {
         status: 'completed',
         errorCode: null,
         errorMessage: null,
@@ -935,6 +999,13 @@ export function createAiSessionService(repository: AiSessionRepository = new Dri
             turnStatus,
           },
         }),
+      });
+
+      return persistPlanTurnAssistantMessage({
+        session,
+        turn: completedTurn,
+        agentText,
+        completedAt: terminalAt,
       });
     }
 

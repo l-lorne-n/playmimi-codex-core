@@ -54,6 +54,8 @@ export async function GET(
     && session.terminatedAt === null
     && session.status !== 'terminated'
     && session.status !== 'failed'
+    && session.boxStatus === 'ready'
+    && session.boxWorkingDirectory !== null
   )) ?? null;
 
   // During checkpointing we should not expose an interactive turn to apply again.
@@ -69,6 +71,19 @@ export async function GET(
     : null;
 
   const codexMessages = codexTurns
+    .filter((turn) => {
+      const payload = turn.resultPayload as unknown;
+      if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+        return true;
+      }
+      const record = payload as Record<string, unknown>;
+      const executionMode = record.executionMode;
+      const phase = record.phase;
+      if (executionMode === 'plan') {
+        return false;
+      }
+      return phase !== 'plan-only';
+    })
     .map((turn) => ({
       id: `codex-turn-${turn.id}`,
       role: 'assistant' as const,

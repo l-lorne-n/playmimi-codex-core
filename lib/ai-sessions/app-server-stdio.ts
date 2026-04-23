@@ -50,7 +50,10 @@ export function createExternalAuthLoginMessage(tokens: HostTokenBootstrapRespons
   };
 }
 
-export function createThreadStartMessage(cwd: string): JsonRpcMessage {
+export function createThreadStartMessage(
+  cwd: string,
+  options?: { sandbox?: string },
+): JsonRpcMessage {
   return {
     method: 'thread/start',
     id: 2,
@@ -58,13 +61,18 @@ export function createThreadStartMessage(cwd: string): JsonRpcMessage {
       model: getCodexAppServerModel(),
       cwd,
       approvalPolicy: 'never',
-      sandbox: getCodexAppServerSandboxMode(),
+      sandbox: options?.sandbox ?? getCodexAppServerSandboxMode(),
       serviceName: 'playmimi',
     },
   };
 }
 
-export function createTurnStartMessage(threadId: string, prompt: string, cwd: string): JsonRpcMessage {
+export function createTurnStartMessage(
+  threadId: string,
+  prompt: string,
+  cwd: string,
+  options?: { sandbox?: string },
+): JsonRpcMessage {
   return {
     method: 'turn/start',
     id: 3,
@@ -72,7 +80,7 @@ export function createTurnStartMessage(threadId: string, prompt: string, cwd: st
       threadId,
       cwd,
       approvalPolicy: 'never',
-      sandbox: getCodexAppServerSandboxMode(),
+      sandbox: options?.sandbox ?? getCodexAppServerSandboxMode(),
       input: [{ type: 'text', text: prompt }],
     },
   };

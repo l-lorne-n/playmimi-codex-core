@@ -44,6 +44,16 @@ export async function POST(
     return NextResponse.json({ error: 'No message provided' }, { status: 400 });
   }
 
+  // Title generation is best-effort. In local/dev we often run without Google credentials.
+  // Avoid noisy stack traces and just keep the existing title.
+  if (!process.env.GOOGLE_AI_API_KEY) {
+    return NextResponse.json({
+      title: project.title,
+      skipped: true,
+      reason: 'google_key_missing',
+    });
+  }
+
   try {
     // 使用 Google AI 生成标题
     const model = getGoogleModel('gemini-2.5-flash');

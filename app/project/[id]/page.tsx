@@ -40,6 +40,7 @@ import { isCodexTurnApplyPayload } from '@/lib/chat-engine-contract';
 import { resolveDurableProjectVersion } from '@/lib/storage/versioning';
 import { PublishPopover } from '@/components/PublishPopover';
 import { ModelSelectorButton } from '@/components/ModelSelectorButton';
+import { ExecutionModeSelectorButton, type ExecutionMode } from '@/components/ExecutionModeSelectorButton';
 import { DEFAULT_MODEL, type ModelId, type AnyModelId, isModelFree, isOfficialModelId } from '@/lib/models/config';
 import { AnimatePresence, motion } from 'motion/react';
 import { ProjectIconRail, type TabId } from '@/components/project/ProjectIconRail';
@@ -143,6 +144,12 @@ export default function ProjectEditorPage({
   const { isSignedIn, isLoaded } = useUser();
   const { getToken } = useAuth();
 
+  const EXECUTION_MODE_KEY = 'mimo_execution_mode';
+  const EXECUTION_MODE_VALUES = ['build', 'plan'] as const;
+  const parseStoredExecutionMode = (value: string | null): ExecutionMode => (
+    EXECUTION_MODE_VALUES.includes(value as ExecutionMode) ? (value as ExecutionMode) : 'build'
+  );
+
   const [project, setProject] = useState<Project | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
   const [gameFiles, setGameFiles] = useState<GameFiles>({});
@@ -159,6 +166,7 @@ export default function ProjectEditorPage({
   const [balance, setBalance] = useState<number | null>(null);
   const [isStreaming, setIsStreaming] = useState(false);
   const [selectedModel, setSelectedModel] = useState<AnyModelId>(DEFAULT_MODEL);
+  const [executionMode, setExecutionMode] = useState<ExecutionMode>('build');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [mobileTab, setMobileTab] = useState<'chat' | 'prompts' | 'assets' | 'versions' | 'preview'>('chat');
   const [isDesktopViewport, setIsDesktopViewport] = useState<boolean | null>(null);
@@ -191,10 +199,26 @@ export default function ProjectEditorPage({
   const [codexApplyState, setCodexApplyState] = useState<CodexApplyState | null>(null);
   const loadProjectSeqRef = useRef(0);
   const isApplyingCodexTurnRef = useRef(false);
+  const hasInitializedExecutionModeRef = useRef(false);
 
   useEffect(() => {
     isApplyingCodexTurnRef.current = isApplyingCodexTurn;
   }, [isApplyingCodexTurn]);
+
+  useEffect(() => {
+    if (hasInitializedExecutionModeRef.current) {
+      return;
+    }
+    hasInitializedExecutionModeRef.current = true;
+
+    const modeParam = searchParams.get('mode');
+    const resolved = modeParam === 'plan' || modeParam === 'build'
+      ? modeParam
+      : parseStoredExecutionMode(localStorage.getItem(EXECUTION_MODE_KEY));
+
+    setExecutionMode(resolved);
+    localStorage.setItem(EXECUTION_MODE_KEY, resolved);
+  }, [searchParams]);
 
   // 检查是否有文件
   const hasFiles = !!(gameFiles.html || gameFiles.css || gameFiles.js || gameFiles['App.js'] || gameFiles['App.tsx']);
@@ -226,13 +250,21 @@ export default function ProjectEditorPage({
   }, [id, router, searchParams]);
 
   const handleCodexTurnAccepted = useCallback((turn: CodexAcceptedTurnHandle) => {
-    setActiveCodexTurn(turn);
     setPreviewSessionId(turn.sessionId);
-    setCodexApplyState({
-      level: 'info',
-      message: 'Codex turn accepted. Apply commits durable project changes only when a promotable checkpoint exists.',
-    });
-  }, []);
+    if (executionMode === 'build') {
+      setActiveCodexTurn(turn);
+      setCodexApplyState({
+        level: 'info',
+        message: 'Codex turn accepted. Apply commits durable project changes only when a promotable checkpoint exists.',
+      });
+    } else {
+      setActiveCodexTurn(null);
+      setCodexApplyState({
+        level: 'info',
+        message: 'Plan mode: Codex is running in a chat-only, read-only sandbox. Apply is disabled.',
+      });
+    }
+  }, [executionMode]);
 
   // 游戏存档同步：监听 iframe postMessage，存储到宿主 localStorage
   const { getSavedData, getIDBSavedData } = useGameSaveSync({ id, enabled: hasFiles });
@@ -1252,7 +1284,7 @@ if (typeof localStorage !== 'undefined') {
                       Codex turns stay in Box/session state until an explicit apply commits a durable project version.
                     </div>
                   </div>
-                  {activeCodexTurn && (
+                  {activeCodexTurn && executionMode === 'build' && (
                     <Button size="sm" className="h-7 px-2 text-xs" onClick={handleApplyCodexTurn} disabled={isApplyingCodexTurn || previewingVersion !== null}>
                       {isApplyingCodexTurn ? 'Applying…' : 'Apply'}
                     </Button>
@@ -1310,17 +1342,18 @@ if (typeof localStorage !== 'undefined') {
               width: activeTab === 'chat' && !chatCollapsed && showPreview && hasFiles && !isStreaming ? `${100 - previewWidth}%` : undefined,
             }}
           >
-            <ChatWindow
-              projectId={id}
-              projectTitle={project?.title}
-              isTitleGenerated={project?.isTitleGenerated}
-              selectedModel={effectiveModelForChat}
-              chatEngine={chatEngine}
-              codexSessionId={chatEngine === 'codex' ? previewSessionId : null}
-              initialMessages={messages}
-              initialPrompt={initialPrompt}
-              onToolCall={handleToolCall}
-              onMessageEdit={() => loadProject()}
+              <ChatWindow
+                projectId={id}
+                projectTitle={project?.title}
+                isTitleGenerated={project?.isTitleGenerated}
+                selectedModel={effectiveModelForChat}
+                chatEngine={chatEngine}
+                executionMode={executionMode}
+                codexSessionId={chatEngine === 'codex' ? previewSessionId : null}
+                initialMessages={messages}
+                initialPrompt={initialPrompt}
+                onToolCall={handleToolCall}
+                onMessageEdit={() => loadProject()}
               onFirstUserMessage={(message) => {
                 console.log('[ProjectPage] First user message sent, generating title in parallel');
                 if (!hasTitleGeneratedRef.current) {
@@ -1365,26 +1398,48 @@ if (typeof localStorage !== 'undefined') {
               externalMessage={externalMessage}
               onExternalMessageSent={() => setExternalMessage(null)}
               inputSlot={
-                chatEngine === 'codex'
-                  ? (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      disabled
-                      className="h-8 px-2 gap-1.5 text-zinc-600 disabled:opacity-100 disabled:cursor-default"
-                      title="Codex"
-                    >
-                      <span className="text-xs font-medium">Codex</span>
-                    </Button>
-                  )
-                  : (
-                    <ModelSelectorButton
-                      selectedModel={selectedModel}
-                      onModelChange={handleModelChange}
+                (
+                  <div className="flex items-center gap-2">
+                    <ExecutionModeSelectorButton
+                      value={executionMode}
+                      onChange={(mode) => {
+                        setExecutionMode(mode);
+                        localStorage.setItem(EXECUTION_MODE_KEY, mode);
+
+                        const params = new URLSearchParams(searchParams.toString());
+                        if (mode === 'plan') {
+                          params.set('mode', 'plan');
+                        } else {
+                          params.delete('mode');
+                        }
+                        const query = params.toString();
+                        router.replace(query ? `/project/${id}?${query}` : `/project/${id}`, { scroll: false });
+                      }}
                       disabled={isStreaming}
                     />
-                  )
+                    {chatEngine === 'codex'
+                      ? (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          disabled
+                          className="h-8 px-2 gap-1.5 text-zinc-600 disabled:opacity-100 disabled:cursor-default"
+                          title="Codex"
+                        >
+                          <span className="text-xs font-medium">Codex</span>
+                        </Button>
+                      )
+                      : (
+                        <ModelSelectorButton
+                          selectedModel={selectedModel}
+                          onModelChange={handleModelChange}
+                          disabled={isStreaming}
+                        />
+                      )
+                    }
+                  </div>
+                )
               }
             />
           </div>

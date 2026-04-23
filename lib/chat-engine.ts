@@ -51,6 +51,7 @@ export interface ChatEngineExecutionContext {
   coreMessages: ModelMessage[];
   incomingMessages: UIMessage[];
   codexSessionId?: string;
+  executionMode?: 'build' | 'plan';
 }
 
 export interface ChatEngineExecutionResult {
@@ -132,6 +133,7 @@ const legacyChatEngineAdapter: ChatEngineAdapter = {
       isCustomModel: context.isCustomModel,
       contextLimits: context.contextLimits,
       customModelBaseUrl: context.customModelBaseUrl,
+      executionMode: context.executionMode ?? 'build',
     }]);
 
     return {
@@ -273,11 +275,11 @@ const codexChatEngineAdapter: ChatEngineAdapter = {
         };
       }
 
-      const runtimeSession = await aiSessions.ensureCodexSessionRuntime(session.id);
       const submission = await aiSessions.submitCodexTurn({
-        sessionId: runtimeSession.id,
+        sessionId: session.id,
         requestText: context.requestText,
         requestedModel: context.selectedModel,
+        executionMode: context.executionMode ?? 'build',
       });
 
       console.log('[codex-adapter] submission ids', {
@@ -306,9 +308,11 @@ const codexChatEngineAdapter: ChatEngineAdapter = {
           ok: true,
           type: "chat_engine_accepted",
           engine: "codex",
-          message: reusedSession
-            ? "Codex turn accepted and linked to the active Box-resident session."
-            : "Codex turn accepted and Box-resident Codex session initialized.",
+          message: (context.executionMode === 'plan')
+            ? 'Codex Plan: chat-only turn accepted (read-only sandbox). Apply is disabled.'
+            : (reusedSession
+              ? "Codex turn accepted and linked to the active Box-resident session."
+              : "Codex turn accepted and Box-resident Codex session initialized."),
           session: {
             id: submission.session.id,
             status: reusedSession ? "reused" : "accepted",

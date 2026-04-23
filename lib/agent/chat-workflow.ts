@@ -83,6 +83,8 @@ interface ToolCallData {
   args: Record<string, unknown>;
 }
 
+export type ExecutionMode = 'build' | 'plan';
+
 /**
  * Save Assistant message to database - with automatic retry
  * Now also saves rawMessages for complete tool call history (including thought signatures)
@@ -382,7 +384,8 @@ async function generateStep(
   modelConfig: AnyModelConfig,
   userId: string,
   conventionVer?: number,
-  userApiKeys?: UserApiKeys
+  userApiKeys?: UserApiKeys,
+  executionMode: ExecutionMode = 'build'
 ): Promise<{
   text: string;
   toolCalls: Array<{ toolCallId: string; toolName: string; args: Record<string, unknown> }>;
@@ -1183,6 +1186,8 @@ Make it practical and directly usable for implementation.`;
     },
   };
 
+  const isPlanMode = executionMode === 'plan';
+
   // Use streamText to generate response
   const isCustom = modelConfig.isCustom === true;
   const model = isCustom
@@ -1191,12 +1196,18 @@ Make it practical and directly usable for implementation.`;
 
   console.log("[generateStep] Using model:", modelConfig.id, "isPaid:", modelConfig.isPaid, "isCustom:", isCustom);
 
+  // Plan mode is chat-only: do not expose any tool calls that can write or mutate project state.
+  // This ensures we can still persist messages while preventing durable version bumps and blob writes.
+  const planSafeTools = Object.fromEntries(
+    Object.entries(tools).filter(([key]) => key === 'readFile' || key === 'listFiles' || key === 'loadSkill')
+  );
+
   // Remove generateImage tool for free models and custom models (user's key doesn't cover our image gen)
-  const availableTools = (isCustom || !modelConfig.isPaid)
-    ? Object.fromEntries(
-        Object.entries(tools).filter(([key]) => key !== 'generateImage')
-      )
-    : tools;
+  const availableTools = isPlanMode
+    ? planSafeTools
+    : ((isCustom || !modelConfig.isPaid)
+        ? Object.fromEntries(Object.entries(tools).filter(([key]) => key !== 'generateImage'))
+        : tools);
 
   const result = streamText({
     model,
@@ -1296,6 +1307,7 @@ export interface ChatWorkflowInput {
   isCustomModel?: boolean;
   contextLimits?: ContextLimits;
   customModelBaseUrl?: string;
+  executionMode?: ExecutionMode;
 }
 
 export interface ChatWorkflowResult {
@@ -1327,6 +1339,7 @@ export async function chatWorkflow(
     isCustomModel,
     contextLimits,
     customModelBaseUrl,
+    executionMode = 'build',
   } = input;
 
   // Get model configuration
@@ -1347,7 +1360,7 @@ export async function chatWorkflow(
   console.log("[chatWorkflow] Starting workflow for project:", projectId, "version:", version, "model:", modelConfig.id, "isCustom:", isCustomModel, "conventionVer:", conventionVer);
 
   // 1. Execute LLM generation step
-  const result = await generateStep(systemPrompt, messages, projectId, version, modelConfig, userId, conventionVer, userApiKeys);
+  const result = await generateStep(systemPrompt, messages, projectId, version, modelConfig, userId, conventionVer, userApiKeys, executionMode);
 
   console.log("[chatWorkflow] LLM generation completed:", {
     textLength: result.text?.length,

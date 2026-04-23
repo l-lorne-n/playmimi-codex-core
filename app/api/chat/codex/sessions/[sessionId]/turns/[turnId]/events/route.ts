@@ -28,6 +28,9 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function buildFeedEvents(turn: AiSessionTurnRecord): FeedEvent[] {
   const payload = isRecord(turn.resultPayload) ? turn.resultPayload : null;
+  const phase = typeof payload?.phase === 'string' ? payload.phase : null;
+  const executionMode = typeof payload?.executionMode === 'string' ? payload.executionMode : null;
+  const isPlanOnly = executionMode === 'plan' || phase === 'plan-only';
   const agentText = typeof payload?.agentText === 'string' ? payload.agentText : '';
   const completedAt = turn.completedAt ?? turn.updatedAt;
   const events: FeedEvent[] = [
@@ -37,7 +40,9 @@ function buildFeedEvents(turn: AiSessionTurnRecord): FeedEvent[] {
       sequence: 1,
       kind: 'status',
       status: 'accepted',
-      message: 'Codex turn accepted and queued on the Box daemon.',
+      message: isPlanOnly
+        ? 'Plan mode turn accepted (chat-only; no Box writes).'
+        : 'Codex turn accepted and queued on the Box daemon.',
       createdAt: turn.acceptedAt,
     },
   ];
@@ -49,7 +54,9 @@ function buildFeedEvents(turn: AiSessionTurnRecord): FeedEvent[] {
       sequence: 2,
       kind: 'status',
       status: 'streaming',
-      message: 'Box-resident Codex daemon is executing the turn.',
+      message: isPlanOnly
+        ? 'Codex plan (read-only) is executing the turn.'
+        : 'Box-resident Codex daemon is executing the turn.',
       createdAt: turn.updatedAt,
     });
   }
@@ -145,7 +152,17 @@ export async function GET(
     return new Response('Turn not found', { status: 404 });
   }
 
-  const turn = await aiSessions.syncCodexTurn(sessionId, turnId).catch(() => existingTurn);
+  const existingPayload = isRecord(existingTurn.resultPayload) ? existingTurn.resultPayload : null;
+  const phase = typeof existingPayload?.phase === 'string' ? existingPayload.phase : null;
+  const executionMode = typeof existingPayload?.executionMode === 'string' ? existingPayload.executionMode : null;
+  const isPlanOnly = executionMode === 'plan' || phase === 'plan-only';
+
+  // Legacy host-only plan turns recorded without a daemon run id; those can't be synced.
+  // Daemon-backed plan turns should sync normally (they are still executed by the Box daemon).
+  const shouldSkipSync = isPlanOnly && !existingTurn.codexRunId;
+  const turn = shouldSkipSync
+    ? existingTurn
+    : await aiSessions.syncCodexTurn(sessionId, turnId).catch(() => existingTurn);
   const imagePreviews = aiSessions.getTurnImagePreviews(turn);
 
   const url = new URL(request.url);

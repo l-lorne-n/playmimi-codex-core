@@ -78,10 +78,12 @@ export async function POST(request: Request) {
     messages?: UIMessage[];
     engine?: unknown;
     codexSessionId?: unknown;
+    executionMode?: unknown;
   } | null;
   const incomingMessages = Array.isArray(body?.messages) ? body.messages : null;
   const requestedEngine = typeof body?.engine === 'string' ? body.engine : undefined;
   const requestedCodexSessionId = typeof body?.codexSessionId === 'string' ? body.codexSessionId : undefined;
+  const requestedExecutionMode = body?.executionMode === 'plan' ? 'plan' : 'build';
   const engineSelection = selectChatEngine(requestedEngine ?? url.searchParams.get("engine"));
 
   const isUuid = (value: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
@@ -405,6 +407,7 @@ if (
      coreMessages,
      incomingMessages,
      codexSessionId: requestedCodexSessionId,
+     executionMode: requestedExecutionMode,
    });
 
   return execution.response;

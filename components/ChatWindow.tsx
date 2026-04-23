@@ -237,6 +237,7 @@ interface ChatWindowProps {
   isTitleGenerated?: boolean;  // 标题是否已由 AI 生成（来自数据库）
   selectedModel?: AnyModelId;
   chatEngine?: ChatEngineMode;
+  executionMode?: 'build' | 'plan';
   codexSessionId?: string | null;
   initialMessages?: Array<{
     id: string;
@@ -821,6 +822,7 @@ export function ChatWindow({
   isTitleGenerated = false,
   selectedModel = DEFAULT_MODEL,
   chatEngine = 'legacy',
+  executionMode = 'build',
   codexSessionId,
   initialMessages = [],
   initialPrompt,
@@ -936,6 +938,7 @@ export function ChatWindow({
             body: {
               ...(body as object),
               engine: 'legacy',
+              executionMode,
             },
           };
         },
@@ -948,7 +951,7 @@ export function ChatWindow({
           return { api, headers: newHeaders };
         },
       }),
-    [projectId, selectedModel]
+    [executionMode, projectId, selectedModel]
   );
 
   const { messages, sendMessage, setMessages, status, error, stop } = useChat({
@@ -1146,6 +1149,7 @@ export function ChatWindow({
           body: JSON.stringify({
             messages: outgoingMessages,
             engine: 'codex',
+            executionMode,
             ...(codexSessionId ? { codexSessionId } : {}),
           }),
         },
@@ -1195,7 +1199,7 @@ export function ChatWindow({
       setCodexImagePreviews(assistantMessageId, []);
       setCodexStatus('ready');
     }
-  }, [codexSessionId, messages, onCodexTurnAccepted, pollCodexTurn, projectId, selectedModel, setAssistantMessageText, setCodexImagePreviews, setMessages]);
+  }, [codexSessionId, executionMode, messages, onCodexTurnAccepted, pollCodexTurn, projectId, selectedModel, setAssistantMessageText, setCodexImagePreviews, setMessages]);
 
   const dispatchMessage = useCallback((text: string) => {
     if (isCodexMode) {

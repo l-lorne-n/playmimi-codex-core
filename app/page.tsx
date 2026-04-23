@@ -18,6 +18,7 @@ import { cn } from '@/lib/utils';
 import { Plus, MessageSquare, ChevronDown, MoreHorizontal, Trash2, Gamepad2, Menu, GitFork, HelpCircle, Pencil } from 'lucide-react';
 import Image from 'next/image';
 import { ModelSelectorButton } from '@/components/ModelSelectorButton';
+import { ExecutionModeSelectorButton, type ExecutionMode } from '@/components/ExecutionModeSelectorButton';
 import { type ModelId, type AnyModelId, isModelFree, isOfficialModelId } from '@/lib/models/config';
 import {
   DropdownMenu,
@@ -44,10 +45,17 @@ import { fetchAndStorePlayerToken, getStoredBalance } from '@/lib/playkit/auth';
 const PENDING_PROMPT_KEY = 'mimo_pending_prompt';
 const MODEL_SELECTED_KEY = 'mimo_model_selected';
 const ENGINE_SELECTED_KEY = 'mimo_engine_selected';
+const EXECUTION_MODE_KEY = 'mimo_execution_mode';
 const MIMO_VISITED_KEY = 'mimo_has_visited';
 
 const ENGINE_VALUES = ['legacy', 'codex'] as const;
 type EngineId = typeof ENGINE_VALUES[number];
+
+const EXECUTION_MODE_VALUES = ['build', 'plan'] as const;
+
+function parseStoredExecutionMode(value: string | null): ExecutionMode {
+  return EXECUTION_MODE_VALUES.includes(value as ExecutionMode) ? (value as ExecutionMode) : 'build';
+}
 
 function parseStoredModel(value: string | null): AnyModelId | null {
   if (
@@ -148,6 +156,7 @@ export default function HomePage() {
   const [balance, setBalance] = useState<number | null>(null);
   const [selectedModel, setSelectedModel] = useState<AnyModelId>('gemini-3-flash-paid'); // 默认 Mimo Tiny+
   const [selectedEngine, setSelectedEngine] = useState<EngineId>('legacy');
+  const [executionMode, setExecutionMode] = useState<ExecutionMode>('build');
   const hasInitializedModelRef = useRef(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [remixingGameId, setRemixingGameId] = useState<string | null>(null);
@@ -179,6 +188,10 @@ export default function HomePage() {
 
   useEffect(() => {
     setSelectedEngine(parseStoredEngine(localStorage.getItem(ENGINE_SELECTED_KEY)));
+  }, []);
+
+  useEffect(() => {
+    setExecutionMode(parseStoredExecutionMode(localStorage.getItem(EXECUTION_MODE_KEY)));
   }, []);
 
   // 初始化 Mimo：首次访问显示 design，后续加权随机
@@ -382,7 +395,8 @@ export default function HomePage() {
   async function submitProject(
     prompt: string,
     model: AnyModelId = selectedModel,
-    engine: EngineId = selectedEngine
+    engine: EngineId = selectedEngine,
+    mode: ExecutionMode = executionMode
   ) {
     if (!prompt.trim() || isCreating) return;
 
@@ -424,6 +438,9 @@ export default function HomePage() {
         const params = new URLSearchParams({ prompt });
         if (engine === 'codex') {
           params.set('engine', 'codex');
+        }
+        if (mode === 'plan') {
+          params.set('mode', 'plan');
         }
         router.push(`/project/${data.project.id}?${params.toString()}`);
       }
@@ -819,6 +836,14 @@ export default function HomePage() {
                     }}
                   />
                   <div className="absolute bottom-3 right-3 flex items-center gap-2">
+                     <ExecutionModeSelectorButton
+                       value={executionMode}
+                       onChange={(mode) => {
+                         setExecutionMode(mode);
+                         localStorage.setItem(EXECUTION_MODE_KEY, mode);
+                       }}
+                       disabled={isCreating}
+                     />
                      <ModelSelectorButton
                        selectedModel={selectedModel}
                        selectedEngine={selectedEngine}
@@ -835,8 +860,8 @@ export default function HomePage() {
                            setRateLimitError(null);
                          }
                        }}
-                       disabled={isCreating}
-                     />
+                        disabled={isCreating}
+                      />
                     <Button
                       type="submit"
                       size="sm"
