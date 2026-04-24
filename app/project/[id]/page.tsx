@@ -132,6 +132,12 @@ interface ProjectRoutePayload {
   codexPreviewSession?: ProjectCodexPreviewSession | null;
 }
 
+interface LoadProjectOptions {
+  refreshFiles?: boolean;
+  preserveCodexPreview?: boolean;
+  syncPrewarmVersion?: boolean;
+}
+
 export default function ProjectEditorPage({
   params,
 }: {
@@ -196,6 +202,7 @@ export default function ProjectEditorPage({
   const resizeContainerRef = useRef<HTMLDivElement>(null);
   const [activeCodexTurn, setActiveCodexTurn] = useState<CodexAcceptedTurnHandle | null>(null);
   const [previewSessionId, setPreviewSessionId] = useState<string | null>(null);
+  const [codexPrewarmVersion, setCodexPrewarmVersion] = useState<number | null>(null);
   const [codexHasBuild, setCodexHasBuild] = useState(false);
   const [isApplyingCodexTurn, setIsApplyingCodexTurn] = useState(false);
   const [codexApplyState, setCodexApplyState] = useState<CodexApplyState | null>(null);
@@ -332,7 +339,12 @@ export default function ProjectEditorPage({
   }
 
   // 加载项目数据
-  const loadProject = useCallback(async () => {
+  const loadProject = useCallback(async (options: LoadProjectOptions = {}) => {
+    const {
+      refreshFiles = true,
+      preserveCodexPreview = false,
+      syncPrewarmVersion = true,
+    } = options;
     const requestSeq = (loadProjectSeqRef.current += 1);
     try {
       const res = await fetch(`/api/projects/${id}`);
@@ -359,28 +371,33 @@ export default function ProjectEditorPage({
       }
       setProject(data.project);
       setMessages(data.messages || []);
+      if (syncPrewarmVersion) {
+        setCodexPrewarmVersion(data.project.currentVersion);
+      }
 
       const restoredCodexSession = data.codexPreviewSession ?? null;
       const isApplying = isApplyingCodexTurnRef.current;
 
-      if (restoredCodexSession?.sessionId) {
-        setPreviewSessionId(restoredCodexSession.sessionId);
-        if (restoredCodexSession.hasBuildTurn) {
-          setCodexHasBuild(true);
+      if (!preserveCodexPreview) {
+        if (restoredCodexSession?.sessionId) {
+          setPreviewSessionId(restoredCodexSession.sessionId);
+          if (restoredCodexSession.hasBuildTurn) {
+            setCodexHasBuild(true);
+          }
+        } else if (!isApplying) {
+          setPreviewSessionId(null);
+          setCodexHasBuild(false);
         }
-      } else if (!isApplying) {
-        setPreviewSessionId(null);
-        setCodexHasBuild(false);
-      }
 
-      if (restoredCodexSession?.latestTurn) {
-        setActiveCodexTurn({
-          sessionId: restoredCodexSession.sessionId,
-          turnId: restoredCodexSession.latestTurn.id,
-          state: restoredCodexSession.latestTurn.state,
-        });
-      } else if (!isApplying) {
-        setActiveCodexTurn(null);
+        if (restoredCodexSession?.latestTurn) {
+          setActiveCodexTurn({
+            sessionId: restoredCodexSession.sessionId,
+            turnId: restoredCodexSession.latestTurn.id,
+            state: restoredCodexSession.latestTurn.state,
+          });
+        } else if (!isApplying) {
+          setActiveCodexTurn(null);
+        }
       }
 
       // Sync selected model from project
@@ -394,7 +411,7 @@ export default function ProjectEditorPage({
       }
 
       // 加载游戏文件
-      if (data.project.currentVersion > 0) {
+      if (refreshFiles && data.project.currentVersion > 0) {
         await loadGameFiles(data.project.id, resolveDurableProjectVersion({
           currentVersion: data.project.currentVersion,
         }));
@@ -412,12 +429,16 @@ export default function ProjectEditorPage({
     }
   }, [id]);
 
+  const projectIdForCodexPrewarm = project?.id ?? null;
+  const projectCurrentVersionForCodexPrewarm = project?.currentVersion ?? null;
+
   useEffect(() => {
-    if (chatEngine !== 'codex' || !project) {
+    if (chatEngine !== 'codex' || !projectIdForCodexPrewarm || projectCurrentVersionForCodexPrewarm == null) {
       return;
     }
 
-    const prewarmKey = `${project.id}:${project.currentVersion}:${executionMode}`;
+    const prewarmVersion = codexPrewarmVersion ?? projectCurrentVersionForCodexPrewarm;
+    const prewarmKey = `${projectIdForCodexPrewarm}:${prewarmVersion}:${executionMode}`;
     if (codexPrewarmKeyRef.current === prewarmKey) {
       return;
     }
@@ -430,7 +451,7 @@ export default function ProjectEditorPage({
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            projectId: project.id,
+            projectId: projectIdForCodexPrewarm,
             codexSessionId: previewSessionId,
             executionMode,
           }),
@@ -461,7 +482,7 @@ export default function ProjectEditorPage({
     })();
 
     return () => controller.abort();
-  }, [chatEngine, executionMode, project, previewSessionId]);
+  }, [chatEngine, codexPrewarmVersion, executionMode, previewSessionId, projectCurrentVersionForCodexPrewarm, projectIdForCodexPrewarm]);
 
   const handleApplyCodexTurn = useCallback(async () => {
     if (!activeCodexTurn || isApplyingCodexTurn) return;
@@ -504,7 +525,11 @@ export default function ProjectEditorPage({
         setActiveCodexTurn(null);
       }
 
-      await loadProject();
+      await loadProject({
+        refreshFiles: false,
+        preserveCodexPreview: true,
+        syncPrewarmVersion: false,
+      });
       loadSidebarProjects();
     } catch (err) {
       setCodexApplyState({
