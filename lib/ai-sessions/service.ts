@@ -73,6 +73,17 @@ type CodexExecutionMode = 'build' | 'plan';
 type CodexSandboxMode = 'danger-full-access' | 'read-only';
 const MAX_CODEX_IMAGE_PREVIEWS = 2;
 const MAX_CODEX_IMAGE_PREVIEW_BYTES = 5 * 1024 * 1024;
+const CODEX_WORKSPACE_HYDRATION_MARKER_PATH = '.codex-daemon.hydration.json';
+
+interface CodexWorkspaceHydrationMarker {
+  projectId: string;
+  baseVersion: number;
+  workspaceVersion: number;
+  workspaceRoot: string;
+  sessionRoot: string;
+  fileCount: number;
+  hydratedAt: string;
+}
 
 export interface CodexRuntimeModelSelection {
   requestedModel: string | null;
@@ -117,6 +128,22 @@ function isTerminalTurnStatus(status: AiSessionTurnRecord['status']): status is 
 
 function normalizeExecutionMode(executionMode: CodexExecutionMode | undefined): CodexExecutionMode {
   return executionMode === 'plan' ? 'plan' : 'build';
+}
+
+function createTimingLogger(scope: string, context: Record<string, unknown> = {}) {
+  const startedAt = Date.now();
+  let previousAt = startedAt;
+
+  return (label: string, details: Record<string, unknown> = {}) => {
+    const now = Date.now();
+    console.log(`[timing:${scope}] ${label}`, {
+      stepMs: now - previousAt,
+      totalMs: now - startedAt,
+      ...context,
+      ...details,
+    });
+    previousAt = now;
+  };
 }
 
 function resolveCodexSandbox(mode: CodexExecutionMode): CodexSandboxMode {
@@ -324,6 +351,30 @@ function getTurnSortTimestamp(turn: AiSessionTurnRecord): string {
   return turn.completedAt ?? turn.acceptedAt;
 }
 
+function getJsonRpcErrorMessage(message: JsonRpcMessage): string | null {
+  const error = isRecord(message.error) ? message.error : null;
+  const rawMessage = error?.message;
+  return typeof rawMessage === 'string' && rawMessage.trim() ? rawMessage.trim() : null;
+}
+
+function isAlreadyInitializedDaemonResponse(response: {
+  ok: boolean;
+  error?: string;
+  messages: JsonRpcMessage[];
+  state?: { initialized?: boolean; threadId?: string | null };
+}): response is typeof response & { state: { initialized: true; threadId: string } } {
+  if (response.ok || !response.state?.initialized || !response.state.threadId) {
+    return false;
+  }
+
+  const directError = response.error?.trim().toLowerCase();
+  if (directError === 'already initialized') {
+    return true;
+  }
+
+  return response.messages.some((message) => getJsonRpcErrorMessage(message)?.toLowerCase() === 'already initialized');
+}
+
 function buildCheckpointNoopReason(turn: AiSessionTurnRecord, diff: WorkspaceDiffSummary, durableProjectVersion: number): string {
   if (turn.status !== 'completed') {
     return `Turn ended as ${turn.status}. Turn completion alone never promotes Box state, and this turn has no promotable durable workspace output.`;
@@ -375,6 +426,40 @@ function buildHostTokenRuntimeConfig(sessionId: string): HostTokenRuntimeConfig 
     url: client.getBaseUrl(),
     apiKey: client.getApiKey(),
   };
+}
+
+function parseHydrationMarker(raw: string): CodexWorkspaceHydrationMarker | null {
+  try {
+    const parsed = JSON.parse(raw) as Partial<CodexWorkspaceHydrationMarker>;
+    if (
+      typeof parsed.projectId !== 'string'
+      || typeof parsed.baseVersion !== 'number'
+      || typeof parsed.workspaceVersion !== 'number'
+      || typeof parsed.workspaceRoot !== 'string'
+      || typeof parsed.sessionRoot !== 'string'
+      || typeof parsed.fileCount !== 'number'
+      || typeof parsed.hydratedAt !== 'string'
+    ) {
+      return null;
+    }
+
+    return parsed as CodexWorkspaceHydrationMarker;
+  } catch {
+    return null;
+  }
+}
+
+function doesHydrationMarkerMatch(input: {
+  marker: CodexWorkspaceHydrationMarker;
+  session: AiSessionRecord;
+  workspaceRoot: string;
+  sessionRoot: string;
+}): boolean {
+  return input.marker.projectId === input.session.projectId
+    && input.marker.baseVersion === input.session.baseVersion
+    && input.marker.workspaceVersion === input.session.activeWorkspaceVersion
+    && input.marker.workspaceRoot === input.workspaceRoot
+    && input.marker.sessionRoot === input.sessionRoot;
 }
 
 export function createAiSessionService(repository: AiSessionRepository = new DrizzleAiSessionRepository()) {
@@ -521,6 +606,17 @@ export function createAiSessionService(repository: AiSessionRepository = new Dri
       workspace,
     }, files);
 
+    const marker: CodexWorkspaceHydrationMarker = {
+      projectId: session.projectId,
+      baseVersion: session.baseVersion,
+      workspaceVersion: session.activeWorkspaceVersion,
+      workspaceRoot,
+      sessionRoot,
+      fileCount: files.length,
+      hydratedAt: new Date().toISOString(),
+    };
+    await sandboxProvider.writeFile(workspace, CODEX_WORKSPACE_HYDRATION_MARKER_PATH, JSON.stringify(marker, null, 2) + '\n');
+
     await appendEvent({
       sessionId: session.id,
       projectId: session.projectId,
@@ -549,13 +645,16 @@ export function createAiSessionService(repository: AiSessionRepository = new Dri
     sessionId: string,
     options?: { sandbox?: string },
   ): Promise<AiSessionRecord> {
+    const timing = createTimingLogger('codex-runtime', { sessionId });
     const session = await getSession(sessionId);
     if (!session) {
       throw new Error(`AI session not found: ${sessionId}`);
     }
+    timing('session.loaded', { status: session.status, boxStatus: session.boxStatus });
 
     const sandboxProvider = getSandboxProvider();
     const runtimeState = await sandboxProvider.ensureCodexRuntime();
+    timing('runtime.ensured', { ready: runtimeState.ready, installedNow: runtimeState.installedNow });
     if (!runtimeState.ready) {
       await touchSession(sessionId, {
         status: 'failed',
@@ -573,6 +672,7 @@ export function createAiSessionService(repository: AiSessionRepository = new Dri
 
     try {
       skillSync = await sandboxProvider.ensurePlaymimiSkills();
+      timing('skills.ensured', { synced: skillSync.synced, reason: skillSync.reason, fileCount: skillSync.fileCount });
     } catch (error) {
       const errorMessage = error instanceof Error
         ? error.message
@@ -587,18 +687,54 @@ export function createAiSessionService(repository: AiSessionRepository = new Dri
     }
 
     const health = await getCodexAppServerDaemonHealth(sandboxProvider, workspace).catch(() => null);
+    timing('daemon.health.checked', { healthy: Boolean(health), initialized: health?.initialized ?? false });
 
     if (
       session.boxStatus !== 'ready'
       || session.boxWorkingDirectory !== workspaceRoot
       || !health
     ) {
-      readySession = await hydrateSessionWorkspace(session);
+      const sessionRoot = getSandboxSessionRoot(workspace);
+      const marker = await sandboxProvider.readFile(workspace, CODEX_WORKSPACE_HYDRATION_MARKER_PATH)
+        .then(parseHydrationMarker)
+        .catch(() => null);
+
+      if (marker && doesHydrationMarkerMatch({ marker, session, workspaceRoot, sessionRoot })) {
+        readySession = await touchSession(session.id, {
+          status: 'ready',
+          boxStatus: 'ready',
+          boxRootPath: sessionRoot,
+          boxWorkingDirectory: workspaceRoot,
+          latestWorkspaceVersion: Math.max(session.latestWorkspaceVersion, session.activeWorkspaceVersion),
+          lastErrorCode: null,
+          lastErrorMessage: null,
+        });
+        await appendEvent({
+          sessionId: session.id,
+          projectId: session.projectId,
+          type: 'codex.workspace.hydration.skipped',
+          payload: {
+            reason: 'matching-marker',
+            baseVersion: session.baseVersion,
+            workspaceVersion: session.activeWorkspaceVersion,
+            workspaceRoot,
+            markerHydratedAt: marker.hydratedAt,
+            markerFileCount: marker.fileCount,
+          },
+        });
+        timing('workspace.hydration.skipped', { reason: 'matching-marker', fileCount: marker.fileCount });
+      } else {
+        readySession = await hydrateSessionWorkspace(session);
+        timing('workspace.hydrated');
+      }
+    } else {
+      timing('workspace.hydration.skipped', { reason: 'session-and-daemon-ready' });
     }
 
     const hostTokenService = getHostTokenService();
     await hostTokenService.init();
     const latestHostSession = await hostTokenService.getLatestSessionForUser(readySession.ownerId);
+    timing('host_token.latest_session.loaded', { hasSession: Boolean(latestHostSession?.bindToken) });
 
     if (!latestHostSession?.bindToken) {
       await touchSession(readySession.id, {
@@ -609,17 +745,15 @@ export function createAiSessionService(repository: AiSessionRepository = new Dri
       throw new Error('No active Codex host-token session is available; connect Codex execution again.');
     }
 
-    const hostTokenClient = HostTokenServiceClient.fromEnv();
-    const bootstrapTokens = await hostTokenClient.bootstrap({
-      sessionId: readySession.id,
-      bindToken: latestHostSession.bindToken,
-    });
+    const bootstrapTokens = await hostTokenService.bootstrapWithBindToken(readySession.id, latestHostSession.bindToken);
+    timing('host_token.bootstrapped.local');
 
     const appServerConfig = sandboxProvider.getDefaultCodexAppServerConfig();
     const hostTokenRuntime = buildHostTokenRuntimeConfig(readySession.id);
     await ensureCodexAppServerDaemon(sandboxProvider, workspace, appServerConfig, hostTokenRuntime, {
       forceRestart: skillSync.synced && Boolean(health),
     });
+    timing('daemon.ensured', { restartedForSkillSync: skillSync.synced && Boolean(health) });
 
     if (skillSync.synced) {
       await appendEvent({
@@ -640,6 +774,7 @@ export function createAiSessionService(repository: AiSessionRepository = new Dri
 
     const freshHealth = await getCodexAppServerDaemonHealth(sandboxProvider, workspace);
     let threadId = freshHealth?.threadId ?? readySession.codexSessionId;
+    timing('daemon.fresh_health.checked', { initialized: freshHealth?.initialized ?? false, hasThreadId: Boolean(threadId) });
 
     if (!freshHealth?.initialized || !threadId) {
       const initResponse = await callCodexAppServerDaemon(sandboxProvider, workspace, {
@@ -652,44 +787,60 @@ export function createAiSessionService(repository: AiSessionRepository = new Dri
         stopOnMethods: ['thread/started'],
         timeoutMs: 90_000,
       });
+      timing('daemon.thread_init.completed', { ok: initResponse.ok });
 
-      const initError = findJsonRpcError(initResponse.messages)
-        ?? findLoginError(initResponse.messages)
-        ?? findThreadStartError(initResponse.messages)
-        ?? (!didAccountLoginSucceed(initResponse.messages) ? 'Codex daemon login did not complete successfully.' : null);
-
-      if (!initResponse.ok || initError) {
-        await touchSession(readySession.id, {
-          status: 'failed',
-          lastErrorCode: initResponse.code ?? 'codex_daemon_init_failed',
-          lastErrorMessage: initError ?? initResponse.error ?? 'Codex daemon initialization failed.',
+      if (isAlreadyInitializedDaemonResponse(initResponse)) {
+        threadId = initResponse.state.threadId;
+        await appendEvent({
+          sessionId: readySession.id,
+          projectId: readySession.projectId,
+          type: 'codex.transport.initialized.reused',
+          payload: {
+            reason: 'already-initialized',
+            threadId,
+            workspaceVersion: readySession.activeWorkspaceVersion,
+            workspaceRoot,
+          },
         });
-        throw new Error(initError ?? initResponse.error ?? 'Codex daemon initialization failed.');
-      }
+      } else {
+        const initError = findJsonRpcError(initResponse.messages)
+          ?? findLoginError(initResponse.messages)
+          ?? findThreadStartError(initResponse.messages)
+          ?? (!didAccountLoginSucceed(initResponse.messages) ? 'Codex daemon login did not complete successfully.' : null);
 
-      threadId = findThreadId(initResponse.messages);
-      if (!threadId) {
-        await touchSession(readySession.id, {
-          status: 'failed',
-          lastErrorCode: 'codex_thread_missing',
-          lastErrorMessage: 'Codex daemon initialization completed without a thread id.',
+        if (!initResponse.ok || initError) {
+          await touchSession(readySession.id, {
+            status: 'failed',
+            lastErrorCode: initResponse.code ?? 'codex_daemon_init_failed',
+            lastErrorMessage: initError ?? initResponse.error ?? 'Codex daemon initialization failed.',
+          });
+          throw new Error(initError ?? initResponse.error ?? 'Codex daemon initialization failed.');
+        }
+
+        threadId = findThreadId(initResponse.messages);
+        if (!threadId) {
+          await touchSession(readySession.id, {
+            status: 'failed',
+            lastErrorCode: 'codex_thread_missing',
+            lastErrorMessage: 'Codex daemon initialization completed without a thread id.',
+          });
+          throw new Error('Codex daemon initialized without a resumable thread id.');
+        }
+
+        await appendEvent({
+          sessionId: readySession.id,
+          projectId: readySession.projectId,
+          type: 'codex.transport.initialized',
+          payload: {
+            threadId,
+            workspaceVersion: readySession.activeWorkspaceVersion,
+            workspaceRoot,
+          },
         });
-        throw new Error('Codex daemon initialized without a resumable thread id.');
       }
-
-      await appendEvent({
-        sessionId: readySession.id,
-        projectId: readySession.projectId,
-        type: 'codex.transport.initialized',
-        payload: {
-          threadId,
-          workspaceVersion: readySession.activeWorkspaceVersion,
-          workspaceRoot,
-        },
-      });
     }
 
-    return touchSession(readySession.id, {
+    const finalSession = await touchSession(readySession.id, {
       status: 'ready',
       boxStatus: 'ready',
       boxRootPath: getSandboxSessionRoot(workspace),
@@ -699,6 +850,8 @@ export function createAiSessionService(repository: AiSessionRepository = new Dri
       lastErrorCode: null,
       lastErrorMessage: null,
     });
+    timing('session.ready.persisted');
+    return finalSession;
   }
 
   async function ensureSessionWorkspace(sessionId: string): Promise<AiSessionRecord> {
@@ -748,10 +901,13 @@ export function createAiSessionService(repository: AiSessionRepository = new Dri
     requestedModel: string | null;
     executionMode?: 'build' | 'plan';
   }): Promise<{ session: AiSessionRecord; turn: AiSessionTurnRecord }> {
+    const timing = createTimingLogger('codex-submit', { sessionId: input.sessionId });
     const executionMode = normalizeExecutionMode(input.executionMode);
     const sandbox = resolveCodexSandbox(executionMode);
     const session = await ensureCodexSessionRuntime(input.sessionId, { sandbox });
+    timing('runtime.ready', { sessionStatus: session.status, boxStatus: session.boxStatus });
     const liveTurn = (await listTurns(session.id)).find((turn) => !isTerminalTurnStatus(turn.status));
+    timing('live_turn.checked', { hasLiveTurn: Boolean(liveTurn) });
     if (liveTurn) {
       throw new Error(`A Codex turn is already in progress for session ${session.id}.`);
     }
@@ -789,6 +945,7 @@ export function createAiSessionService(repository: AiSessionRepository = new Dri
         },
       },
     });
+    timing('turn.recorded', { turnId: turn.id });
 
     const submitResponse = await submitCodexAppServerDaemonTurn(getSandboxProvider(), workspace, {
       turnId: turn.id,
@@ -797,6 +954,7 @@ export function createAiSessionService(repository: AiSessionRepository = new Dri
       stopOnMethods: ['turn/completed'],
       timeoutMs: 10 * 60 * 1000,
     });
+    timing('daemon.turn_submitted', { ok: submitResponse.ok, deduplicated: submitResponse.deduplicated ?? false });
 
     if (!submitResponse.ok) {
       const failedTurn = await updateTurn(turn.id, {

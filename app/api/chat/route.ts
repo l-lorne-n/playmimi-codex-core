@@ -63,12 +63,29 @@ async function fetchBalanceFromPlayKit(playerToken: string): Promise<number | nu
 // Set a generous timeout of 10 minutes for complex game generation
 export const maxDuration = 600;
 
+function createTimingLogger(scope: string) {
+  const startedAt = Date.now();
+  let previousAt = startedAt;
+
+  return (label: string, details: Record<string, unknown> = {}) => {
+    const now = Date.now();
+    console.log(`[timing:${scope}] ${label}`, {
+      stepMs: now - previousAt,
+      totalMs: now - startedAt,
+      ...details,
+    });
+    previousAt = now;
+  };
+}
+
 export async function POST(request: Request) {
+  const timing = createTimingLogger('api-chat');
   // 楠岃瘉鐢ㄦ埛韬唤
   const { userId } = await auth();
   if (!userId) {
     return new Response("Unauthorized", { status: 401 });
   }
+  timing('auth.done');
 
   // Get projectId and model from query parameters
   const url = new URL(request.url);
@@ -85,6 +102,7 @@ export async function POST(request: Request) {
   const requestedCodexSessionId = typeof body?.codexSessionId === 'string' ? body.codexSessionId : undefined;
   const requestedExecutionMode = body?.executionMode === 'plan' ? 'plan' : 'build';
   const engineSelection = selectChatEngine(requestedEngine ?? url.searchParams.get("engine"));
+  timing('request.parsed', { engine: engineSelection.ok ? engineSelection.engine : 'invalid' });
 
   const isUuid = (value: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 
@@ -110,6 +128,7 @@ export async function POST(request: Request) {
 
   if (engineSelection.engine === 'codex') {
     const entitlement = await getCodexExecutionEntitlement(userId);
+    timing('codex.entitlement.checked', { connected: entitlement.connected });
 
     if (!entitlement.connected) {
       return buildChatEngineErrorResponse(buildCodexEntitlementRequiredError(), 403);
@@ -195,7 +214,11 @@ export async function POST(request: Request) {
   }
 
   if (!projectId || !incomingMessages?.length) {
-    console.log("Missing data - projectId:", projectId, "messages:", incomingMessages);
+    console.log("Missing chat request data", {
+      hasProjectId: Boolean(projectId),
+      messagesCount: incomingMessages?.length ?? 0,
+      engine: engineSelection.engine,
+    });
     return Response.json(
       {
         error: 'invalid_chat_request',
@@ -257,6 +280,7 @@ export async function POST(request: Request) {
   const project = await db.query.projects.findFirst({
     where: and(eq(projects.id, projectId), isNull(projects.deletedAt)),
   });
+  timing('project.loaded', { projectId, found: Boolean(project) });
 
   if (!project) {
     return new Response("Project not found", { status: 404 });
@@ -290,6 +314,39 @@ export async function POST(request: Request) {
     }
   }
 
+  const conventionVer = project.conventionVer ?? 1;
+
+  if (engineSelection.engine === 'codex') {
+    await db.insert(messages).values({
+      projectId,
+      role: "user",
+      content: message,
+      versionBefore: project.currentVersion,
+    });
+    timing('codex.user_message.persisted');
+
+    console.log("[chat] Dispatching Codex engine:", "version:", project.currentVersion);
+    const execution = await engineSelection.adapter.execute({
+      projectId,
+      userId,
+      version: project.currentVersion,
+      requestText: message,
+      selectedModel,
+      conventionVer,
+      isCustomModel,
+      contextLimits,
+      customModelBaseUrl,
+      systemPrompt: '',
+      coreMessages: [],
+      incomingMessages,
+      codexSessionId: requestedCodexSessionId,
+      executionMode: requestedExecutionMode,
+    });
+    timing('codex.engine.response_ready');
+
+    return execution.response;
+  }
+
   // Legacy free-model cooldown also remains legacy-engine only.
   if (usesLegacyExecutionBilling && !isCustomModel && isOfficialModelId(selectedModel) && isModelFree(selectedModel)) {
     const rateLimit = await db.query.userRateLimits.findFirst({
@@ -321,19 +378,21 @@ export async function POST(request: Request) {
     where: eq(messages.projectId, projectId),
     orderBy: (messages, { asc }) => [asc(messages.createdAt)],
   });
+  timing('legacy.history.loaded', { count: historyMessages.length });
 
   // 鑾峰彇褰撳墠鏂囦欢鍒楄〃
   const files = await blob.listFiles(projectId, project.currentVersion);
   const fileList = files.map((f) => f.path);
+  timing('legacy.file_list.loaded', { fileCount: fileList.length });
 
   // 鏋勫缓 System Prompt
-  const conventionVer = project.conventionVer ?? 1;
   const systemPrompt = await buildSystemPrompt({
     gameId: project.playkitGameId,
     currentVersion: project.currentVersion,
     fileList,
     conventionVer,
   });
+  timing('legacy.system_prompt.built');
 
   // 鏋勫缓娑堟伅鍘嗗彶
   // Now we properly include tool calls using rawMessages saved from AI SDK's response.messages
@@ -390,6 +449,7 @@ if (
     content: message,
     versionBefore: project.currentVersion,
   });
+  timing('legacy.user_message.persisted');
 
   console.log("[chat] Dispatching engine:", engineSelection.engine, "version:", project.currentVersion, "fileCount:", fileList.length);
 
@@ -409,6 +469,7 @@ if (
      codexSessionId: requestedCodexSessionId,
      executionMode: requestedExecutionMode,
    });
+  timing('legacy.engine.response_ready');
 
   return execution.response;
 }

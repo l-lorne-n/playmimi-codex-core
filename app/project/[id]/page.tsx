@@ -202,6 +202,7 @@ export default function ProjectEditorPage({
   const loadProjectSeqRef = useRef(0);
   const isApplyingCodexTurnRef = useRef(false);
   const hasInitializedExecutionModeRef = useRef(false);
+  const codexPrewarmKeyRef = useRef<string | null>(null);
 
   useEffect(() => {
     isApplyingCodexTurnRef.current = isApplyingCodexTurn;
@@ -410,6 +411,57 @@ export default function ProjectEditorPage({
       }
     }
   }, [id]);
+
+  useEffect(() => {
+    if (chatEngine !== 'codex' || !project) {
+      return;
+    }
+
+    const prewarmKey = `${project.id}:${project.currentVersion}:${executionMode}`;
+    if (codexPrewarmKeyRef.current === prewarmKey) {
+      return;
+    }
+    codexPrewarmKeyRef.current = prewarmKey;
+
+    const controller = new AbortController();
+    void (async () => {
+      try {
+        const response = await fetch('/api/chat/codex/sessions/prewarm', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            projectId: project.id,
+            codexSessionId: previewSessionId,
+            executionMode,
+          }),
+          signal: controller.signal,
+        });
+
+        if (!response.ok) {
+          console.warn('[ProjectPage] Codex prewarm failed', { status: response.status });
+          return;
+        }
+
+        const data = await response.json() as {
+          session?: {
+            id?: string;
+            status?: ProjectCodexPreviewSession['sessionStatus'];
+          };
+        };
+
+        if (data.session?.id) {
+          setPreviewSessionId(data.session.id);
+        }
+      } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') {
+          return;
+        }
+        console.warn('[ProjectPage] Codex prewarm request failed', err);
+      }
+    })();
+
+    return () => controller.abort();
+  }, [chatEngine, executionMode, project, previewSessionId]);
 
   const handleApplyCodexTurn = useCallback(async () => {
     if (!activeCodexTurn || isApplyingCodexTurn) return;

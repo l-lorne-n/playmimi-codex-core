@@ -295,7 +295,7 @@ const codexChatEngineAdapter: ChatEngineAdapter = {
         });
       }
 
-      if (reusedSession && session.status !== 'ready') {
+      if (reusedSession && (session.status === 'busy' || session.status === 'checkpointing')) {
         return {
           response: buildChatEngineErrorResponse({
             ok: false,

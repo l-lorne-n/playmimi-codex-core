@@ -496,57 +496,10 @@ export class UpstashBoxProvider implements SandboxProvider {
       };
     }
 
-    const runtimeManifest = await this.readBoxManifest(targetDir);
-    if (!runtimeManifest) {
-      return {
-        needsSync: true,
-        reason: 'missing-manifest',
-        targetDir,
-        desiredState,
-        currentState,
-      };
-    }
-
-    if (this.computeSha256(JSON.stringify(runtimeManifest)) !== desiredState.manifestHash) {
-      return {
-        needsSync: true,
-        reason: 'manifest-mismatch',
-        targetDir,
-        desiredState,
-        currentState,
-      };
-    }
-
-    for (const file of skillPackage.files) {
-      if (!(await this.verifyBoxRuntimeFile(targetDir, file))) {
-        return {
-          needsSync: true,
-          reason: (await this.boxPathExists(path.posix.join(targetDir, file.relativePath)))
-            ? 'file-hash-mismatch'
-            : 'missing-file',
-          targetDir,
-          desiredState,
-          currentState,
-        };
-      }
-    }
-
-    const allowedRelativePaths = new Set<string>([
-      PLAYMIMI_SKILLS_MANIFEST_FILE,
-      PLAYMIMI_CODEX_SYNC_STATE_FILE,
-      ...skillPackage.files.map((file) => file.relativePath),
-    ]);
-    const runtimeFiles = await this.listBoxRuntimeFiles(targetDir);
-    if (runtimeFiles.some((relativePath) => !allowedRelativePaths.has(relativePath))) {
-      return {
-        needsSync: true,
-        reason: 'unexpected-file',
-        targetDir,
-        desiredState,
-        currentState,
-      };
-    }
-
+    // Critical-path fast path: the sync state is written only after a completed
+    // skill package upload and verification pass. When all package hashes match,
+    // trust that marker instead of re-reading and hashing every runtime skill file
+    // on every Codex session warmup.
     return {
       needsSync: false,
       reason: 'up-to-date',
@@ -554,6 +507,7 @@ export class UpstashBoxProvider implements SandboxProvider {
       desiredState,
       currentState,
     };
+
   }
 
   private async ensurePlaymimiSkillsImpl(): Promise<EnsurePlaymimiSkillSyncResult> {
