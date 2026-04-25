@@ -14,7 +14,6 @@ import {
   buildPreviewErrorContract,
   buildUnknownPreviewStartupErrorContract,
 } from '@/lib/preview/preview-error-contract';
-
 export async function GET(
   request: Request,
   { params }: { params: Promise<{ sessionId: string }> },

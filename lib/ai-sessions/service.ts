@@ -803,6 +803,10 @@ export function createAiSessionService(repository: AiSessionRepository = new Dri
           },
         });
       } else {
+        if (!initResponse.ok && initResponse.code === 'daemon_busy') {
+          throw new Error('Codex daemon is still initializing (daemon_busy). Please retry in a moment.');
+        }
+
         const initError = findJsonRpcError(initResponse.messages)
           ?? findLoginError(initResponse.messages)
           ?? findThreadStartError(initResponse.messages)

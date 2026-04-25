@@ -295,7 +295,7 @@ const codexChatEngineAdapter: ChatEngineAdapter = {
         });
       }
 
-      if (reusedSession && (session.status === 'busy' || session.status === 'checkpointing')) {
+      if (reusedSession && (session.status === 'busy' || session.status === 'checkpointing' || session.status === 'provisioning')) {
         return {
           response: buildChatEngineErrorResponse({
             ok: false,
@@ -414,7 +414,11 @@ const codexChatEngineAdapter: ChatEngineAdapter = {
         }),
       };
     } catch (error) {
-      if (error instanceof Error && error.message.includes('already in progress')) {
+      if (error instanceof Error && (
+        error.message.includes('already in progress')
+        || error.message.includes('daemon_busy')
+        || error.message.includes('still initializing')
+      )) {
         return {
           response: buildChatEngineErrorResponse({
             ok: false,

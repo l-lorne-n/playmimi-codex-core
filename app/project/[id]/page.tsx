@@ -18,6 +18,7 @@ import { PanelRightClose, Maximize2, X, PanelRight, PanelLeft, Menu, GitFork, Gr
 import {
   Sheet,
   SheetContent,
+  SheetTitle,
 } from '@/components/ui/sheet';
 import {
   Popover,
@@ -202,6 +203,7 @@ export default function ProjectEditorPage({
   const resizeContainerRef = useRef<HTMLDivElement>(null);
   const [activeCodexTurn, setActiveCodexTurn] = useState<CodexAcceptedTurnHandle | null>(null);
   const [previewSessionId, setPreviewSessionId] = useState<string | null>(null);
+  const [codexLivePreviewRevision, setCodexLivePreviewRevision] = useState<string | null>(null);
   const [codexPrewarmVersion, setCodexPrewarmVersion] = useState<number | null>(null);
   const [codexHasBuild, setCodexHasBuild] = useState(false);
   const [isApplyingCodexTurn, setIsApplyingCodexTurn] = useState(false);
@@ -242,6 +244,7 @@ export default function ProjectEditorPage({
     isUpdating: isUpdatingPreview,
     sessionId: previewSessionId,
     previewVersion: previewingVersion,
+    previewRevision: previewingVersion === null ? codexLivePreviewRevision : null,
     projectTitle: project?.title,
     showReturnToLive: previewingVersion !== null,
     onReturnToLive: handleExitPreview,
@@ -265,6 +268,7 @@ export default function ProjectEditorPage({
   const handleCodexTurnAccepted = useCallback((turn: CodexAcceptedTurnHandle) => {
     if (executionMode === 'build') {
       setPreviewSessionId(turn.sessionId);
+      setCodexLivePreviewRevision(`${turn.sessionId}:${turn.turnId}`);
       setCodexHasBuild(true);
       setActiveCodexTurn(turn);
       setCodexApplyState({
@@ -381,11 +385,15 @@ export default function ProjectEditorPage({
       if (!preserveCodexPreview) {
         if (restoredCodexSession?.sessionId) {
           setPreviewSessionId(restoredCodexSession.sessionId);
+          if (restoredCodexSession.latestTurn?.id) {
+            setCodexLivePreviewRevision(`${restoredCodexSession.sessionId}:${restoredCodexSession.latestTurn.id}`);
+          }
           if (restoredCodexSession.hasBuildTurn) {
             setCodexHasBuild(true);
           }
         } else if (!isApplying) {
           setPreviewSessionId(null);
+          setCodexLivePreviewRevision(null);
           setCodexHasBuild(false);
         }
 
@@ -496,7 +504,12 @@ export default function ProjectEditorPage({
         { method: 'POST' },
       );
       const data = await res.json().catch(() => null) as {
-        apply?: { outcome?: string; reason?: string; targetProjectVersion?: number | null };
+        apply?: {
+          outcome?: string;
+          reason?: string;
+          targetProjectVersion?: number | null;
+          durableProjectVersionAfter?: number | null;
+        };
         // Server returns { error: { code, message, ... } } on 409 and may return
         // a plain string on other non-OK responses. Accept both shapes.
         error?: string | { code?: string; message?: string; [key: string]: unknown };
@@ -516,12 +529,23 @@ export default function ProjectEditorPage({
 
       const reason = data?.apply?.reason ?? 'Codex checkpoint recorded.';
       const outcome = data?.apply?.outcome ?? 'no-op';
+      const appliedVersion = typeof data.apply?.durableProjectVersionAfter === 'number'
+        ? data.apply.durableProjectVersionAfter
+        : (typeof data.apply?.targetProjectVersion === 'number' ? data.apply.targetProjectVersion : null);
       setCodexApplyState({
         level: outcome === 'applied' ? 'success' : 'info',
         message: reason,
       });
 
       if (outcome === 'applied') {
+        if (appliedVersion !== null) {
+          setProject((current) => current ? { ...current, currentVersion: appliedVersion } : current);
+          setMessages((current) => current.map((message) => (
+            message.id === `codex-turn-${activeCodexTurn.turnId}`
+              ? { ...message, versionCreated: appliedVersion }
+              : message
+          )));
+        }
         setActiveCodexTurn(null);
       }
 
@@ -1162,6 +1186,7 @@ if (typeof localStorage !== 'undefined') {
       {/* 移动端侧边栏 Sheet */}
       <Sheet open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
         <SheetContent side="left" className="w-64 p-0 flex flex-col" showCloseButton={false}>
+          <SheetTitle className="sr-only">Projects</SheetTitle>
           <ProjectsPanel
             projects={sidebarProjects}
             currentProjectId={id}
@@ -1179,6 +1204,7 @@ if (typeof localStorage !== 'undefined') {
       {/* 桌面端项目列表抽屉 */}
       <Sheet open={projectsDrawerOpen} onOpenChange={setProjectsDrawerOpen}>
         <SheetContent side="left" className="w-72 p-0 flex flex-col" showCloseButton={false}>
+          <SheetTitle className="sr-only">Projects</SheetTitle>
           <ProjectsPanel
             projects={sidebarProjects}
             currentProjectId={id}

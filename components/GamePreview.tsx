@@ -41,6 +41,12 @@ interface PreviewRoutePayload {
       logPath: string;
     };
   };
+  session?: {
+    id?: string;
+    status?: string;
+    baseVersion?: number;
+    workspaceVersion?: number;
+  };
 }
 
 interface PreviewRouteErrorPayload {
@@ -58,6 +64,7 @@ interface ResolvedPreview {
   requestedVersion: number | null;
   durableProjectVersion: number | null;
   runtimeStatus: 'starting' | 'ready' | 'failed' | 'direct';
+  workspaceVersion: number | null;
 }
 
 type PreviewErrorState = {
@@ -77,6 +84,7 @@ interface GamePreviewProps {
   previewUrl?: string | null;
   sessionId?: string | null;
   previewVersion?: number | null;
+  previewRevision?: string | null;
   projectTitle?: string;
   showReturnToLive?: boolean;
   onReturnToLive?: () => void;
@@ -197,6 +205,7 @@ export function GamePreview({
   previewUrl,
   sessionId,
   previewVersion,
+  previewRevision,
   projectTitle,
   showReturnToLive = false,
   onReturnToLive,
@@ -213,8 +222,8 @@ export function GamePreview({
       return null;
     }
 
-    return `${sessionId}:${previewVersion ?? 'live'}`;
-  }, [previewVersion, sessionId]);
+    return `${sessionId}:${previewVersion ?? 'live'}:${previewRevision ?? 'base'}`;
+  }, [previewRevision, previewVersion, sessionId]);
 
   const requestPath = useMemo(() => {
     if (!previewRequestKey || !sessionId) {
@@ -245,6 +254,7 @@ export function GamePreview({
           requestedVersion: previewVersion ?? null,
           durableProjectVersion: null,
           runtimeStatus: 'direct',
+          workspaceVersion: null,
         });
         setIsResolving(false);
         return;
@@ -305,6 +315,7 @@ export function GamePreview({
             requestedVersion: preview.requestedVersion,
             durableProjectVersion: preview.durableProjectVersion,
             runtimeStatus: preview.runtime.status,
+            workspaceVersion: payload.session?.workspaceVersion ?? null,
           } satisfies ResolvedPreview;
         };
 
@@ -396,6 +407,16 @@ export function GamePreview({
   }, [errorState, iframeLoaded, resolvedPreview?.url, t]);
 
   const isHistoryPreview = resolvedPreview?.readonly || previewVersion != null;
+  const iframeKey = resolvedPreview?.url
+    ? [
+      resolvedPreview.url,
+      resolvedPreview.target,
+      resolvedPreview.requestedVersion ?? 'live',
+      resolvedPreview.workspaceVersion ?? 'workspace-unknown',
+      previewRevision ?? 'base',
+      reloadNonce,
+    ].join(':')
+    : null;
   const showLoadingOverlay = !errorState && (
     isResolving
     || ((Boolean(resolvedPreview?.url) || Boolean(previewUrl)) && (!iframeLoaded || Boolean(isUpdating)))
@@ -469,9 +490,10 @@ export function GamePreview({
         )}
       </WebPreviewNavigation>
 
-      <div className="relative flex-1 min-h-0 overflow-hidden bg-zinc-950">
+        <div className="relative flex-1 min-h-0 overflow-hidden bg-zinc-950">
         {resolvedPreview?.url ? (
           <WebPreviewBody
+            key={iframeKey}
             className={cn('border-0 bg-white h-full', errorState && 'opacity-0')}
             onLoad={() => setIframeLoaded(true)}
             src={resolvedPreview.url}
@@ -513,7 +535,10 @@ export function GamePreview({
                   data-testid="preview-error-retry-button"
                   size="sm"
                   variant="secondary"
-                  onClick={() => setReloadNonce((value) => value + 1)}
+                  onClick={() => {
+                    setReloadNonce((value) => value + 1);
+                    setIframeLoaded(false);
+                  }}
                 >
                   <RefreshCw className="mr-1.5 h-3.5 w-3.5" />
                   {t('gamePreview.retry')}

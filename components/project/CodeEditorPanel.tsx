@@ -163,6 +163,8 @@ export function CodeEditorPanel({ projectId, version, onFileSaved }: CodeEditorP
   dirtyFilesRef.current = dirtyFiles;
 
   const editorRef = useRef<any>(null);
+  const fileListRequestRef = useRef<{ key: string; promise: Promise<void> } | null>(null);
+  const fileContentRequestsRef = useRef<Map<string, Promise<void>>>(new Map());
 
   // ─── Fetch file list ──────────────────────────────────────────────────────
   const fetchFiles = useCallback(async () => {
@@ -171,8 +173,14 @@ export function CodeEditorPanel({ projectId, version, onFileSaved }: CodeEditorP
       return;
     }
 
+    const requestKey = `${projectId}:${version}`;
+    if (fileListRequestRef.current?.key === requestKey) {
+      await fileListRequestRef.current.promise;
+      return;
+    }
+
     setIsLoading(true);
-    try {
+    const request = (async () => {
       const res = await fetch(`/api/projects/${projectId}/files?version=${version}`);
       if (!res.ok) { setFiles([]); return; }
       const data = await res.json();
@@ -180,9 +188,17 @@ export function CodeEditorPanel({ projectId, version, onFileSaved }: CodeEditorP
         .filter((f: FileEntry) => isTextFile(f.path))
         .sort((a: FileEntry, b: FileEntry) => a.path.localeCompare(b.path));
       setFiles(fileList);
+    })();
+
+    fileListRequestRef.current = { key: requestKey, promise: request };
+    try {
+      await request;
     } catch {
       setFiles([]);
     } finally {
+      if (fileListRequestRef.current?.key === requestKey) {
+        fileListRequestRef.current = null;
+      }
       setIsLoading(false);
     }
   }, [projectId, version]);
@@ -209,8 +225,15 @@ export function CodeEditorPanel({ projectId, version, onFileSaved }: CodeEditorP
     // Already loaded
     if (fileContentsRef.current[path] !== undefined) return;
 
+    const requestKey = `${projectId}:${version}:${path}`;
+    const existingRequest = fileContentRequestsRef.current.get(requestKey);
+    if (existingRequest) {
+      await existingRequest;
+      return;
+    }
+
     setLoadingFile(path);
-    try {
+    const request = (async () => {
       const res = await fetch(
         `/api/projects/${projectId}/file?path=${encodeURIComponent(path)}&version=${version}`
       );
@@ -219,10 +242,16 @@ export function CodeEditorPanel({ projectId, version, onFileSaved }: CodeEditorP
         setFileContents((prev) => ({ ...prev, [path]: content }));
         setOriginalContents((prev) => ({ ...prev, [path]: content }));
       }
+    })();
+
+    fileContentRequestsRef.current.set(requestKey, request);
+    try {
+      await request;
     } catch {
       // ignore
     } finally {
-      setLoadingFile(null);
+      fileContentRequestsRef.current.delete(requestKey);
+      setLoadingFile((current) => (current === path ? null : current));
     }
   }, [projectId, version]); // removed fileContents dependency — use ref instead
 

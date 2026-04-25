@@ -60,6 +60,8 @@ type PreviewBootSpec = {
   installReason: string;
 };
 
+const previewStartupPromises = new Map<string, Promise<AiSessionPreviewResult>>();
+
 const LOW_RESOURCE_VITE_ENV: Record<string, string> = {
   GOMAXPROCS: '1',
   UV_THREADPOOL_SIZE: '1',
@@ -97,13 +99,24 @@ export function getAiSessionLivePreviewPort(sessionId: string): number {
   return getSandboxLivePreviewPortBase() + hashToOffset(sessionId);
 }
 
-export function getAiSessionHistoricalPreviewPort(sessionId: string): number {
-  return getSandboxHistoryPreviewPortBase() + hashToOffset(sessionId);
+function getHistoricalPreviewPortSeed(sessionId: string, projectVersion: number): string {
+  return `${sessionId}:history:v${projectVersion}`;
 }
 
-function getPreviewSupervisorPort(sessionId: string, target: AiSessionPreviewTarget): number {
-  const base = target === 'live' ? 5200 : 6200;
-  return base + hashToOffset(sessionId);
+export function getAiSessionHistoricalPreviewPort(sessionId: string, projectVersion: number): number {
+  return getSandboxHistoryPreviewPortBase() + hashToOffset(getHistoricalPreviewPortSeed(sessionId, projectVersion));
+}
+
+function getPreviewSupervisorPort(
+  sessionId: string,
+  target: AiSessionPreviewTarget,
+  requestedVersion: number | null,
+): number {
+  if (target === 'history' && requestedVersion !== null) {
+    return 6200 + hashToOffset(getHistoricalPreviewPortSeed(sessionId, requestedVersion));
+  }
+
+  return 5200 + hashToOffset(sessionId);
 }
 
 function getLiveWorkspace(session: AiSessionRecord): SandboxWorkspace {
@@ -387,6 +400,48 @@ async function ensureDependencies(
   });
 
   return { installStatus: 'ran', installReason: decision.reason };
+}
+
+async function tryReuseDependenciesFromWorkspace(input: {
+  provider: SandboxProvider;
+  sourceWorkspace: SandboxRuntimeWorkspace;
+  targetWorkspace: SandboxRuntimeWorkspace;
+  targetBootSpec: PreviewBootSpec;
+}): Promise<boolean> {
+  const { provider, sourceWorkspace, targetWorkspace, targetBootSpec } = input;
+  if (!targetBootSpec.manifestHash || !targetBootSpec.packageManager) {
+    return false;
+  }
+
+  const sourcePackageManager = await detectPackageManager(provider, sourceWorkspace);
+  const sourceManifestHash = await buildManifestHash(provider, sourceWorkspace, sourcePackageManager.lockfiles);
+  if (sourceManifestHash !== targetBootSpec.manifestHash) {
+    return false;
+  }
+
+  const sourceRoot = getSandboxRuntimeRoot(sourceWorkspace);
+  const hasSourceNodeModules = await pathExists(provider, sourceWorkspace, 'node_modules');
+  if (!hasSourceNodeModules) {
+    return false;
+  }
+
+  const linkResult = await runShell(
+    provider,
+    targetWorkspace,
+    `rm -rf node_modules && ln -s ${quoteForShell(`${sourceRoot}/node_modules`)} node_modules`,
+  );
+  if (linkResult.status !== 'completed' || (linkResult.exitCode ?? 0) !== 0) {
+    return false;
+  }
+
+  await writePreviewRuntimeState(provider, targetWorkspace, {
+    manifestHash: targetBootSpec.manifestHash,
+    installedAt: new Date().toISOString(),
+    installReason: 'linked-from-live-workspace',
+    packageManager: targetBootSpec.packageManager,
+  });
+
+  return true;
 }
 
 function buildSupervisorScript(): string {
@@ -681,10 +736,11 @@ async function ensureSupervisor(
   workspace: SandboxRuntimeWorkspace,
   workspaceRoot: string,
   target: AiSessionPreviewTarget,
+  requestedVersion: number | null,
   previewPort: number,
   bootSpec: PreviewBootSpec,
 ): Promise<PreviewSupervisorHealth> {
-  const supervisorPort = getPreviewSupervisorPort(workspace.sessionId, target);
+  const supervisorPort = getPreviewSupervisorPort(workspace.sessionId, target, requestedVersion);
   const expectedCommand = [bootSpec.command, ...bootSpec.args];
   const supervisorScriptPath = getSandboxWorkspaceFilePath(workspace, PREVIEW_SUPERVISOR_SCRIPT);
   const supervisorConfigPath = getSandboxWorkspaceFilePath(workspace, PREVIEW_SUPERVISOR_CONFIG);
@@ -863,10 +919,28 @@ async function ensurePreviewInternal(input: {
   const workspaceRoot = getSandboxRuntimeRoot(workspace);
   const previewPort = input.target === 'live'
     ? getAiSessionLivePreviewPort(input.session.id)
-    : getAiSessionHistoricalPreviewPort(input.session.id);
+    : getAiSessionHistoricalPreviewPort(input.session.id, input.requestedVersion as number);
   const bootSpec = await buildBootSpec(provider, workspace, previewPort);
+
+  if (input.target === 'history') {
+    await tryReuseDependenciesFromWorkspace({
+      provider,
+      sourceWorkspace: getLiveWorkspace(input.session),
+      targetWorkspace: workspace,
+      targetBootSpec: bootSpec,
+    });
+  }
+
   const install = await ensureDependencies(provider, workspace, bootSpec);
-  const supervisor = await ensureSupervisor(provider, workspace, workspaceRoot, input.target, previewPort, bootSpec);
+  const supervisor = await ensureSupervisor(
+    provider,
+    workspace,
+    workspaceRoot,
+    input.target,
+    input.requestedVersion,
+    previewPort,
+    bootSpec,
+  );
   const preview = await provider.getPreviewUrl(previewPort);
   await waitForPreviewReachable(preview.url);
 
@@ -896,16 +970,32 @@ async function ensurePreviewInternal(input: {
   };
 }
 
+function runPreviewStartupOnce(
+  key: string,
+  factory: () => Promise<AiSessionPreviewResult>,
+): Promise<AiSessionPreviewResult> {
+  const existing = previewStartupPromises.get(key);
+  if (existing) {
+    return existing;
+  }
+
+  const promise = factory().finally(() => {
+    previewStartupPromises.delete(key);
+  });
+  previewStartupPromises.set(key, promise);
+  return promise;
+}
+
 export async function ensureAiSessionLivePreview(input: {
   session: AiSessionRecord;
   durableProjectVersion: number;
 }): Promise<AiSessionPreviewResult> {
-  return ensurePreviewInternal({
+  return runPreviewStartupOnce(`live:${input.session.id}`, () => ensurePreviewInternal({
     session: input.session,
     durableProjectVersion: input.durableProjectVersion,
     target: 'live',
     requestedVersion: null,
-  });
+  }));
 }
 
 export async function ensureAiSessionHistoricalPreview(input: {
@@ -920,10 +1010,10 @@ export async function ensureAiSessionHistoricalPreview(input: {
     );
   }
 
-  return ensurePreviewInternal({
+  return runPreviewStartupOnce(`history:${input.session.id}:v${input.previewVersion}`, () => ensurePreviewInternal({
     session: input.session,
     durableProjectVersion: input.durableProjectVersion,
     target: 'history',
     requestedVersion: input.previewVersion,
-  });
+  }));
 }

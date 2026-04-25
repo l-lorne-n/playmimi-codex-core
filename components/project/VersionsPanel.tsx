@@ -88,61 +88,68 @@ export function VersionsPanel({
               const isPreviewing = previewingVersion === version;
 
               return (
-                <button
-                  data-testid={`version-entry-${version}`}
+                <div
                   key={version}
                   className={cn(
-                    'w-full text-left rounded-md px-2.5 py-2 relative transition-colors',
-                    'hover:bg-accent/50',
+                    'relative rounded-md transition-colors',
                     isPreviewing && 'bg-accent'
                   )}
-                  onClick={() => {
-                    if (isCurrent && previewingVersion !== null) {
-                      onExitPreview();
-                    } else if (!isCurrent) {
-                      onPreviewVersion(version);
-                    }
-                  }}
                 >
                   {/* Blue indicator for previewing version */}
                   {isPreviewing && (
                     <div className="absolute left-0 top-1.5 bottom-1.5 w-0.5 bg-blue-500 rounded-r" />
                   )}
 
-                  <div className="flex items-center gap-2">
-                    {/* Version badge */}
-                    <span
-                      className={cn(
-                        'inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium',
-                        isCurrent
-                          ? 'bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-400'
-                          : 'bg-muted text-muted-foreground'
-                      )}
-                    >
-                      v{version}
-                    </span>
-
-                    {isCurrent && (
-                      <span className="text-[10px] text-green-600 dark:text-green-400 font-medium">
-                        {t('common.currentVersion')}
+                  <button
+                    data-testid={`version-entry-${version}`}
+                    type="button"
+                    className={cn(
+                      'w-full rounded-md px-2.5 py-2 text-left transition-colors',
+                      'hover:bg-accent/50'
+                    )}
+                    onClick={() => {
+                      if (isCurrent && previewingVersion !== null) {
+                        onExitPreview();
+                      } else if (!isCurrent) {
+                        onPreviewVersion(version);
+                      }
+                    }}
+                  >
+                    <div className="flex items-center gap-2">
+                      {/* Version badge */}
+                      <span
+                        className={cn(
+                          'inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium',
+                          isCurrent
+                            ? 'bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-400'
+                            : 'bg-muted text-muted-foreground'
+                        )}
+                      >
+                        v{version}
                       </span>
-                    )}
 
-                    {isPreviewing && !isCurrent && (
-                      <Eye className="h-3 w-3 text-blue-500 ml-auto" />
-                    )}
-                  </div>
+                      {isCurrent && (
+                        <span className="text-[10px] text-green-600 dark:text-green-400 font-medium">
+                          {t('common.currentVersion')}
+                        </span>
+                      )}
 
-                  {/* Content summary */}
-                  {content && (
-                    <p className="text-[11px] text-muted-foreground mt-1 line-clamp-2 leading-relaxed">
-                      {content}
-                    </p>
-                  )}
+                      {isPreviewing && !isCurrent && (
+                        <Eye className="h-3 w-3 text-blue-500 ml-auto" />
+                      )}
+                    </div>
+
+                    {/* Content summary */}
+                    {content && (
+                      <p className="text-[11px] text-muted-foreground mt-1 line-clamp-2 leading-relaxed">
+                        {content}
+                      </p>
+                    )}
+                  </button>
 
                   {/* Restore button for non-current versions */}
                   {!isCurrent && isPreviewing && (
-                    <div className="flex gap-1.5 mt-1.5">
+                    <div className="flex gap-1.5 px-2.5 pb-2">
                       <Button
                         data-testid={`restore-version-${version}`}
                         variant="outline"
@@ -158,7 +165,7 @@ export function VersionsPanel({
                       </Button>
                     </div>
                   )}
-                </button>
+                </div>
               );
             })}
           </div>
