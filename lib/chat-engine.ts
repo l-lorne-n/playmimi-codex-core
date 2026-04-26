@@ -202,10 +202,9 @@ const codexChatEngineAdapter: ChatEngineAdapter = {
 
       let session = context.codexSessionId
         ? await aiSessions.getSession(context.codexSessionId)
-        : await aiSessions.getReusableSessionForProject({
+        : await aiSessions.getPreferredActiveSessionForProject({
           projectId: context.projectId,
           ownerId: context.userId,
-          baseVersion: context.version,
         });
 
       let reusedSession = Boolean(session);
@@ -257,8 +256,8 @@ const codexChatEngineAdapter: ChatEngineAdapter = {
           };
         }
 
-        if (session.baseVersion !== context.version) {
-          console.warn('[codex-adapter] pinned codexSessionId baseVersion mismatch', {
+        if (session.baseVersion > context.version) {
+          console.warn('[codex-adapter] pinned codexSessionId baseVersion is ahead of durable head', {
             projectId: context.projectId,
             sessionId: session.id,
             sessionBaseVersion: session.baseVersion,
@@ -282,6 +281,17 @@ const codexChatEngineAdapter: ChatEngineAdapter = {
         }
       }
 
+      if (!context.codexSessionId && session && session.baseVersion > context.version) {
+        console.warn('[codex-adapter] reusable codex session baseVersion is ahead of durable head', {
+          projectId: context.projectId,
+          sessionId: session.id,
+          sessionBaseVersion: session.baseVersion,
+          projectVersion: context.version,
+        });
+        session = null;
+        reusedSession = false;
+      }
+
       if (!session) {
         reusedSession = false;
         session = await aiSessions.createSession({
@@ -295,7 +305,7 @@ const codexChatEngineAdapter: ChatEngineAdapter = {
         });
       }
 
-      if (reusedSession && (session.status === 'busy' || session.status === 'checkpointing' || session.status === 'provisioning')) {
+      if (reusedSession && (session.status === 'busy' || session.status === 'checkpointing')) {
         return {
           response: buildChatEngineErrorResponse({
             ok: false,

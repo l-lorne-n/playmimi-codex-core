@@ -74,6 +74,9 @@ type CodexSandboxMode = 'danger-full-access' | 'read-only';
 const MAX_CODEX_IMAGE_PREVIEWS = 2;
 const MAX_CODEX_IMAGE_PREVIEW_BYTES = 5 * 1024 * 1024;
 const CODEX_WORKSPACE_HYDRATION_MARKER_PATH = '.codex-daemon.hydration.json';
+const CODEX_DAEMON_BUSY_WAIT_MS = 90_000;
+const CODEX_DAEMON_BUSY_POLL_MS = 1_000;
+const codexRuntimeEnsureLocks = new Map<string, Promise<AiSessionRecord>>();
 
 interface CodexWorkspaceHydrationMarker {
   projectId: string;
@@ -144,6 +147,10 @@ function createTimingLogger(scope: string, context: Record<string, unknown> = {}
     });
     previousAt = now;
   };
+}
+
+function delay(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 function resolveCodexSandbox(mode: CodexExecutionMode): CodexSandboxMode {
@@ -479,6 +486,22 @@ export function createAiSessionService(repository: AiSessionRepository = new Dri
     )) ?? null;
   }
 
+  async function getPreferredActiveSessionForProject(input: {
+    projectId: string;
+    ownerId: string;
+  }): Promise<AiSessionRecord | null> {
+    const sessions = await repository.listProjectSessions(input.projectId);
+
+    return sessions
+      .filter((session) => (
+        session.ownerId === input.ownerId
+        && session.terminatedAt === null
+        && session.status !== 'terminated'
+        && session.status !== 'failed'
+      ))
+      .sort((left, right) => right.lastActiveAt.localeCompare(left.lastActiveAt))[0] ?? null;
+  }
+
   async function createSession(input: CreateAiSessionInput): Promise<AiSessionRecord> {
     return repository.createSession({
       ...input,
@@ -519,6 +542,55 @@ export function createAiSessionService(repository: AiSessionRepository = new Dri
           ...updates,
         })),
     );
+  }
+
+  async function rebaseSessionToProjectVersion(input: {
+    sessionId: string;
+    projectVersion: number;
+    reason: string;
+  }): Promise<AiSessionRecord> {
+    const session = await repository.getSession(input.sessionId);
+    if (!session) {
+      throw new Error(`AI session not found: ${input.sessionId}`);
+    }
+
+    if (session.status === 'busy' || session.status === 'checkpointing') {
+      throw new Error(`Cannot change Codex base version while session ${session.id} is ${session.status}.`);
+    }
+
+    if (session.terminatedAt !== null || session.status === 'terminated' || session.status === 'failed') {
+      throw new Error(`Cannot change Codex base version for unusable session ${session.id}.`);
+    }
+
+    const nextWorkspaceVersion = session.activeWorkspaceVersion + 1;
+    const rebased = await repository.updateSession(session.id, {
+      status: 'provisioning',
+      baseVersion: input.projectVersion,
+      activeWorkspaceVersion: nextWorkspaceVersion,
+      latestWorkspaceVersion: Math.max(session.latestWorkspaceVersion, nextWorkspaceVersion),
+      boxStatus: 'unassigned',
+      boxWorkingDirectory: null,
+      lastCheckpointProjectVersion: null,
+      lastErrorCode: null,
+      lastErrorMessage: null,
+    });
+
+    const hydrated = await hydrateSessionWorkspace(rebased);
+
+    await appendEvent({
+      sessionId: session.id,
+      projectId: session.projectId,
+      type: 'codex.session.base-version.changed',
+      payload: {
+        previousBaseVersion: session.baseVersion,
+        baseVersion: input.projectVersion,
+        previousWorkspaceVersion: session.activeWorkspaceVersion,
+        workspaceVersion: hydrated.activeWorkspaceVersion,
+        reason: input.reason,
+      },
+    });
+
+    return hydrated;
   }
 
   async function touchSession(sessionId: string, updates: UpdateAiSessionInput = {}): Promise<AiSessionRecord> {
@@ -642,6 +714,27 @@ export function createAiSessionService(repository: AiSessionRepository = new Dri
   }
 
   async function ensureCodexSessionRuntime(
+    sessionId: string,
+    options?: { sandbox?: string },
+  ): Promise<AiSessionRecord> {
+    const existing = codexRuntimeEnsureLocks.get(sessionId);
+    if (existing) {
+      return existing;
+    }
+
+    const promise = ensureCodexSessionRuntimeUnlocked(sessionId, options);
+    codexRuntimeEnsureLocks.set(sessionId, promise);
+
+    try {
+      return await promise;
+    } finally {
+      if (codexRuntimeEnsureLocks.get(sessionId) === promise) {
+        codexRuntimeEnsureLocks.delete(sessionId);
+      }
+    }
+  }
+
+  async function ensureCodexSessionRuntimeUnlocked(
     sessionId: string,
     options?: { sandbox?: string },
   ): Promise<AiSessionRecord> {
@@ -804,43 +897,69 @@ export function createAiSessionService(repository: AiSessionRepository = new Dri
         });
       } else {
         if (!initResponse.ok && initResponse.code === 'daemon_busy') {
-          throw new Error('Codex daemon is still initializing (daemon_busy). Please retry in a moment.');
-        }
+          const deadline = Date.now() + CODEX_DAEMON_BUSY_WAIT_MS;
+          timing('daemon.thread_init.busy_wait.started');
 
-        const initError = findJsonRpcError(initResponse.messages)
-          ?? findLoginError(initResponse.messages)
-          ?? findThreadStartError(initResponse.messages)
-          ?? (!didAccountLoginSucceed(initResponse.messages) ? 'Codex daemon login did not complete successfully.' : null);
+          while (Date.now() < deadline) {
+            await delay(CODEX_DAEMON_BUSY_POLL_MS);
+            const busyHealth = await getCodexAppServerDaemonHealth(sandboxProvider, workspace).catch(() => null);
+            if (busyHealth?.initialized && busyHealth.threadId) {
+              threadId = busyHealth.threadId;
+              timing('daemon.thread_init.busy_wait.completed', { hasThreadId: true });
+              await appendEvent({
+                sessionId: readySession.id,
+                projectId: readySession.projectId,
+                type: 'codex.transport.initialized.reused',
+                payload: {
+                  reason: 'daemon-busy-wait',
+                  threadId,
+                  workspaceVersion: readySession.activeWorkspaceVersion,
+                  workspaceRoot,
+                },
+              });
+              break;
+            }
+          }
 
-        if (!initResponse.ok || initError) {
-          await touchSession(readySession.id, {
-            status: 'failed',
-            lastErrorCode: initResponse.code ?? 'codex_daemon_init_failed',
-            lastErrorMessage: initError ?? initResponse.error ?? 'Codex daemon initialization failed.',
+          if (!threadId) {
+            throw new Error('Codex daemon is still initializing (daemon_busy). Please retry in a moment.');
+          }
+        } else {
+          const initError = findJsonRpcError(initResponse.messages)
+            ?? findLoginError(initResponse.messages)
+            ?? findThreadStartError(initResponse.messages)
+            ?? (!didAccountLoginSucceed(initResponse.messages) ? 'Codex daemon login did not complete successfully.' : null);
+
+          if (!initResponse.ok || initError) {
+            await touchSession(readySession.id, {
+              status: 'failed',
+              lastErrorCode: initResponse.code ?? 'codex_daemon_init_failed',
+              lastErrorMessage: initError ?? initResponse.error ?? 'Codex daemon initialization failed.',
+            });
+            throw new Error(initError ?? initResponse.error ?? 'Codex daemon initialization failed.');
+          }
+
+          threadId = findThreadId(initResponse.messages);
+          if (!threadId) {
+            await touchSession(readySession.id, {
+              status: 'failed',
+              lastErrorCode: 'codex_thread_missing',
+              lastErrorMessage: 'Codex daemon initialization completed without a thread id.',
+            });
+            throw new Error('Codex daemon initialized without a resumable thread id.');
+          }
+
+          await appendEvent({
+            sessionId: readySession.id,
+            projectId: readySession.projectId,
+            type: 'codex.transport.initialized',
+            payload: {
+              threadId,
+              workspaceVersion: readySession.activeWorkspaceVersion,
+              workspaceRoot,
+            },
           });
-          throw new Error(initError ?? initResponse.error ?? 'Codex daemon initialization failed.');
         }
-
-        threadId = findThreadId(initResponse.messages);
-        if (!threadId) {
-          await touchSession(readySession.id, {
-            status: 'failed',
-            lastErrorCode: 'codex_thread_missing',
-            lastErrorMessage: 'Codex daemon initialization completed without a thread id.',
-          });
-          throw new Error('Codex daemon initialized without a resumable thread id.');
-        }
-
-        await appendEvent({
-          sessionId: readySession.id,
-          projectId: readySession.projectId,
-          type: 'codex.transport.initialized',
-          payload: {
-            threadId,
-            workspaceVersion: readySession.activeWorkspaceVersion,
-            workspaceRoot,
-          },
-        });
       }
     }
 
@@ -1225,7 +1344,7 @@ export function createAiSessionService(repository: AiSessionRepository = new Dri
       throw new Error(`AI session not found: ${input.sessionId}`);
     }
 
-    if (session.baseVersion !== input.durableProjectVersion) {
+    if (session.baseVersion > input.durableProjectVersion) {
       throw new ApplyCheckpointConflictError(
         `Apply is blocked because session ${session.id} is pinned to durable v${session.baseVersion} but the project head is v${input.durableProjectVersion}. Refresh and retry Apply from the latest durable version.`,
       );
@@ -1238,6 +1357,10 @@ export function createAiSessionService(repository: AiSessionRepository = new Dri
 
     if (turn.status !== 'completed') {
       throw new ApplyCheckpointConflictError(`Apply is only allowed for a completed Codex turn. Turn ${turn.id} is currently ${turn.status}.`);
+    }
+
+    if (turn.baseVersion !== session.baseVersion) {
+      throw new ApplyCheckpointConflictError(`Apply is blocked because turn ${turn.id} was created from durable v${turn.baseVersion} but session ${session.id} is now based on v${session.baseVersion}.`);
     }
 
     if (session.status !== 'ready') {
@@ -1267,9 +1390,10 @@ export function createAiSessionService(repository: AiSessionRepository = new Dri
       sessionId: session.id,
       workspaceVersion: turn.workspaceVersion,
     };
+    const baselineProjectVersion = turn.baseVersion;
     const workspaceBoundary = await summarizeWorkspaceApplyBoundary({
       projectId: session.projectId,
-      durableProjectVersion: input.durableProjectVersion,
+      durableProjectVersion: baselineProjectVersion,
       workspace,
     });
 
@@ -1289,6 +1413,7 @@ export function createAiSessionService(repository: AiSessionRepository = new Dri
         turnId: turn.id,
         turnStatus: turn.status,
         turnPhase,
+        baselineProjectVersion,
         requestedDurableProjectVersion: input.durableProjectVersion,
         lastCheckpointProjectVersion: session.lastCheckpointProjectVersion,
         boxRootPath: session.boxRootPath,
@@ -1310,14 +1435,14 @@ export function createAiSessionService(repository: AiSessionRepository = new Dri
     });
 
     try {
-        const diff = await computeWorkspaceDiff({
-          projectId: session.projectId,
-          durableProjectVersion: input.durableProjectVersion,
-          workspace,
-        });
+      const diff = await computeWorkspaceDiff({
+        projectId: session.projectId,
+        durableProjectVersion: baselineProjectVersion,
+        workspace,
+      });
 
       if (diff.changedPathCount === 0) {
-        const reason = buildCheckpointNoopReason(turn, diff, input.durableProjectVersion);
+        const reason = buildCheckpointNoopReason(turn, diff, baselineProjectVersion);
         const checkpoint = await repository.updateCheckpoint(checkpointIntent.id, {
           status: 'committed',
           targetProjectVersion: null,
@@ -1326,6 +1451,7 @@ export function createAiSessionService(repository: AiSessionRepository = new Dri
             promotable: false,
             reason,
             diff,
+            baselineProjectVersion,
             durableProjectVersionBefore: input.durableProjectVersion,
             durableProjectVersionAfter: input.durableProjectVersion,
             targetProjectVersion: null,
@@ -1340,8 +1466,6 @@ export function createAiSessionService(repository: AiSessionRepository = new Dri
 
         const readySession = await repository.updateSession(session.id, {
           status: 'ready',
-          baseVersion: input.durableProjectVersion,
-          lastCheckpointProjectVersion: input.durableProjectVersion,
           lastErrorCode: null,
           lastErrorMessage: null,
         });
@@ -1354,6 +1478,7 @@ export function createAiSessionService(repository: AiSessionRepository = new Dri
             checkpointId: checkpoint.id,
             turnId: turn.id,
             workspaceVersion: turn.workspaceVersion,
+            baselineProjectVersion,
             durableProjectVersionBefore: input.durableProjectVersion,
             durableProjectVersionAfter: input.durableProjectVersion,
             reason,
@@ -1378,12 +1503,12 @@ export function createAiSessionService(repository: AiSessionRepository = new Dri
       }
 
       const targetProjectVersion = input.durableProjectVersion + 1;
-        await promoteWorkspaceDiffToDurableVersion({
-          projectId: session.projectId,
-          targetProjectVersion,
-          workspace,
-          diff,
-        });
+      await promoteWorkspaceDiffToDurableVersion({
+        projectId: session.projectId,
+        targetProjectVersion,
+        workspace,
+        diff,
+      });
 
       const [updatedProject] = await db
         .update(projects)
@@ -1419,6 +1544,7 @@ export function createAiSessionService(repository: AiSessionRepository = new Dri
           diff,
           durableProjectVersionBefore: input.durableProjectVersion,
           durableProjectVersionAfter: targetProjectVersion,
+          baselineProjectVersion,
           targetProjectVersion,
           turnId: turn.id,
           workspaceVersion: turn.workspaceVersion,
@@ -1445,6 +1571,7 @@ export function createAiSessionService(repository: AiSessionRepository = new Dri
           checkpointId: checkpoint.id,
           turnId: turn.id,
           workspaceVersion: turn.workspaceVersion,
+          baselineProjectVersion,
           durableProjectVersionBefore: input.durableProjectVersion,
           durableProjectVersionAfter: targetProjectVersion,
           targetProjectVersion,
@@ -1477,6 +1604,7 @@ export function createAiSessionService(repository: AiSessionRepository = new Dri
           outcome: 'failed',
           durableProjectVersionBefore: input.durableProjectVersion,
           durableProjectVersionAfter: input.durableProjectVersion,
+          baselineProjectVersion,
           turnId: turn.id,
           workspaceVersion: turn.workspaceVersion,
           turnCompletionDoesNotPromote: true,
@@ -1499,6 +1627,7 @@ export function createAiSessionService(repository: AiSessionRepository = new Dri
           checkpointId: checkpointIntent.id,
           turnId: turn.id,
           workspaceVersion: turn.workspaceVersion,
+          baselineProjectVersion,
           durableProjectVersionBefore: input.durableProjectVersion,
           durableProjectVersionAfter: input.durableProjectVersion,
           errorCode: 'apply_checkpoint_failed',
@@ -1514,11 +1643,13 @@ export function createAiSessionService(repository: AiSessionRepository = new Dri
 
   return {
     getReusableSessionForProject,
+    getPreferredActiveSessionForProject,
     createSession,
     getSession,
     getLatestProjectSession,
     listProjectSessions,
     terminateProjectSessions,
+    rebaseSessionToProjectVersion,
     touchSession,
     recordTurn,
     getTurn,

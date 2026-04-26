@@ -48,14 +48,13 @@ export async function POST(request: Request) {
   const requestedSessionId = body?.codexSessionId?.trim();
   let session = requestedSessionId ? await aiSessions.getSession(requestedSessionId) : null;
 
-  if (session && (session.projectId !== project.id || session.ownerId !== userId || session.baseVersion !== project.currentVersion)) {
+  if (session && (session.projectId !== project.id || session.ownerId !== userId)) {
     session = null;
   }
 
-  session ??= await aiSessions.getReusableSessionForProject({
+  session ??= await aiSessions.getPreferredActiveSessionForProject({
     projectId: project.id,
     ownerId: userId,
-    baseVersion: project.currentVersion,
   });
 
   if (!session) {

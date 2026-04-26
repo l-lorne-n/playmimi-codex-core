@@ -21,7 +21,10 @@ export async function POST(
   const { userId, role } = userInfo;
   const { id: projectId } = await params;
   const body = await request.json();
-  const { version: targetVersion } = body;
+  const { version: targetVersion, codexSessionId } = body as {
+    version?: unknown;
+    codexSessionId?: unknown;
+  };
 
   if (typeof targetVersion !== 'number' || targetVersion < 1) {
     return NextResponse.json(
@@ -53,8 +56,15 @@ export async function POST(
       );
     }
 
+    // Codex lazy restore may also target the current head to clear a pending
+    // historical baseline without creating a durable copy.
+    const codexSessionIdValue = typeof codexSessionId === 'string' && codexSessionId.trim()
+      ? codexSessionId.trim()
+      : null;
+    const isCodexRestoreIntent = Boolean(codexSessionIdValue);
+
     // Cannot restore to current or future version
-    if (targetVersion >= project.currentVersion) {
+    if (targetVersion > project.currentVersion || (targetVersion === project.currentVersion && !isCodexRestoreIntent)) {
       return NextResponse.json(
         { error: 'Can only restore to previous versions' },
         { status: 400 }
@@ -69,6 +79,32 @@ export async function POST(
         { error: 'Target version has no files' },
         { status: 400 }
       );
+    }
+
+    if (isCodexRestoreIntent) {
+      const session = await aiSessions.getSession(codexSessionIdValue!);
+      if (!session || session.projectId !== projectId || session.ownerId !== userId) {
+        return NextResponse.json(
+          { error: 'Codex session not found for this project' },
+          { status: 404 }
+        );
+      }
+
+      const rebasedSession = await aiSessions.rebaseSessionToProjectVersion({
+        sessionId: session.id,
+        projectVersion: targetVersion,
+        reason: 'restore-intent',
+      });
+
+      return NextResponse.json({
+        success: true,
+        mode: 'pending-base',
+        restoredFrom: targetVersion,
+        currentVersion: project.currentVersion,
+        baseVersion: rebasedSession.baseVersion,
+        sessionId: rebasedSession.id,
+        workspaceVersion: rebasedSession.activeWorkspaceVersion,
+      });
     }
 
     // Create new version

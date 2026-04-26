@@ -109,6 +109,7 @@ export interface CodexAcceptedTurnHandle {
   sessionId: string;
   turnId: string;
   state: 'accepted' | 'streaming' | 'completed' | 'failed' | 'cancelled';
+  baseVersion?: number;
 }
 
 // 将数据库中的 toolCalls 转换为 AI SDK 的 DynamicToolUIPart
@@ -1182,6 +1183,7 @@ export function ChatWindow({
         sessionId,
         turnId,
         state: payload.turn.state,
+        baseVersion: payload.session.baseVersion,
       });
 
       await pollCodexTurn({

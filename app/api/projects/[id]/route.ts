@@ -45,18 +45,34 @@ export async function GET(
   const aiSessions = createAiSessionService();
   const projectSessions = await aiSessions.listProjectSessions(id);
 
-  // Keep Codex preview session stable during apply.
-  // Apply flips the session to `checkpointing` briefly, but the UI still needs the
-  // sessionId to keep the live preview mounted.
-  const previewCodexSession = projectSessions.find((session) => (
+  const usableCodexSessions = projectSessions.filter((session) => (
     session.ownerId === userId
-    && session.baseVersion === project.currentVersion
     && session.terminatedAt === null
     && session.status !== 'terminated'
     && session.status !== 'failed'
     && session.boxStatus === 'ready'
     && session.boxWorkingDirectory !== null
-  )) ?? null;
+  ));
+  const usableCodexSessionIds = new Set(usableCodexSessions.map((session) => session.id));
+  const latestUnappliedCodexTurn = [...codexTurns].reverse().find((turn) => {
+    if (turn.appliedProjectVersion !== null || !usableCodexSessionIds.has(turn.sessionId)) {
+      return false;
+    }
+
+    const session = usableCodexSessions.find((candidate) => candidate.id === turn.sessionId);
+    return Boolean(
+      session
+      && turn.baseVersion === session.baseVersion
+      && turn.workspaceVersion === session.activeWorkspaceVersion
+    );
+  }) ?? null;
+
+  // Keep Codex preview session stable during apply and after historical restore.
+  // A newly prewarmed current-head session must not steal the preview from an
+  // older restored session that owns the latest unapplied workspace turn.
+  const previewCodexSession = latestUnappliedCodexTurn
+    ? usableCodexSessions.find((session) => session.id === latestUnappliedCodexTurn.sessionId) ?? null
+    : [...usableCodexSessions].sort((left, right) => right.lastActiveAt.localeCompare(left.lastActiveAt))[0] ?? null;
 
   // During checkpointing we should not expose an interactive turn to apply again.
   const interactiveCodexSession = previewCodexSession?.status === 'checkpointing'
@@ -66,6 +82,8 @@ export async function GET(
   const latestActiveCodexTurn = interactiveCodexSession
     ? [...codexTurns].reverse().find((turn) => (
         turn.sessionId === interactiveCodexSession.id
+        && turn.baseVersion === interactiveCodexSession.baseVersion
+        && turn.workspaceVersion === interactiveCodexSession.activeWorkspaceVersion
         && turn.appliedProjectVersion == null
       )) ?? null
     : null;
@@ -139,6 +157,8 @@ export async function GET(
       ? {
         sessionId: previewCodexSession.id,
         sessionStatus: previewCodexSession.status,
+        baseVersion: previewCodexSession.baseVersion,
+        workspaceVersion: previewCodexSession.activeWorkspaceVersion,
         hasBuildTurn: previewSessionHasBuildTurn,
         latestTurn: latestActiveCodexTurn
           ? {

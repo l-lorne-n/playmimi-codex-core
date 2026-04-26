@@ -120,6 +120,8 @@ interface CodexApplyState {
 interface ProjectCodexPreviewSession {
   sessionId: string;
   sessionStatus: 'provisioning' | 'ready' | 'busy' | 'checkpointing' | 'failed' | 'terminated';
+  baseVersion: number;
+  workspaceVersion: number;
   hasBuildTurn?: boolean;
   latestTurn: {
     id: string;
@@ -203,6 +205,7 @@ export default function ProjectEditorPage({
   const resizeContainerRef = useRef<HTMLDivElement>(null);
   const [activeCodexTurn, setActiveCodexTurn] = useState<CodexAcceptedTurnHandle | null>(null);
   const [previewSessionId, setPreviewSessionId] = useState<string | null>(null);
+  const [codexBaseVersion, setCodexBaseVersion] = useState<number | null>(null);
   const [codexLivePreviewRevision, setCodexLivePreviewRevision] = useState<string | null>(null);
   const [codexPrewarmVersion, setCodexPrewarmVersion] = useState<number | null>(null);
   const [codexHasBuild, setCodexHasBuild] = useState(false);
@@ -267,7 +270,9 @@ export default function ProjectEditorPage({
 
   const handleCodexTurnAccepted = useCallback((turn: CodexAcceptedTurnHandle) => {
     if (executionMode === 'build') {
+      setPreviewingVersion(null);
       setPreviewSessionId(turn.sessionId);
+      setCodexBaseVersion(turn.baseVersion ?? codexBaseVersion);
       setCodexLivePreviewRevision(`${turn.sessionId}:${turn.turnId}`);
       setCodexHasBuild(true);
       setActiveCodexTurn(turn);
@@ -282,7 +287,7 @@ export default function ProjectEditorPage({
         message: 'Plan mode: Codex is running in a chat-only, read-only sandbox. Apply is disabled.',
       });
     }
-  }, [executionMode]);
+  }, [codexBaseVersion, executionMode]);
 
   // 游戏存档同步：监听 iframe postMessage，存储到宿主 localStorage
   const { getSavedData, getIDBSavedData } = useGameSaveSync({ id, enabled: hasFiles });
@@ -385,6 +390,7 @@ export default function ProjectEditorPage({
       if (!preserveCodexPreview) {
         if (restoredCodexSession?.sessionId) {
           setPreviewSessionId(restoredCodexSession.sessionId);
+          setCodexBaseVersion(restoredCodexSession.baseVersion);
           if (restoredCodexSession.latestTurn?.id) {
             setCodexLivePreviewRevision(`${restoredCodexSession.sessionId}:${restoredCodexSession.latestTurn.id}`);
           }
@@ -393,6 +399,7 @@ export default function ProjectEditorPage({
           }
         } else if (!isApplying) {
           setPreviewSessionId(null);
+          setCodexBaseVersion(null);
           setCodexLivePreviewRevision(null);
           setCodexHasBuild(false);
         }
@@ -540,6 +547,7 @@ export default function ProjectEditorPage({
       if (outcome === 'applied') {
         if (appliedVersion !== null) {
           setProject((current) => current ? { ...current, currentVersion: appliedVersion } : current);
+          setCodexBaseVersion(appliedVersion);
           setMessages((current) => current.map((message) => (
             message.id === `codex-turn-${activeCodexTurn.turnId}`
               ? { ...message, versionCreated: appliedVersion }
@@ -817,12 +825,49 @@ if (typeof localStorage !== 'undefined') {
       const res = await fetch(`/api/projects/${project.id}/restore`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ version }),
+        body: JSON.stringify({
+          version,
+          ...(chatEngine === 'codex' && previewSessionId ? { codexSessionId: previewSessionId } : {}),
+        }),
       });
 
       if (res.ok) {
-        const data = await res.json();
-        console.log('[handleRestore] Restored to version:', data.newVersion);
+        const data = await res.json() as {
+          mode?: string;
+          newVersion?: number;
+          restoredFrom?: number;
+          currentVersion?: number;
+          baseVersion?: number;
+          sessionId?: string;
+          workspaceVersion?: number;
+        };
+        console.log('[handleRestore] Restore response:', data);
+
+        if (data.mode === 'pending-base') {
+          setActiveCodexTurn(null);
+          setCodexBaseVersion(data.baseVersion ?? version);
+          setCodexApplyState({
+            level: 'info',
+            message: `Next Codex build will start from v${data.baseVersion ?? version}. Apply will create the next durable version only after Codex makes changes.`,
+          });
+
+          if (previewingVersion !== version) {
+            setPreviewingVersion(version);
+            await loadGameFiles(id, resolveDurableProjectVersion({
+              currentVersion: project.currentVersion,
+              requestedVersion: version,
+            }));
+          }
+
+          await loadProject({
+            refreshFiles: false,
+            preserveCodexPreview: false,
+            syncPrewarmVersion: false,
+          });
+          return;
+        }
+
+        setPreviewingVersion(null);
         // 重新加载项目和文件
         await loadProject();
       } else {
@@ -847,9 +892,37 @@ if (typeof localStorage !== 'undefined') {
   }
 
   // 退出版本预览
-  function handleExitPreview() {
+  async function handleExitPreview() {
     setPreviewingVersion(null);
     if (project) {
+      if (
+        chatEngine === 'codex'
+        && previewSessionId
+        && codexBaseVersion !== null
+        && codexBaseVersion !== project.currentVersion
+      ) {
+        try {
+          const res = await fetch(`/api/projects/${project.id}/restore`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              version: project.currentVersion,
+              codexSessionId: previewSessionId,
+            }),
+          });
+
+          if (res.ok) {
+            setCodexBaseVersion(project.currentVersion);
+            setCodexApplyState(null);
+          } else {
+            const error = await res.json().catch(() => null);
+            console.error('[handleExitPreview] Failed to reset Codex base:', error);
+          }
+        } catch (err) {
+          console.error('[handleExitPreview] Error resetting Codex base:', err);
+        }
+      }
+
       loadGameFiles(id, resolveDurableProjectVersion({
         currentVersion: project.currentVersion,
       }));
@@ -1394,7 +1467,9 @@ if (typeof localStorage !== 'undefined') {
                   <div>
                     <div className="text-xs font-medium text-foreground">Codex phase 1</div>
                     <div className="text-[11px] text-muted-foreground">
-                      Codex turns stay in Box/session state until an explicit apply commits a durable project version.
+                      {codexBaseVersion !== null && project && codexBaseVersion !== project.currentVersion
+                        ? `Next build is based on restored v${codexBaseVersion}; current durable head is v${project.currentVersion}.`
+                        : 'Codex turns stay in Box/session state until an explicit apply commits a durable project version.'}
                     </div>
                   </div>
                   {activeCodexTurn && executionMode === 'build' && (

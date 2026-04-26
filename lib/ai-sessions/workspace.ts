@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import path from 'node:path';
 
 import { listFiles, readFile, writeFile } from '@/lib/storage';
-import { getSandboxProvider, getSandboxRuntimeRoot, getSandboxWorkspaceRoot, normalizeSandboxRelativePath } from '@/lib/sandbox';
+import { getSandboxProvider, getSandboxRuntimeRoot, getSandboxWorkspaceFilePath, normalizeSandboxRelativePath } from '@/lib/sandbox';
 import type { SandboxRuntimeWorkspace, SandboxWorkspace, SandboxWorkspaceFile } from '@/lib/sandbox';
 import type { WorkspaceDiffEntry, WorkspaceDiffSummary } from '@/lib/ai-sessions/types';
 
@@ -47,6 +47,10 @@ function createContentHash(content: string): string {
 
 function sortPaths(paths: Iterable<string>): string[] {
   return [...new Set([...paths].map(path => normalizeSandboxRelativePath(path)))].sort((left, right) => left.localeCompare(right));
+}
+
+function quoteForShell(value: string): string {
+  return `'${value.replace(/'/g, `'"'"'`)}'`;
 }
 
 function isEditableWorkspacePath(filePath: string): boolean {
@@ -178,9 +182,9 @@ function shouldSkipWorkspaceFile(relativePath: string): boolean {
   return false;
 }
 
-async function listWorkspaceFilePaths(workspace: SandboxWorkspace): Promise<string[]> {
+async function listWorkspaceFilePaths(workspace: SandboxRuntimeWorkspace): Promise<string[]> {
   const sandboxProvider = getSandboxProvider();
-  const workspaceRoot = getSandboxWorkspaceRoot(workspace);
+  const workspaceRoot = getSandboxRuntimeRoot(workspace);
   const filePaths = new Set<string>();
   const pendingDirectories = ['.'];
   const visitedDirectories = new Set<string>();
@@ -261,6 +265,23 @@ async function readPromotableWorkspaceSourceFiles(workspace: SandboxWorkspace): 
   })));
 }
 
+async function removePromotableWorkspaceFiles(workspace: SandboxRuntimeWorkspace, filePaths: string[]): Promise<void> {
+  if (filePaths.length === 0) {
+    return;
+  }
+
+  const sandboxProvider = getSandboxProvider();
+  const absolutePaths = sortPaths(filePaths).map(filePath => getSandboxWorkspaceFilePath(workspace, filePath));
+  const result = await sandboxProvider.execCommand(workspace, {
+    command: 'sh',
+    args: ['-lc', `rm -f -- ${absolutePaths.map(quoteForShell).join(' ')}`],
+  });
+
+  if (result.status !== 'completed' || (result.exitCode ?? 0) !== 0) {
+    throw new Error(`Failed to reset workspace source files: ${result.output}`);
+  }
+}
+
 export async function materializeDurableProjectWorkspace(input: {
   projectId: string;
   durableProjectVersion: number;
@@ -270,6 +291,10 @@ export async function materializeDurableProjectWorkspace(input: {
   const durableFiles = await readDurableSourceFiles(input.projectId, input.durableProjectVersion);
   const editablePaths = durableFiles.map(file => file.path);
   const workspaceRoot = getSandboxRuntimeRoot(input.workspace);
+  const existingWorkspacePaths = await listWorkspaceFilePaths(input.workspace);
+  const existingPromotablePaths = existingWorkspacePaths.filter((workspacePath) => (
+    WORKSPACE_CONTRACT_PATHS.has(workspacePath) || isEditableWorkspacePath(workspacePath)
+  ));
 
   const files: SandboxWorkspaceFile[] = [
     ...durableFiles,
@@ -293,6 +318,7 @@ export async function materializeDurableProjectWorkspace(input: {
     },
   ];
 
+  await removePromotableWorkspaceFiles(input.workspace, existingPromotablePaths);
   await sandboxProvider.materializeWorkspace({
     durableProject: {
       projectId: input.projectId,

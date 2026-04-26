@@ -89,7 +89,11 @@ type CodexEventsResponse = {
 
 type RestoreResponse = {
   success: true;
-  newVersion: number;
+  mode?: 'pending-base';
+  newVersion?: number;
+  currentVersion?: number;
+  baseVersion?: number;
+  sessionId?: string;
   restoredFrom: number;
 };
 
@@ -110,21 +114,6 @@ async function fetchFiles(request: APIRequestContext, projectId: string, version
   return fetchJson<FilesResponse>(request, `/api/projects/${projectId}/files?version=${version}`);
 }
 
-async function materializeSnapshot(request: APIRequestContext, files: Record<string, string>) {
-  const snapshotEntries = await Promise.all(
-    Object.entries(files)
-      .sort(([left], [right]) => left.localeCompare(right))
-      .map(async ([filePath, url]) => {
-        const response = await request.get(url);
-        expect(response.ok(), `GET ${url} failed for ${filePath}`).toBeTruthy();
-        const buffer = Buffer.from(await response.body());
-        return [filePath, buffer.toString('base64')] as const;
-      }),
-  );
-
-  return Object.fromEntries(snapshotEntries);
-}
-
 async function waitForProjectVersion(request: APIRequestContext, projectId: string, expectedVersion: number) {
   await expect.poll(async () => {
     const project = await fetchProject(request, projectId);
@@ -140,12 +129,12 @@ async function waitForCodexTurnDone(
   sessionId: string,
   turnId: string,
   timeoutMs = 120_000,
-) {
+): Promise<CodexEventsResponse> {
   const startedAt = Date.now();
   let cursor: string | null = null;
 
   while (Date.now() - startedAt < timeoutMs) {
-    const search = cursor ? `?cursor=${encodeURIComponent(cursor)}` : '';
+    const search: string = cursor ? `?cursor=${encodeURIComponent(cursor)}` : '';
     const payload = await fetchJson<CodexEventsResponse>(
       request,
       `/api/chat/codex/sessions/${sessionId}/turns/${turnId}/events${search}`,
@@ -289,9 +278,6 @@ test.describe.serial('Box preview/version smoke', () => {
     const projectBeforeRestore = await fetchProject(request, env.projectId!);
     expect(env.historyVersion!).toBeLessThan(projectBeforeRestore.project.currentVersion);
 
-    const historicalFiles = await fetchFiles(request, env.projectId!, env.historyVersion!);
-    const historicalSnapshot = await materializeSnapshot(request, historicalFiles.files);
-
     const historicalPreview = await fetchJson<PreviewResponse>(
       request,
       `/api/chat/codex/sessions/${env.codexSessionId!}/preview?version=${env.historyVersion!}`,
@@ -319,14 +305,20 @@ test.describe.serial('Box preview/version smoke', () => {
     const restore = await restoreResponse.json() as RestoreResponse;
 
     expect(restore.success).toBe(true);
+    expect(restore.mode).toBe('pending-base');
     expect(restore.restoredFrom).toBe(env.historyVersion!);
-    expect(restore.newVersion).toBe(projectBeforeRestore.project.currentVersion + 1);
+    expect(restore.currentVersion).toBe(projectBeforeRestore.project.currentVersion);
+    expect(restore.baseVersion).toBe(env.historyVersion!);
+    expect(restore.sessionId).toBe(env.codexSessionId);
 
-    await waitForProjectVersion(request, env.projectId!, restore.newVersion);
+    const projectAfterRestore = await fetchProject(request, env.projectId!);
+    expect(projectAfterRestore.project.currentVersion).toBe(projectBeforeRestore.project.currentVersion);
 
-    const restoredFiles = await fetchFiles(request, env.projectId!, restore.newVersion);
-    const restoredSnapshot = await materializeSnapshot(request, restoredFiles.files);
-    expect(restoredSnapshot).toEqual(historicalSnapshot);
+    const sessionAfterRestore = await fetchJson<{ session: { baseVersion: number } }>(
+      request,
+      `/api/chat/codex/sessions/${env.codexSessionId!}`,
+    );
+    expect(sessionAfterRestore.session.baseVersion).toBe(env.historyVersion!);
 
     await page.getByTestId('return-to-live-button').click();
     await expect(page.getByTestId('preview-mode-badge')).toContainText(/live/i);

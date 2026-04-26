@@ -20,6 +20,7 @@ const PREVIEW_SUPERVISOR_CONFIG = `${PREVIEW_RUNTIME_DIR}/config.json`;
 const PREVIEW_SUPERVISOR_LOG = `${PREVIEW_RUNTIME_DIR}/supervisor.out`;
 const PREVIEW_SERVER_LOG = `${PREVIEW_RUNTIME_DIR}/server.out`;
 const PREVIEW_RUNTIME_STATE = `${PREVIEW_RUNTIME_DIR}/state.json`;
+const PREVIEW_SUPERVISOR_RUNTIME_VERSION = 2;
 
 type PreviewBootStrategy = AiSessionPreviewResult['runtime']['strategy'];
 
@@ -43,6 +44,7 @@ type PreviewSupervisorHealth = {
   error: string | null;
   logPath: string;
   env: Record<string, string> | null;
+  runtimeVersion: number | null;
   probePath: string | null;
   probeStatus: number | null;
 };
@@ -455,6 +457,10 @@ import net from 'node:net';
 const configPath = process.argv[2];
 const config = JSON.parse(await readFile(configPath, 'utf8'));
 await mkdir(dirname(config.logPath), { recursive: true });
+const childEnv = {
+  ...process.env,
+  ...(config.env && typeof config.env === 'object' ? config.env : {}),
+};
 
 let child = null;
 const state = {
@@ -551,7 +557,7 @@ function spawnChild() {
   child = spawn(config.command, config.args, {
     cwd: config.cwd,
     stdio: ['ignore', 'pipe', 'pipe'],
-    env: process.env,
+    env: childEnv,
   });
 
   state.childPid = child.pid ?? null;
@@ -605,6 +611,7 @@ const server = createServer(async (req, res) => {
       cwd: config.cwd,
       command: [config.command, ...config.args],
       env: config.env ?? null,
+      runtimeVersion: config.runtimeVersion ?? null,
       startedAt: state.startedAt,
       error: state.error,
       logPath: config.logPath,
@@ -658,6 +665,7 @@ function matchesSupervisorConfig(
 
   return Boolean(
     existing
+    && existing.runtimeVersion === PREVIEW_SUPERVISOR_RUNTIME_VERSION
     && existing.cwd === workspaceRoot
     && existing.targetPort === previewPort
     && JSON.stringify(existing.command) === JSON.stringify(expectedCommand)
@@ -810,6 +818,7 @@ async function ensureSupervisor(
     command: bootSpec.command,
     args: bootSpec.args,
     env: bootSpec.env ?? null,
+    runtimeVersion: PREVIEW_SUPERVISOR_RUNTIME_VERSION,
     targetPort: previewPort,
     supervisorPort,
     logPath: serverLogPath,
