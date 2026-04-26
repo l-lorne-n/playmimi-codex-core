@@ -277,6 +277,34 @@ export const aiSessions = pgTable('ai_sessions', {
   index('ai_sessions_project_status_idx').on(table.projectId, table.status),
 ]);
 
+export const aiSessionPreviewLeases = pgTable('ai_session_preview_leases', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  projectId: uuid('project_id')
+    .notNull()
+    .references(() => projects.id, { onDelete: 'cascade' }),
+  sessionId: uuid('session_id')
+    .notNull()
+    .references(() => aiSessions.id, { onDelete: 'cascade' }),
+  ownerId: text('owner_id').notNull(),
+  target: text('target', { enum: ['live', 'history'] }).notNull(),
+  requestedVersion: integer('requested_version'),
+  workspaceRoot: text('workspace_root').notNull(),
+  previewPort: integer('preview_port').notNull(),
+  supervisorPort: integer('supervisor_port').notNull(),
+  previewUrl: text('preview_url'),
+  status: text('status', { enum: ['active', 'closed', 'failed'] }).notNull().default('active'),
+  closeReason: text('close_reason'),
+  startedAt: timestamp('started_at'),
+  lastAccessedAt: timestamp('last_accessed_at').notNull().defaultNow(),
+  closedAt: timestamp('closed_at'),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+  updatedAt: timestamp('updated_at').notNull().defaultNow(),
+}, table => [
+  index('ai_session_preview_leases_project_idx').on(table.projectId, table.status, table.lastAccessedAt),
+  index('ai_session_preview_leases_session_idx').on(table.sessionId, table.status),
+  index('ai_session_preview_leases_owner_idx').on(table.ownerId, table.status, table.lastAccessedAt),
+]);
+
 // aiSessionTurns 表 - durable turn records against a Box working version.
 export const aiSessionTurns = pgTable('ai_session_turns', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -368,6 +396,8 @@ export type HostAuthBinding = typeof hostAuthBindings.$inferSelect;
 export type NewHostAuthBinding = typeof hostAuthBindings.$inferInsert;
 export type AiSession = typeof aiSessions.$inferSelect;
 export type NewAiSession = typeof aiSessions.$inferInsert;
+export type AiSessionPreviewLease = typeof aiSessionPreviewLeases.$inferSelect;
+export type NewAiSessionPreviewLease = typeof aiSessionPreviewLeases.$inferInsert;
 export type AiSessionTurn = typeof aiSessionTurns.$inferSelect;
 export type NewAiSessionTurn = typeof aiSessionTurns.$inferInsert;
 export type AiSessionCheckpoint = typeof aiSessionCheckpoints.$inferSelect;

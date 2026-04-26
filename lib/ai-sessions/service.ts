@@ -20,6 +20,14 @@ import {
   PreviewRuntimeError,
 } from '@/lib/ai-sessions/preview-runtime';
 import {
+  cleanupExpiredPreviewLeases,
+  cleanupProjectPreviews,
+  cleanupReplacedLivePreviews,
+  enforceHistoryPreviewBudget,
+  ensurePreviewStartupSweep,
+  recordPreviewLease,
+} from '@/lib/ai-sessions/preview-lifecycle';
+import {
   collectAgentMessageText,
   createExternalAuthLoginMessage,
   createInitializeMessages,
@@ -1000,10 +1008,19 @@ export function createAiSessionService(repository: AiSessionRepository = new Dri
   }): Promise<AiSessionPreviewResult> {
     if (input.previewVersion == null) {
       const session = await ensureSessionWorkspace(input.sessionId);
-      return ensureAiSessionLivePreview({
+      await ensurePreviewStartupSweep(session.ownerId);
+      await cleanupExpiredPreviewLeases(session.ownerId);
+      await cleanupReplacedLivePreviews({
+        projectId: session.projectId,
+        ownerId: session.ownerId,
+        keepSessionId: session.id,
+      });
+      const preview = await ensureAiSessionLivePreview({
         session,
         durableProjectVersion: input.durableProjectVersion,
       });
+      await recordPreviewLease(preview);
+      return preview;
     }
 
     const session = await getSession(input.sessionId);
@@ -1011,10 +1028,32 @@ export function createAiSessionService(repository: AiSessionRepository = new Dri
       throw new Error(`AI session not found: ${input.sessionId}`);
     }
 
-    return ensureAiSessionHistoricalPreview({
+    await ensurePreviewStartupSweep(session.ownerId);
+    await cleanupExpiredPreviewLeases(session.ownerId);
+    await enforceHistoryPreviewBudget({
+      projectId: session.projectId,
+      ownerId: session.ownerId,
+      sessionId: session.id,
+      requestedVersion: input.previewVersion,
+    });
+    const preview = await ensureAiSessionHistoricalPreview({
       session,
       durableProjectVersion: input.durableProjectVersion,
       previewVersion: input.previewVersion,
+    });
+    await recordPreviewLease(preview);
+    return preview;
+  }
+
+  async function cleanupProjectPreviewRuntime(input: {
+    projectId: string;
+    ownerId: string;
+    reason?: 'project-switch' | 'startup-sweep' | 'ttl-expired';
+  }): Promise<{ shutdownCount: number; failedCount: number; skippedCount: number }> {
+    return cleanupProjectPreviews({
+      projectId: input.projectId,
+      ownerId: input.ownerId,
+      reason: input.reason ?? 'project-switch',
     });
   }
 
@@ -1664,6 +1703,7 @@ export function createAiSessionService(repository: AiSessionRepository = new Dri
     listEvents,
     ensureSessionWorkspace,
     ensureSessionPreview,
+    cleanupProjectPreviewRuntime,
     ensureCodexSessionRuntime,
     submitCodexTurn,
     syncCodexTurn,

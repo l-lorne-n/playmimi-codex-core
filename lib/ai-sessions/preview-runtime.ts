@@ -109,7 +109,7 @@ export function getAiSessionHistoricalPreviewPort(sessionId: string, projectVers
   return getSandboxHistoryPreviewPortBase() + hashToOffset(getHistoricalPreviewPortSeed(sessionId, projectVersion));
 }
 
-function getPreviewSupervisorPort(
+export function getPreviewSupervisorPort(
   sessionId: string,
   target: AiSessionPreviewTarget,
   requestedVersion: number | null,
@@ -146,6 +146,12 @@ async function runShell(
     command: 'sh',
     args: ['-lc', script],
   });
+}
+
+function releasePortScript(port: number): string {
+  return `(fuser -k -n tcp ${port} 2>/dev/null) `
+    + `|| (command -v lsof >/dev/null 2>&1 && lsof -ti:${port} 2>/dev/null | xargs -r kill -9 2>/dev/null) `
+    + `|| true`;
 }
 
 async function pathExists(
@@ -804,10 +810,6 @@ async function ensureSupervisor(
     await runShell(provider, workspace, 'sleep 0.3');
   }
 
-  const releasePortScript = (port: number) => `(fuser -k -n tcp ${port} 2>/dev/null) `
-    + `|| (command -v lsof >/dev/null 2>&1 && lsof -ti:${port} 2>/dev/null | xargs -r kill -9 2>/dev/null) `
-    + `|| true`;
-
   await runShell(provider, workspace, releasePortScript(supervisorPort));
   await runShell(provider, workspace, releasePortScript(previewPort));
   await runShell(provider, workspace, 'sleep 0.3');
@@ -1025,4 +1027,58 @@ export async function ensureAiSessionHistoricalPreview(input: {
     target: 'history',
     requestedVersion: input.previewVersion,
   }));
+}
+
+export type PreviewShutdownResult = {
+  result: 'shutdown-ok' | 'already-dead' | 'identity-mismatch' | 'shutdown-failed';
+  health: PreviewSupervisorHealth | null;
+  error: string | null;
+};
+
+export async function shutdownAiSessionPreviewSupervisor(input: {
+  projectId: string;
+  sessionId: string;
+  target: AiSessionPreviewTarget;
+  requestedVersion: number | null;
+  previewPort: number;
+  supervisorPort: number;
+  workspaceRoot: string;
+}): Promise<PreviewShutdownResult> {
+  const provider = getSandboxProvider();
+  const workspace: SandboxRuntimeWorkspace = input.target === 'history' && input.requestedVersion !== null
+    ? getHistoricalWorkspace({ projectId: input.projectId, id: input.sessionId } as AiSessionRecord, input.requestedVersion)
+    : {
+      projectId: input.projectId,
+      sessionId: input.sessionId,
+      workspaceVersion: 'cleanup',
+    };
+
+  try {
+    const health = await readSupervisorHealth(provider, workspace, input.supervisorPort);
+    if (!health) {
+      return { result: 'already-dead', health: null, error: null };
+    }
+
+    const identityMatches = health.runtimeVersion === PREVIEW_SUPERVISOR_RUNTIME_VERSION
+      && health.targetPort === input.previewPort
+      && health.supervisorPort === input.supervisorPort
+      && health.cwd === input.workspaceRoot;
+
+    if (!identityMatches) {
+      return { result: 'identity-mismatch', health, error: 'Supervisor identity did not match the preview lease.' };
+    }
+
+    await runShell(provider, workspace, `curl -s -X POST http://127.0.0.1:${input.supervisorPort}/shutdown || true`);
+    await runShell(provider, workspace, 'sleep 0.3');
+    await runShell(provider, workspace, releasePortScript(input.supervisorPort));
+    await runShell(provider, workspace, releasePortScript(input.previewPort));
+
+    return { result: 'shutdown-ok', health, error: null };
+  } catch (error) {
+    return {
+      result: 'shutdown-failed',
+      health: null,
+      error: error instanceof Error ? error.message : String(error),
+    };
+  }
 }

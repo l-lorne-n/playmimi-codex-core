@@ -77,6 +77,8 @@ type CachedPreviewResult = ResolvedPreview;
 
 const previewResultCache = new Map<string, CachedPreviewResult>();
 const previewInFlightRequests = new Map<string, Promise<ResolvedPreview>>();
+const LIVE_IFRAME_LOAD_TIMEOUT_MS = 30_000;
+const HISTORY_IFRAME_LOAD_TIMEOUT_MS = 90_000;
 
 interface GamePreviewProps {
   className?: string;
@@ -392,21 +394,23 @@ export function GamePreview({
     };
   }, [previewRequestKey, previewUrl, previewVersion, reloadNonce, requestPath, t]);
 
+  const isHistoryPreview = resolvedPreview?.readonly || previewVersion != null;
+
   useEffect(() => {
     if (!resolvedPreview?.url || iframeLoaded || errorState) {
       return;
     }
 
+    const timeoutMs = isHistoryPreview ? HISTORY_IFRAME_LOAD_TIMEOUT_MS : LIVE_IFRAME_LOAD_TIMEOUT_MS;
     const timeout = window.setTimeout(() => {
       setErrorState(buildPreviewError(t, 'preview_healthcheck_failed'));
-    }, 15000);
+    }, timeoutMs);
 
     return () => {
       window.clearTimeout(timeout);
     };
-  }, [errorState, iframeLoaded, resolvedPreview?.url, t]);
+  }, [errorState, iframeLoaded, isHistoryPreview, resolvedPreview?.url, t]);
 
-  const isHistoryPreview = resolvedPreview?.readonly || previewVersion != null;
   const iframeKey = resolvedPreview?.url
     ? [
       resolvedPreview.url,

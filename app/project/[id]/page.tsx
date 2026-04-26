@@ -216,6 +216,37 @@ export default function ProjectEditorPage({
   const hasInitializedExecutionModeRef = useRef(false);
   const codexPrewarmKeyRef = useRef<string | null>(null);
 
+  function requestProjectPreviewCleanup(projectId: string) {
+    const url = `/api/projects/${projectId}/codex/previews/cleanup`;
+    try {
+      if (navigator.sendBeacon) {
+        const sent = navigator.sendBeacon(url, new Blob([], { type: 'application/json' }));
+        if (sent) {
+          return;
+        }
+      }
+    } catch {
+      // Fall through to keepalive fetch.
+    }
+
+    void fetch(url, {
+      method: 'POST',
+      keepalive: true,
+    }).catch(() => {
+      // Best effort only: route changes must not wait on preview cleanup.
+    });
+  }
+
+  useEffect(() => {
+    if (chatEngine !== 'codex') {
+      return;
+    }
+
+    return () => {
+      requestProjectPreviewCleanup(id);
+    };
+  }, [chatEngine, id]);
+
   useEffect(() => {
     isApplyingCodexTurnRef.current = isApplyingCodexTurn;
   }, [isApplyingCodexTurn]);

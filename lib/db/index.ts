@@ -54,6 +54,7 @@ export const hostBrowserAuthAttempts = schema.hostBrowserAuthAttempts;
 export const hostAuthSessions = schema.hostAuthSessions;
 export const hostAuthBindings = schema.hostAuthBindings;
 export const aiSessions = schema.aiSessions;
+export const aiSessionPreviewLeases = schema.aiSessionPreviewLeases;
 export const aiSessionTurns = schema.aiSessionTurns;
 export const aiSessionCheckpoints = schema.aiSessionCheckpoints;
 export const aiSessionEvents = schema.aiSessionEvents;
@@ -74,7 +75,8 @@ export type {
   HostAuthSession, NewHostAuthSession,
   HostAuthBinding, NewHostAuthBinding,
   ToolCall, StoredModelMessage,
-  AiSession, NewAiSession, AiSessionTurn, NewAiSessionTurn,
+  AiSession, NewAiSession, AiSessionPreviewLease, NewAiSessionPreviewLease,
+  AiSessionTurn, NewAiSessionTurn,
   AiSessionCheckpoint, NewAiSessionCheckpoint, AiSessionEvent, NewAiSessionEvent,
   AiSessionStatus, AiSessionBoxStatus, AiSessionCheckpointStatus, AiSessionTurnStatus,
 } from './schema-pg';
