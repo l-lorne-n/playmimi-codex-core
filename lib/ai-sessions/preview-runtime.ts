@@ -20,7 +20,7 @@ const PREVIEW_SUPERVISOR_CONFIG = `${PREVIEW_RUNTIME_DIR}/config.json`;
 const PREVIEW_SUPERVISOR_LOG = `${PREVIEW_RUNTIME_DIR}/supervisor.out`;
 const PREVIEW_SERVER_LOG = `${PREVIEW_RUNTIME_DIR}/server.out`;
 const PREVIEW_RUNTIME_STATE = `${PREVIEW_RUNTIME_DIR}/state.json`;
-const PREVIEW_SUPERVISOR_RUNTIME_VERSION = 2;
+const PREVIEW_SUPERVISOR_RUNTIME_VERSION = 3;
 
 type PreviewBootStrategy = AiSessionPreviewResult['runtime']['strategy'];
 
@@ -149,9 +149,18 @@ async function runShell(
 }
 
 function releasePortScript(port: number): string {
-  return `(fuser -k -n tcp ${port} 2>/dev/null) `
-    + `|| (command -v lsof >/dev/null 2>&1 && lsof -ti:${port} 2>/dev/null | xargs -r kill -9 2>/dev/null) `
-    + `|| true`;
+  return String.raw`PORT=${port}; `
+    + String.raw`(fuser -k -n tcp "$PORT" 2>/dev/null || true); `
+    + String.raw`if command -v lsof >/dev/null 2>&1; then lsof -ti:"$PORT" 2>/dev/null | xargs -r kill -9 2>/dev/null || true; fi; `
+    + String.raw`HEX=$(printf '%04X' "$PORT"); `
+    + String.raw`INODES=$(awk -v p=":$HEX" '$2 ~ p"$" {print $10}' /proc/net/tcp /proc/net/tcp6 2>/dev/null | sort -u); `
+    + String.raw`for inode in $INODES; do `
+    + String.raw`for fd in /proc/[0-9]*/fd/*; do `
+    + String.raw`link=$(readlink "$fd" 2>/dev/null || true); `
+    + String.raw`if [ "$link" = "socket:[$inode]" ]; then pid=\${fd#/proc/}; pid=\${pid%%/*}; kill -9 "$pid" 2>/dev/null || true; fi; `
+    + String.raw`done; `
+    + String.raw`done; `
+    + String.raw`true`;
 }
 
 async function pathExists(
@@ -564,6 +573,7 @@ function spawnChild() {
     cwd: config.cwd,
     stdio: ['ignore', 'pipe', 'pipe'],
     env: childEnv,
+    detached: true,
   });
 
   state.childPid = child.pid ?? null;
@@ -581,6 +591,21 @@ function spawnChild() {
     }
     markFailed('Preview process exited with code ' + code);
   });
+}
+
+function stopChild(signal = 'SIGTERM') {
+  if (!state.childPid) {
+    return;
+  }
+
+  try {
+    process.kill(-state.childPid, signal);
+    return;
+  } catch {}
+
+  try {
+    child?.kill(signal);
+  } catch {}
 }
 
 function isPortOpen(port) {
@@ -628,7 +653,7 @@ const server = createServer(async (req, res) => {
   }
 
   if (req.method === 'POST' && req.url === '/shutdown') {
-    try { child?.kill('SIGTERM'); } catch {}
+    stopChild('SIGTERM');
     res.end(JSON.stringify({ ok: true }));
     process.exit(0);
     return;
@@ -802,7 +827,7 @@ async function ensureSupervisor(
   }
 
   if (existing?.childPid) {
-    await runShell(provider, workspace, `kill -TERM ${existing.childPid} 2>/dev/null || true`);
+    await runShell(provider, workspace, `kill -TERM -${existing.childPid} 2>/dev/null || kill -TERM ${existing.childPid} 2>/dev/null || true`);
   }
 
   if (existing) {
