@@ -154,3 +154,6 @@ drizzle-sqlite/
 .playwright/
 playwright-report/
 test-results/
+sandbox-provider-smoke.response.json
+preview-runtime-smoke.response.json
+opencode-runner-smoke.response.json

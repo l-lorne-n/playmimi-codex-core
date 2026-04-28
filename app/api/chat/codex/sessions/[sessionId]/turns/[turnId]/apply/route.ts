@@ -8,6 +8,7 @@ import {
   CODEX_ENGINE_CAPABILITIES,
   buildCodexTurnReferences,
 } from '@/lib/chat-engine-contract';
+import { isCodexExecutionEntitlementRequired } from '@/lib/codex-execution-entitlements/guard';
 import { getCodexExecutionEntitlement } from '@/lib/codex-execution-entitlements/service';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -31,9 +32,11 @@ export async function POST(
     return new Response('Unauthorized', { status: 401 });
   }
 
-  const entitlement = await getCodexExecutionEntitlement(userId);
-  if (!entitlement.connected) {
-    return Response.json({ error: 'Codex execution entitlement required' }, { status: 403 });
+  if (isCodexExecutionEntitlementRequired()) {
+    const entitlement = await getCodexExecutionEntitlement(userId);
+    if (!entitlement.connected) {
+      return Response.json({ error: 'Codex execution entitlement required' }, { status: 403 });
+    }
   }
 
   const { sessionId, turnId } = await params;

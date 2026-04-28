@@ -6,7 +6,7 @@ import type { NextConfig } from "next";
 const withNextIntl = createNextIntlPlugin('./i18n/request.ts');
 
 const nextConfig: NextConfig = {
-  serverExternalPackages: ['better-sqlite3'],
+  serverExternalPackages: ['@vercel/sandbox'],
   images: {
     remotePatterns: [
       {

@@ -4,7 +4,9 @@ import {
   getSandboxHistoryPreviewPortBase,
   getSandboxLivePreviewPortBase,
   getSandboxProvider,
+  getSandboxProviderName,
   getSandboxRuntimeRoot,
+  getVercelSandboxPorts,
   getSandboxWorkspaceFilePath,
   type SandboxHistoricalPreviewWorkspace,
   type SandboxRuntimeWorkspace,
@@ -97,7 +99,19 @@ function hashToOffset(seed: string, modulo = 1000): number {
   return hash;
 }
 
+function pickVercelPreviewPort(seed: string, ports: number[]): number {
+  if (ports.length === 0) {
+    return 3000;
+  }
+
+  return ports[hashToOffset(seed, ports.length)];
+}
+
 export function getAiSessionLivePreviewPort(sessionId: string): number {
+  if (getSandboxProviderName() === 'vercel-sandbox') {
+    return pickVercelPreviewPort(sessionId, getVercelSandboxPorts().slice(0, 1));
+  }
+
   return getSandboxLivePreviewPortBase() + hashToOffset(sessionId);
 }
 
@@ -106,6 +120,12 @@ function getHistoricalPreviewPortSeed(sessionId: string, projectVersion: number)
 }
 
 export function getAiSessionHistoricalPreviewPort(sessionId: string, projectVersion: number): number {
+  if (getSandboxProviderName() === 'vercel-sandbox') {
+    const exposedPorts = getVercelSandboxPorts();
+    const historyPorts = exposedPorts.length > 1 ? exposedPorts.slice(1) : exposedPorts;
+    return pickVercelPreviewPort(getHistoricalPreviewPortSeed(sessionId, projectVersion), historyPorts);
+  }
+
   return getSandboxHistoryPreviewPortBase() + hashToOffset(getHistoricalPreviewPortSeed(sessionId, projectVersion));
 }
 

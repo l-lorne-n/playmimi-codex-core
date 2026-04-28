@@ -9,6 +9,7 @@ import {
   buildCodexSessionResumePath,
   buildCodexTurnReferences,
 } from '@/lib/chat-engine-contract';
+import { isCodexExecutionEntitlementRequired } from '@/lib/codex-execution-entitlements/guard';
 import { getCodexExecutionEntitlement } from '@/lib/codex-execution-entitlements/service';
 
 export async function GET(
@@ -20,9 +21,11 @@ export async function GET(
     return new Response('Unauthorized', { status: 401 });
   }
 
-  const entitlement = await getCodexExecutionEntitlement(userId);
-  if (!entitlement.connected) {
-    return Response.json({ error: 'Codex execution entitlement required' }, { status: 403 });
+  if (isCodexExecutionEntitlementRequired()) {
+    const entitlement = await getCodexExecutionEntitlement(userId);
+    if (!entitlement.connected) {
+      return Response.json({ error: 'Codex execution entitlement required' }, { status: 403 });
+    }
   }
 
   const { sessionId } = await params;

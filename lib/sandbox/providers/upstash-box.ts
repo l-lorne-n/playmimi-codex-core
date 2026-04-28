@@ -49,8 +49,9 @@ import type {
   SandboxRuntimeWorkspace,
   SandboxWorkspaceFile,
   SandboxWorkingCopyBinding,
-  UpstashBoxHandle,
 } from '../types';
+
+type UpstashBoxHandle = Box;
 
 type ErrorWithCause = Error & { cause?: unknown };
 // Upstash @upstash/box's FileEntry uses snake_case: { name, path, size, is_dir, mod_time }.
@@ -90,6 +91,20 @@ function quoteShellToken(value: string): string {
   }
 
   return quoteShellPath(value);
+}
+
+function quoteShellEnvAssignments(env: Record<string, string> | undefined): string[] {
+  if (!env) {
+    return [];
+  }
+
+  return Object.entries(env).map(([key, value]) => {
+    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key)) {
+      throw new Error(`Invalid sandbox command env variable name: ${key}`);
+    }
+
+    return `${key}=${quoteShellPath(value)}`;
+  });
 }
 
 function getErrorDetails(error: unknown): string {
@@ -309,7 +324,10 @@ export class UpstashBoxProvider implements SandboxProvider {
       throw new Error('Sandbox command cannot be empty.');
     }
 
-    const shellCommand = [command.command, ...(command.args ?? [])].map(quoteShellToken).join(' ');
+    const shellCommand = [
+      ...quoteShellEnvAssignments(command.env),
+      ...[command.command, ...(command.args ?? [])].map(quoteShellToken),
+    ].join(' ');
 
     let run: Awaited<ReturnType<typeof box.exec.stream>>;
 

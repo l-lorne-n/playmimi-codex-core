@@ -29,6 +29,7 @@ import {
   buildCodexEntitlementRequiredError,
   selectChatEngine,
 } from "@/lib/chat-engine";
+import { isCodexExecutionEntitlementRequired } from "@/lib/codex-execution-entitlements/guard";
 import { getCodexExecutionEntitlement } from "@/lib/codex-execution-entitlements/service";
 
 // PlayKit API for server-side balance check
@@ -126,7 +127,7 @@ export async function POST(request: Request) {
     }, 404);
   }
 
-  if (engineSelection.engine === 'codex') {
+  if (engineSelection.engine === 'codex' && isCodexExecutionEntitlementRequired()) {
     const entitlement = await getCodexExecutionEntitlement(userId);
     timing('codex.entitlement.checked', { connected: entitlement.connected });
 

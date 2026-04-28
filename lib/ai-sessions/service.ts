@@ -42,6 +42,7 @@ import {
   type HostTokenRuntimeConfig,
   type JsonRpcMessage,
 } from '@/lib/ai-sessions/app-server-stdio';
+import { OpenCodeCliRunner } from '@/lib/ai-sessions/runners/opencode-cli';
 import type {
   ApplyAiSessionCheckpointInput,
   ApplyAiSessionCheckpointResult,
@@ -69,7 +70,9 @@ import { db, projects, messages as messagesTable } from '@/lib/db';
 import { HostTokenServiceClient } from '@/lib/host-tokens/client';
 import { getHostTokenService } from '@/lib/host-tokens/server';
 import {
+  getAgentRunnerName,
   getCodexAppServerModel,
+  getOpenCodeModel,
   getSandboxProvider,
   getSandboxSessionRoot,
   getSandboxWorkspaceRoot,
@@ -85,6 +88,7 @@ const CODEX_WORKSPACE_HYDRATION_MARKER_PATH = '.codex-daemon.hydration.json';
 const CODEX_DAEMON_BUSY_WAIT_MS = 90_000;
 const CODEX_DAEMON_BUSY_POLL_MS = 1_000;
 const codexRuntimeEnsureLocks = new Map<string, Promise<AiSessionRecord>>();
+const openCodeCliRunner = new OpenCodeCliRunner();
 
 interface CodexWorkspaceHydrationMarker {
   projectId: string;
@@ -106,7 +110,8 @@ export interface CodexRuntimeModelSelection {
 }
 
 export function buildCodexRuntimeModelSelection(requestedModel: string | null): CodexRuntimeModelSelection {
-  const runtimeModel = getCodexAppServerModel();
+  const runner = getAgentRunnerName();
+  const runtimeModel = runner === 'opencode-cli' ? getOpenCodeModel() : getCodexAppServerModel();
 
   return {
     requestedModel,
@@ -114,7 +119,9 @@ export function buildCodexRuntimeModelSelection(requestedModel: string | null): 
     selectionMode: 'fixed-runtime',
     selectionHonored: false,
     systemPromptForwarded: false,
-    disclosure: `Codex chat currently runs the Box app-server with the fixed runtime model ${runtimeModel}. The Playmimi-selected model is recorded for audit/UI continuity only, and the legacy host system prompt is not forwarded into Codex thread startup.`,
+    disclosure: runner === 'opencode-cli'
+      ? `Codex chat is currently routed through opencode CLI with the fixed runtime model ${runtimeModel}. The Playmimi-selected model is recorded for audit/UI continuity only.`
+      : `Codex chat currently runs the Box app-server with the fixed runtime model ${runtimeModel}. The Playmimi-selected model is recorded for audit/UI continuity only, and the legacy host system prompt is not forwarded into Codex thread startup.`,
   };
 }
 
@@ -1001,6 +1008,51 @@ export function createAiSessionService(repository: AiSessionRepository = new Dri
     return hydrateSessionWorkspace(session);
   }
 
+  async function ensureOpenCodeSessionRuntime(sessionId: string): Promise<AiSessionRecord> {
+    const timing = createTimingLogger('opencode-runtime', { sessionId });
+    const session = await ensureSessionWorkspace(sessionId);
+    const sandboxProvider = getSandboxProvider();
+    const workspace = getSessionWorkspace(session);
+    const workspaceRoot = getSandboxWorkspaceRoot(workspace);
+    const runtimeState = await openCodeCliRunner.ensureRuntime(sandboxProvider, workspace);
+    timing('runtime.ensured', { ready: runtimeState.ready, version: runtimeState.version });
+
+    if (!runtimeState.ready) {
+      await touchSession(session.id, {
+        status: 'failed',
+        boxStatus: 'failed',
+        lastErrorCode: 'opencode_runtime_unavailable',
+        lastErrorMessage: runtimeState.reason,
+      });
+      throw new Error(runtimeState.reason ?? 'opencode runtime is unavailable in the configured sandbox.');
+    }
+
+    const readySession = await touchSession(session.id, {
+      status: 'ready',
+      boxStatus: 'ready',
+      boxRootPath: getSandboxSessionRoot(workspace),
+      boxWorkingDirectory: workspaceRoot,
+      codexResumePath: `/api/chat/codex/sessions/${session.id}`,
+      lastErrorCode: null,
+      lastErrorMessage: null,
+    });
+
+    await appendEvent({
+      sessionId: readySession.id,
+      projectId: readySession.projectId,
+      type: 'opencode.runtime.ready',
+      payload: {
+        runner: openCodeCliRunner.name,
+        version: runtimeState.version,
+        workspaceVersion: readySession.activeWorkspaceVersion,
+        workspaceRoot,
+      },
+    });
+
+    timing('session.ready.persisted');
+    return readySession;
+  }
+
   async function ensureSessionPreview(input: {
     sessionId: string;
     durableProjectVersion: number;
@@ -1057,12 +1109,190 @@ export function createAiSessionService(repository: AiSessionRepository = new Dri
     });
   }
 
+  async function submitOpenCodeCliTurn(input: {
+    sessionId: string;
+    requestText: string;
+    requestedModel: string | null;
+    executionMode?: 'build' | 'plan';
+  }): Promise<{ session: AiSessionRecord; turn: AiSessionTurnRecord }> {
+    const timing = createTimingLogger('opencode-submit', { sessionId: input.sessionId });
+    const executionMode = normalizeExecutionMode(input.executionMode);
+    const sandbox = resolveCodexSandbox(executionMode);
+    const session = await ensureOpenCodeSessionRuntime(input.sessionId);
+    timing('runtime.ready', { sessionStatus: session.status, boxStatus: session.boxStatus });
+
+    const liveTurn = (await listTurns(session.id)).find((turn) => !isTerminalTurnStatus(turn.status));
+    if (liveTurn) {
+      throw new Error(`An opencode turn is already in progress for session ${session.id}.`);
+    }
+
+    const workspace = getSessionWorkspace(session);
+    const workspaceRoot = getSandboxWorkspaceRoot(workspace);
+    const runId = randomUUID();
+    const modelSelection = buildCodexRuntimeModelSelection(input.requestedModel);
+    const turn = await recordTurn({
+      sessionId: session.id,
+      projectId: session.projectId,
+      baseVersion: session.baseVersion,
+      workspaceVersion: session.activeWorkspaceVersion,
+      requestText: input.requestText,
+      requestedModel: input.requestedModel,
+      status: 'accepted',
+      codexRunId: runId,
+      resultSummary: 'opencode CLI turn accepted.',
+      resultPayload: {
+        phase: 'opencode-cli-accepted',
+        engine: 'opencode',
+        runner: openCodeCliRunner.name,
+        executionMode,
+        workspaceRoot,
+        sandbox,
+        modelSelection,
+        opencode: {
+          phase: 'accepted',
+          messages: [],
+        },
+      },
+    });
+    timing('turn.recorded', { turnId: turn.id });
+
+    await touchSession(session.id, {
+      status: 'busy',
+      lastErrorCode: null,
+      lastErrorMessage: null,
+    });
+
+    const run = await openCodeCliRunner.runTurn({
+      provider: getSandboxProvider(),
+      workspace,
+      workspaceRoot,
+      turnId: turn.id,
+      requestText: input.requestText,
+      requestedModel: input.requestedModel,
+      executionMode,
+      sandbox,
+    });
+    timing('opencode.run.completed', { ok: run.ok, model: run.model });
+
+    if (run.ok) {
+      const readySession = await touchSession(session.id, {
+        status: 'ready',
+        lastErrorCode: null,
+        lastErrorMessage: null,
+      });
+
+      const completedTurn = await updateTurn(turn.id, {
+        status: 'completed',
+        errorCode: null,
+        errorMessage: null,
+        completedAt: run.completedAt,
+        resultSummary: truncateSummary(run.agentText, 'opencode CLI turn completed successfully.'),
+        resultPayload: mergeTurnPayload(turn, {
+          phase: 'opencode-cli-completed',
+          engine: 'opencode',
+          runner: openCodeCliRunner.name,
+          turnStatus: 'completed',
+          agentText: run.agentText,
+          opencode: {
+            phase: 'completed',
+            runId: run.runId,
+            model: run.model,
+            command: run.command,
+            events: run.events.slice(0, 200),
+            output: run.output.slice(0, 200_000),
+          },
+        }),
+      });
+
+      await appendEvent({
+        sessionId: session.id,
+        projectId: session.projectId,
+        type: 'opencode.turn.completed',
+        payload: {
+          turnId: completedTurn.id,
+          runId,
+          workspaceVersion: completedTurn.workspaceVersion,
+          executionMode,
+          sandbox,
+          requestedModel: input.requestedModel,
+          runtimeModel: run.model,
+        },
+      });
+
+      return {
+        session: readySession,
+        turn: await persistPlanTurnAssistantMessage({
+          session: readySession,
+          turn: completedTurn,
+          agentText: run.agentText,
+          completedAt: run.completedAt,
+        }),
+      };
+    }
+
+    const failureMessage = run.errorMessage ?? 'opencode CLI turn failed.';
+    const failedTurn = await updateTurn(turn.id, {
+      status: 'failed',
+      errorCode: run.errorCode ?? 'opencode_run_failed',
+      errorMessage: failureMessage,
+      completedAt: run.completedAt,
+      resultSummary: truncateSummary(run.agentText || failureMessage, 'opencode CLI turn failed.'),
+      resultPayload: mergeTurnPayload(turn, {
+        phase: 'opencode-cli-failed',
+        engine: 'opencode',
+        runner: openCodeCliRunner.name,
+        turnStatus: 'failed',
+        agentText: run.agentText,
+        opencode: {
+          phase: 'failed',
+          runId: run.runId,
+          model: run.model,
+          command: run.command,
+          events: run.events.slice(0, 200),
+          output: run.output.slice(0, 200_000),
+        },
+      }),
+    });
+
+    const readySession = await touchSession(session.id, {
+      status: 'ready',
+      lastErrorCode: failedTurn.errorCode,
+      lastErrorMessage: failedTurn.errorMessage,
+    });
+
+    await appendEvent({
+      sessionId: session.id,
+      projectId: session.projectId,
+      type: 'opencode.turn.failed',
+      payload: {
+        turnId: failedTurn.id,
+        runId,
+        workspaceVersion: failedTurn.workspaceVersion,
+        executionMode,
+        sandbox,
+        requestedModel: input.requestedModel,
+        runtimeModel: run.model,
+        errorCode: failedTurn.errorCode,
+        errorMessage: failedTurn.errorMessage,
+      },
+    });
+
+    return {
+      session: readySession,
+      turn: failedTurn,
+    };
+  }
+
   async function submitCodexTurn(input: {
     sessionId: string;
     requestText: string;
     requestedModel: string | null;
     executionMode?: 'build' | 'plan';
   }): Promise<{ session: AiSessionRecord; turn: AiSessionTurnRecord }> {
+    if (getAgentRunnerName() === 'opencode-cli') {
+      return submitOpenCodeCliTurn(input);
+    }
+
     const timing = createTimingLogger('codex-submit', { sessionId: input.sessionId });
     const executionMode = normalizeExecutionMode(input.executionMode);
     const sandbox = resolveCodexSandbox(executionMode);
@@ -1253,6 +1483,11 @@ export function createAiSessionService(repository: AiSessionRepository = new Dri
     }
 
     if (isTerminalTurnStatus(turn.status)) {
+      return turn;
+    }
+
+    const existingPayload = isRecord(turn.resultPayload) ? turn.resultPayload : null;
+    if (existingPayload?.engine === 'opencode') {
       return turn;
     }
 

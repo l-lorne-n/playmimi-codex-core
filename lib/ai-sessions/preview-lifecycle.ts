@@ -5,6 +5,7 @@ import { aiSessionPreviewLeases, db } from '@/lib/db';
 import type { AiSessionPreviewLease } from '@/lib/db';
 import type { AiSessionPreviewResult, AiSessionPreviewTarget } from '@/lib/ai-sessions/types';
 import { shutdownAiSessionPreviewSupervisor } from '@/lib/ai-sessions/preview-runtime';
+import { getSandboxProviderName, getSandboxWorkspaceBasePath } from '@/lib/sandbox';
 
 const PREVIEW_LIFECYCLE_LOG_PREFIX = '[preview-lifecycle]';
 const MAX_HISTORY_PREVIEWS_PER_PROJECT = 3;
@@ -24,6 +25,13 @@ type PreviewCleanupReason =
   | 'history-budget'
   | 'ttl-expired'
   | 'live-replaced';
+
+type CloseLeaseResult =
+  | 'shutdown-ok'
+  | 'already-dead'
+  | 'identity-mismatch'
+  | 'provider-mismatch'
+  | 'shutdown-failed';
 
 function logPreviewLifecycle(
   event: string,
@@ -74,16 +82,62 @@ function leaseAgeMs(lease: AiSessionPreviewLease, now = Date.now()): number {
   return Math.max(0, now - lease.lastAccessedAt.getTime());
 }
 
+function normalizeWorkspaceRoot(value: string): string {
+  return value.replace(/\/+$/, '');
+}
+
+function leaseBelongsToCurrentProvider(lease: AiSessionPreviewLease): {
+  belongs: boolean;
+  currentProvider: string;
+  currentWorkspaceRoot: string;
+} {
+  const currentProvider = getSandboxProviderName();
+  const currentWorkspaceRoot = normalizeWorkspaceRoot(getSandboxWorkspaceBasePath());
+  const leaseWorkspaceRoot = normalizeWorkspaceRoot(lease.workspaceRoot);
+
+  return {
+    belongs: leaseWorkspaceRoot === currentWorkspaceRoot
+      || leaseWorkspaceRoot.startsWith(`${currentWorkspaceRoot}/`),
+    currentProvider,
+    currentWorkspaceRoot,
+  };
+}
+
 async function closeLease(
   lease: AiSessionPreviewLease,
   reason: PreviewCleanupReason,
-): Promise<'shutdown-ok' | 'already-dead' | 'identity-mismatch' | 'shutdown-failed'> {
+): Promise<CloseLeaseResult> {
   const eventPrefix = cleanupEventPrefix(reason);
   logPreviewLifecycle(`${eventPrefix}.shutdown.begin`, {
     ...leaseIdentity(lease),
     ageMs: leaseAgeMs(lease),
     reason,
   });
+
+  const ownership = leaseBelongsToCurrentProvider(lease);
+  if (!ownership.belongs) {
+    const now = new Date();
+    await db
+      .update(aiSessionPreviewLeases)
+      .set({
+        status: 'closed',
+        closeReason: reason,
+        closedAt: now,
+        updatedAt: now,
+      })
+      .where(eq(aiSessionPreviewLeases.id, lease.id));
+
+    logPreviewLifecycle(`${eventPrefix}.shutdown.done`, {
+      ...leaseIdentity(lease),
+      reason,
+      result: 'provider-mismatch',
+      currentProvider: ownership.currentProvider,
+      currentWorkspaceRoot: ownership.currentWorkspaceRoot,
+      error: 'Preview lease workspace is owned by a different sandbox provider.',
+    });
+
+    return 'provider-mismatch';
+  }
 
   const shutdown = await shutdownAiSessionPreviewSupervisor({
     projectId: lease.projectId,
@@ -207,7 +261,7 @@ export async function cleanupProjectPreviews(input: {
     const result = await closeLease(lease, input.reason);
     if (result === 'shutdown-ok' || result === 'already-dead') {
       shutdownCount += 1;
-    } else if (result === 'identity-mismatch') {
+    } else if (result === 'identity-mismatch' || result === 'provider-mismatch') {
       skippedCount += 1;
     } else {
       failedCount += 1;
@@ -364,7 +418,7 @@ async function runPreviewStartupSweep(ownerId: string): Promise<void> {
       const result = await closeLease(lease, 'startup-sweep');
       if (result === 'shutdown-ok' || result === 'already-dead') {
         shutdownCount += 1;
-      } else if (result === 'identity-mismatch') {
+      } else if (result === 'identity-mismatch' || result === 'provider-mismatch') {
         skippedCount += 1;
       } else {
         failedCount += 1;
@@ -412,7 +466,7 @@ export function ensureGlobalPreviewStartupSweep(): Promise<void> {
       const result = await closeLease(lease, 'startup-sweep');
       if (result === 'shutdown-ok' || result === 'already-dead') {
         shutdownCount += 1;
-      } else if (result === 'identity-mismatch') {
+      } else if (result === 'identity-mismatch' || result === 'provider-mismatch') {
         skippedCount += 1;
       } else {
         failedCount += 1;

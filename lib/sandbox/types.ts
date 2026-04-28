@@ -1,7 +1,6 @@
-import type { Box, ExecStreamChunk } from '@upstash/box';
 import type { EnsurePlaymimiSkillSyncResult } from '@/lib/agent/skill-sync';
 
-export type SandboxProviderName = 'upstash-box';
+export type SandboxProviderName = 'upstash-box' | 'vercel-sandbox';
 
 export interface SandboxDurableProjectVersion {
   projectId: string;
@@ -36,6 +35,7 @@ export interface SandboxExecCommand {
   command: string;
   args?: string[];
   cwd?: string;
+  env?: Record<string, string>;
 }
 
 export interface SandboxCommandResult {
@@ -49,16 +49,19 @@ export interface SandboxReadiness {
   supported: boolean;
   configured: boolean;
   reason: string | null;
-  boxId: string | null;
-  boxName: string | null;
+  workspaceRoot: string;
+  boxId?: string | null;
+  boxName?: string | null;
+  vercelSandboxName?: string | null;
 }
 
 export interface SandboxConfigSnapshot {
   provider: SandboxProviderName;
   workspaceRoot: string;
   configured: boolean;
-  boxId: string | null;
-  boxName: string | null;
+  boxId?: string | null;
+  boxName?: string | null;
+  vercelSandboxName?: string | null;
 }
 
 export interface SandboxCodexRuntimeState {
@@ -75,9 +78,6 @@ export interface SandboxCodexAppServerConfig {
   command: string;
   args: string[];
 }
-
-export type UpstashBoxHandle = Box;
-export type UpstashBoxExecChunk = ExecStreamChunk;
 
 export interface SandboxProviderFileEntry {
   path: string;
@@ -102,8 +102,6 @@ export interface SandboxProvider {
   ensureCodexRuntime(): Promise<SandboxCodexRuntimeState>;
   ensurePlaymimiSkills(): Promise<EnsurePlaymimiSkillSyncResult>;
   getDefaultCodexAppServerConfig(): SandboxCodexAppServerConfig;
-  connect(): Promise<UpstashBoxHandle>;
-  getBoxHandle(): Promise<UpstashBoxHandle>;
   materializeWorkspace(binding: SandboxWorkingCopyBinding, files: SandboxWorkspaceFile[]): Promise<void>;
   writeFile(workspace: SandboxRuntimeWorkspace, filePath: string, content: string): Promise<void>;
   readFile(workspace: SandboxRuntimeWorkspace, filePath: string): Promise<string>;

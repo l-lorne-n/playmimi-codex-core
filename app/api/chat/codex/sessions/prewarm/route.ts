@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server';
 import { and, eq, isNull } from 'drizzle-orm';
 
 import { createAiSessionService } from '@/lib/ai-sessions';
+import { isCodexExecutionEntitlementRequired } from '@/lib/codex-execution-entitlements/guard';
 import { getCodexExecutionEntitlement } from '@/lib/codex-execution-entitlements/service';
 import { db, projects } from '@/lib/db';
 
@@ -31,9 +32,11 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'projectId is required' }, { status: 400 });
   }
 
-  const entitlement = await getCodexExecutionEntitlement(userId);
-  if (!entitlement.connected) {
-    return NextResponse.json({ error: 'Codex execution is not connected' }, { status: 403 });
+  if (isCodexExecutionEntitlementRequired()) {
+    const entitlement = await getCodexExecutionEntitlement(userId);
+    if (!entitlement.connected) {
+      return NextResponse.json({ error: 'Codex execution is not connected' }, { status: 403 });
+    }
   }
 
   const project = await db.query.projects.findFirst({

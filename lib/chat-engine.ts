@@ -17,7 +17,7 @@ import {
 } from "@/lib/chat-engine-contract";
 import type { AnyModelId } from "@/lib/models/config";
 import type { ContextLimits } from "@/lib/agent/context-compaction";
-import { getSandboxWorkspaceRoot } from "@/lib/sandbox";
+import { getSandboxProvider, getSandboxWorkspaceRoot } from "@/lib/sandbox";
 
 export { CHAT_ENGINE_IDS, isChatEngineId } from "@/lib/chat-engine-contract";
 export type { ChatEngineAcceptedPayload, ChatEngineErrorPayload, ChatEngineId, ChatEngineFileApplyMode, ChatEngineTurnReferences, ChatEngineTurnState } from "@/lib/chat-engine-contract";
@@ -376,6 +376,7 @@ const codexChatEngineAdapter: ChatEngineAdapter = {
         sessionId: submission.session.id,
         workspaceVersion: submission.session.activeWorkspaceVersion,
       });
+      const sandboxConfig = getSandboxProvider().getConfigSnapshot();
       const modelSelection = buildCodexRuntimeModelSelection(context.selectedModel);
 
       return {
@@ -398,8 +399,8 @@ const codexChatEngineAdapter: ChatEngineAdapter = {
             latestWorkspaceVersion: submission.session.latestWorkspaceVersion,
             resumePath: submission.session.codexResumePath,
             sandbox: {
-              provider: "upstash-box",
-              configured: true,
+              provider: sandboxConfig.provider,
+              configured: sandboxConfig.configured,
               workspaceRoot,
               boxStatus: submission.session.boxStatus,
               boxRootPath: submission.session.boxRootPath,
