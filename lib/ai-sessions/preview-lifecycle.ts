@@ -1,11 +1,11 @@
 import { and, asc, eq, isNull, lt, ne } from 'drizzle-orm';
 import * as Sentry from '@sentry/nextjs';
 
-import { aiSessionPreviewLeases, db } from '@/lib/db';
+import { aiSessionPreviewLeases, aiSessions, db } from '@/lib/db';
 import type { AiSessionPreviewLease } from '@/lib/db';
 import type { AiSessionPreviewResult, AiSessionPreviewTarget } from '@/lib/ai-sessions/types';
 import { shutdownAiSessionPreviewSupervisor } from '@/lib/ai-sessions/preview-runtime';
-import { getSandboxProviderName, getSandboxWorkspaceBasePath } from '@/lib/sandbox';
+import { getSandboxProviderForSandboxName, getSandboxProviderName, getSandboxWorkspaceBasePath } from '@/lib/sandbox';
 
 const PREVIEW_LIFECYCLE_LOG_PREFIX = '[preview-lifecycle]';
 const MAX_HISTORY_PREVIEWS_PER_PROJECT = 3;
@@ -147,6 +147,11 @@ async function closeLease(
     previewPort: lease.previewPort,
     supervisorPort: lease.supervisorPort,
     workspaceRoot: lease.workspaceRoot,
+    sandboxProvider: getSandboxProviderForSandboxName(
+      (await db.query.aiSessions.findFirst({
+        where: eq(aiSessions.id, lease.sessionId),
+      }))?.boxWorkspaceId ?? null,
+    ),
   });
 
   const now = new Date();

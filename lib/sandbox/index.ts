@@ -42,6 +42,14 @@ export function getSandboxProvider(): SandboxProvider {
   return cachedProvider;
 }
 
+export function getSandboxProviderForSandboxName(sandboxName: string | null | undefined): SandboxProvider {
+  if (getSandboxProviderName() !== 'vercel-sandbox' || !sandboxName) {
+    return getSandboxProvider();
+  }
+
+  return new VercelPersistentSandboxProvider(sandboxName);
+}
+
 export function resetSandboxProviderForTests(): void {
   cachedProvider = null;
 }

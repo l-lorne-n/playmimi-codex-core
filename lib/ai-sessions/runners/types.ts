@@ -32,6 +32,13 @@ export interface AgentTurnRunResult {
   errorMessage: string | null;
   model: string;
   command: string[];
+  turnRecord?: {
+    directory: string;
+    statusPath: string;
+    stdoutPath: string;
+    stderrPath: string;
+    status: string | null;
+  };
 }
 
 export interface AgentRunner {

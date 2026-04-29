@@ -17,7 +17,7 @@ import {
 } from "@/lib/chat-engine-contract";
 import type { AnyModelId } from "@/lib/models/config";
 import type { ContextLimits } from "@/lib/agent/context-compaction";
-import { getSandboxProvider, getSandboxWorkspaceRoot } from "@/lib/sandbox";
+import { getAgentRunnerName, getSandboxProvider, getSandboxWorkspaceRoot } from "@/lib/sandbox";
 
 export { CHAT_ENGINE_IDS, isChatEngineId } from "@/lib/chat-engine-contract";
 export type { ChatEngineAcceptedPayload, ChatEngineErrorPayload, ChatEngineId, ChatEngineFileApplyMode, ChatEngineTurnReferences, ChatEngineTurnState } from "@/lib/chat-engine-contract";
@@ -378,6 +378,12 @@ const codexChatEngineAdapter: ChatEngineAdapter = {
       });
       const sandboxConfig = getSandboxProvider().getConfigSnapshot();
       const modelSelection = buildCodexRuntimeModelSelection(context.selectedModel);
+      const engineDisplayName = getAgentRunnerName() === 'opencode-cli'
+        ? (sandboxConfig.provider === 'vercel-sandbox' ? 'Vercel OpenCode' : 'OpenCode')
+        : 'Codex';
+      const sessionSurface = sandboxConfig.provider === 'vercel-sandbox'
+        ? 'Vercel sandbox session'
+        : 'Box-resident session';
 
       return {
         response: buildChatEngineAcceptedResponse({
@@ -387,10 +393,10 @@ const codexChatEngineAdapter: ChatEngineAdapter = {
           executionMode: turnExecution.executionMode,
           sandbox: turnExecution.sandbox,
           message: (turnExecution.executionMode === 'plan')
-            ? 'Codex Plan: chat-only turn accepted (read-only sandbox). Apply is disabled.'
+            ? `${engineDisplayName} Plan: chat-only turn accepted (read-only sandbox). Apply is disabled.`
             : (reusedSession
-              ? "Codex turn accepted and linked to the active Box-resident session."
-              : "Codex turn accepted and Box-resident Codex session initialized."),
+              ? `${engineDisplayName} turn accepted and linked to the active ${sessionSurface}.`
+              : `${engineDisplayName} turn accepted and ${sessionSurface} initialized.`),
           session: {
             id: submission.session.id,
             status: reusedSession ? "reused" : "accepted",

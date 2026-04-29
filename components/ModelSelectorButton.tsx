@@ -50,6 +50,12 @@ interface ModelConfigResponse {
   codexExecutionEntitlement?: {
     connected?: boolean;
   };
+  codexRuntime?: {
+    sandboxProvider?: string;
+    agentRunner?: string;
+    displayName?: string;
+    entitlementRequired?: boolean;
+  };
 }
 
 interface ModelSelectorButtonProps {
@@ -74,6 +80,8 @@ export function ModelSelectorButton({
   const [open, setOpen] = useState(false);
   const [customModels, setCustomModels] = useState<CustomModelEntry[]>([]);
   const [codexConnected, setCodexConnected] = useState(false);
+  const [codexRuntimeLabel, setCodexRuntimeLabel] = useState('Codex');
+  const [codexRuntimeAvailable, setCodexRuntimeAvailable] = useState(false);
   const [hovering, setHovering] = useState(false);
   const hoverTimeoutRef = useRef<ReturnType<typeof setTimeout>>(undefined);
   const router = useRouter();
@@ -86,7 +94,7 @@ export function ModelSelectorButton({
   // Get display name for current model
   const currentDisplayName = useMemo(() => {
     if (activeEngine === 'codex') {
-      return 'Codex';
+      return codexRuntimeLabel;
     }
     if (isOfficialModelId(selectedModel)) {
       return MODELS[selectedModel].displayName;
@@ -100,7 +108,7 @@ export function ModelSelectorButton({
       }
     }
     return 'Unknown';
-  }, [activeEngine, selectedModel]);
+  }, [activeEngine, codexRuntimeLabel, selectedModel]);
 
   // Get current model label type (only for official models)
   const currentLabelType = useMemo(() => {
@@ -133,9 +141,13 @@ export function ModelSelectorButton({
         }).filter((entry): entry is CustomModelEntry => entry !== null);
         setCustomModels(models);
         setCodexConnected(Boolean(data.codexExecutionEntitlement?.connected));
+        const runtimeLabel = data.codexRuntime?.displayName?.trim();
+        setCodexRuntimeLabel(runtimeLabel || 'Codex');
+        setCodexRuntimeAvailable(data.codexRuntime?.agentRunner === 'opencode-cli');
       })
       .catch(() => {
         setCodexConnected(false);
+        setCodexRuntimeAvailable(false);
       });
   }, []);
 
@@ -146,9 +158,15 @@ export function ModelSelectorButton({
     }
   }, [open, fetchCustomModels]);
 
+  useEffect(() => {
+    if (showEngineOptions) {
+      fetchCustomModels();
+    }
+  }, [fetchCustomModels, showEngineOptions]);
+
   const availableModels = useMemo(() => getAvailableModels(), []);
   const hasCustomModels = customModels.length > 0;
-  const showCodexOption = showEngineOptions && codexConnected;
+  const showCodexOption = showEngineOptions && (codexConnected || codexRuntimeAvailable);
 
   // Find first paid model for upgrade prompt
   const paidModel = availableModels.find(m => m.isPaid);
@@ -244,7 +262,7 @@ export function ModelSelectorButton({
                       : 'hover:bg-zinc-50'
                   )}
                 >
-                  <span className="flex-1 text-left">Codex</span>
+                  <span className="flex-1 text-left">{codexRuntimeLabel}</span>
                   {activeEngine === 'codex' && (
                     <Check className="h-4 w-4 text-green-600" />
                   )}

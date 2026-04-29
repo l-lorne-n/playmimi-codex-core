@@ -315,7 +315,7 @@
     "describeGame": "Describe your game on the left",
     "live": "Live",
     "readOnly": "Read only",
-    "liveHint": "Rendering the current Box workspace preview.",
+    "liveHint": "Rendering the current sandbox workspace preview.",
     "historyHint": "Viewing historical preview v{version}. Changes stay disabled until you return to live.",
     "returnToLive": "Return to live",
     "reload": "Reload preview",

@@ -5,12 +5,15 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 
 import {
+  getAgentRunnerName,
   getCodexRuntimeSkillsDir,
   getCodexAppServerArgs,
   getCodexAppServerCommand,
   getCodexRuntimeBinaryName,
   getCodexRuntimeInstallDir,
   getCodexRuntimeReleaseTag,
+  getOpenCodeRuntimeConfigFile,
+  getOpenCodeRuntimeSkillsDir,
   getSandboxConfigSnapshot,
   getSandboxReadiness,
   getUpstashBoxApiKey,
@@ -19,8 +22,10 @@ import {
 } from '../config';
 import {
   PLAYMIMI_CODEX_SYNC_STATE_FILE,
+  buildOpenCodeSkillPackage,
   buildDesiredSyncState,
   type EnsurePlaymimiSkillSyncResult,
+  type PlaymimiOpenCodeSkillPackage,
   type PlaymimiSkillSyncPlan,
   type PlaymimiSkillSyncState,
 } from '@/lib/agent/skill-sync';
@@ -69,6 +74,16 @@ type BoxListEntry = {
   modifiedAt?: string;
   type?: 'file' | 'directory';
 };
+
+function buildOpenCodeConfigContent(): string {
+  return JSON.stringify({
+    permission: {
+      skill: {
+        '*': 'allow',
+      },
+    },
+  }, null, 2) + '\n';
+}
 
 export class UpstashBoxExecError extends Error {
   constructor(
@@ -528,12 +543,91 @@ export class UpstashBoxProvider implements SandboxProvider {
 
   }
 
+  private async planOpenCodeSkillRuntimeSync(
+    skillPackage: PlaymimiOpenCodeSkillPackage,
+    targetDir: string,
+  ): Promise<PlaymimiSkillSyncPlan> {
+    const desiredState: PlaymimiSkillSyncState = {
+      packageName: skillPackage.manifest.packageName,
+      packageVersion: skillPackage.manifest.packageVersion,
+      manifestHash: skillPackage.manifestHash,
+      packageHash: skillPackage.packageHash,
+      syncedAt: new Date(0).toISOString(),
+      targetDir,
+    };
+
+    if (!(await this.boxPathExists(targetDir))) {
+      return {
+        needsSync: true,
+        reason: 'missing-target',
+        targetDir,
+        desiredState,
+        currentState: null,
+      };
+    }
+
+    const currentState = await this.readBoxSyncState(targetDir);
+    if (!currentState) {
+      return {
+        needsSync: true,
+        reason: 'missing-state',
+        targetDir,
+        desiredState,
+        currentState: null,
+      };
+    }
+
+    if (currentState.packageVersion !== desiredState.packageVersion) {
+      return {
+        needsSync: true,
+        reason: 'version-mismatch',
+        targetDir,
+        desiredState,
+        currentState,
+      };
+    }
+
+    if (currentState.manifestHash !== desiredState.manifestHash) {
+      return {
+        needsSync: true,
+        reason: 'manifest-mismatch',
+        targetDir,
+        desiredState,
+        currentState,
+      };
+    }
+
+    if (currentState.packageHash !== desiredState.packageHash) {
+      return {
+        needsSync: true,
+        reason: 'hash-mismatch',
+        targetDir,
+        desiredState,
+        currentState,
+      };
+    }
+
+    return {
+      needsSync: false,
+      reason: 'up-to-date',
+      targetDir,
+      desiredState,
+      currentState,
+    };
+  }
+
   private async ensurePlaymimiSkillsImpl(): Promise<EnsurePlaymimiSkillSyncResult> {
     const skillPackage = await getPlaymimiSkillsPackage();
-    const targetDir = getCodexRuntimeSkillsDir();
-    const plan = await this.planPlaymimiSkillRuntimeSync(skillPackage, targetDir);
+    const isOpenCodeRunner = getAgentRunnerName() === 'opencode-cli';
+    const targetDir = isOpenCodeRunner ? getOpenCodeRuntimeSkillsDir() : getCodexRuntimeSkillsDir();
+    const openCodeSkillPackage = isOpenCodeRunner ? await buildOpenCodeSkillPackage(skillPackage) : null;
+    const plan = openCodeSkillPackage
+      ? await this.planOpenCodeSkillRuntimeSync(openCodeSkillPackage, targetDir)
+      : await this.planPlaymimiSkillRuntimeSync(skillPackage, targetDir);
+    const openCodeConfigFile = isOpenCodeRunner ? getOpenCodeRuntimeConfigFile() : null;
+    const hasOpenCodeConfig = openCodeConfigFile ? await this.boxPathExists(openCodeConfigFile) : true;
 
-    if (!plan.needsSync) {
+    if (!plan.needsSync && hasOpenCodeConfig) {
       return {
         targetDir,
         synced: false,
@@ -541,7 +635,7 @@ export class UpstashBoxProvider implements SandboxProvider {
         packageVersion: plan.desiredState.packageVersion,
         manifestHash: plan.desiredState.manifestHash,
         packageHash: plan.desiredState.packageHash,
-        fileCount: skillPackage.files.length,
+        fileCount: openCodeSkillPackage?.files.length ?? skillPackage.files.length,
         stateFile: path.posix.join(targetDir, PLAYMIMI_CODEX_SYNC_STATE_FILE),
       };
     }
@@ -552,20 +646,32 @@ export class UpstashBoxProvider implements SandboxProvider {
     }
 
     const box = await this.getBoxHandle();
-    const desiredState = buildDesiredSyncState(skillPackage, targetDir);
+    const desiredState = plan.desiredState;
 
     await this.ensureDirectories(box, [
       targetDir,
-      ...skillPackage.files.map((file) => path.posix.dirname(path.posix.join(targetDir, file.relativePath))),
+      ...(openCodeConfigFile ? [path.posix.dirname(openCodeConfigFile)] : []),
+      ...(openCodeSkillPackage
+        ? openCodeSkillPackage.files.map((file) => path.posix.dirname(path.posix.join(targetDir, file.relativePath)))
+        : skillPackage.files.map((file) => path.posix.dirname(path.posix.join(targetDir, file.relativePath)))),
     ]);
 
-    await Promise.all(skillPackage.files.map(async (file) => {
-      const content = await fs.readFile(file.absolutePath, 'utf8');
-      await box.files.write({
-        path: path.posix.join(targetDir, file.relativePath),
-        content,
-      });
-    }));
+    if (openCodeSkillPackage) {
+      await Promise.all(openCodeSkillPackage.files.map(async (file) => {
+        await box.files.write({
+          path: path.posix.join(targetDir, file.relativePath),
+          content: file.content,
+        });
+      }));
+    } else {
+      await Promise.all(skillPackage.files.map(async (file) => {
+        const content = await fs.readFile(file.absolutePath, 'utf8');
+        await box.files.write({
+          path: path.posix.join(targetDir, file.relativePath),
+          content,
+        });
+      }));
+    }
 
     await box.files.write({
       path: path.posix.join(targetDir, PLAYMIMI_SKILLS_MANIFEST_FILE),
@@ -581,9 +687,18 @@ export class UpstashBoxProvider implements SandboxProvider {
       content: JSON.stringify(syncState, null, 2) + '\n',
     });
 
-    const verificationPlan = await this.planPlaymimiSkillRuntimeSync(skillPackage, targetDir);
+    if (openCodeConfigFile) {
+      await box.files.write({
+        path: openCodeConfigFile,
+        content: buildOpenCodeConfigContent(),
+      });
+    }
+
+    const verificationPlan = openCodeSkillPackage
+      ? await this.planOpenCodeSkillRuntimeSync(openCodeSkillPackage, targetDir)
+      : await this.planPlaymimiSkillRuntimeSync(skillPackage, targetDir);
     if (verificationPlan.needsSync) {
-      throw new Error(`Playmimi Codex runtime skill sync verification failed in Upstash Box: ${verificationPlan.reason}`);
+      throw new Error(`Playmimi runtime skill sync verification failed in Upstash Box: ${verificationPlan.reason}`);
     }
 
     return {
@@ -591,9 +706,9 @@ export class UpstashBoxProvider implements SandboxProvider {
       synced: true,
       reason: plan.reason,
       packageVersion: skillPackage.manifest.packageVersion,
-      manifestHash: skillPackage.manifestHash,
-      packageHash: skillPackage.packageHash,
-      fileCount: skillPackage.files.length,
+      manifestHash: desiredState.manifestHash,
+      packageHash: desiredState.packageHash,
+      fileCount: openCodeSkillPackage?.files.length ?? skillPackage.files.length,
       stateFile: path.posix.join(targetDir, PLAYMIMI_CODEX_SYNC_STATE_FILE),
     };
   }

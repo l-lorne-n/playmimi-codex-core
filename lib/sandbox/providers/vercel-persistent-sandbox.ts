@@ -10,6 +10,9 @@ import {
   getCodexRuntimeInstallDir,
   getCodexRuntimeReleaseTag,
   getCodexRuntimeSkillsDir,
+  getAgentRunnerName,
+  getOpenCodeRuntimeConfigFile,
+  getOpenCodeRuntimeSkillsDir,
   getSandboxConfigSnapshot,
   getSandboxReadiness,
   getVercelSandboxAccessTokenAuth,
@@ -28,6 +31,7 @@ import {
 } from '../paths';
 import {
   PLAYMIMI_CODEX_SYNC_STATE_FILE,
+  buildOpenCodeSkillPackage,
   buildDesiredSyncState,
   type EnsurePlaymimiSkillSyncResult,
   type PlaymimiSkillSyncState,
@@ -158,6 +162,16 @@ function isSkillStateCurrent(state: ExistingSkillState, desiredState: ReturnType
   );
 }
 
+function buildOpenCodeConfigContent(): string {
+  return JSON.stringify({
+    permission: {
+      skill: {
+        '*': 'allow',
+      },
+    },
+  }, null, 2) + '\n';
+}
+
 export class VercelPersistentSandboxProvider implements SandboxProvider {
   readonly name = 'vercel-sandbox' as const;
 
@@ -166,12 +180,20 @@ export class VercelPersistentSandboxProvider implements SandboxProvider {
   private runtimeSkillSyncPromise: Promise<EnsurePlaymimiSkillSyncResult> | null = null;
   private resolvedRuntimeBinaryPath: string | null = null;
 
+  constructor(private readonly sandboxName = getVercelSandboxName()) {}
+
   getReadiness() {
-    return getSandboxReadiness();
+    return {
+      ...getSandboxReadiness(),
+      vercelSandboxName: this.sandboxName,
+    };
   }
 
   getConfigSnapshot() {
-    return getSandboxConfigSnapshot();
+    return {
+      ...getSandboxConfigSnapshot(),
+      vercelSandboxName: this.sandboxName,
+    };
   }
 
   async ensureCodexRuntime(): Promise<SandboxCodexRuntimeState> {
@@ -213,7 +235,7 @@ export class VercelPersistentSandboxProvider implements SandboxProvider {
   }
 
   async connect(): Promise<VercelSandboxHandle> {
-    const name = getVercelSandboxName();
+    const name = this.sandboxName;
     const auth = getVercelSandboxAccessTokenAuth() ?? {};
 
     try {
@@ -328,10 +350,19 @@ export class VercelPersistentSandboxProvider implements SandboxProvider {
         cmd: command.command,
         args: command.args ?? [],
         cwd,
+        ...(command.detached ? { detached: true } : {}),
         ...(command.env ? { env: command.env } : {}),
       });
     } catch (error) {
       throw classifyExecError(error);
+    }
+
+    if (command.detached) {
+      return {
+        output: '',
+        status: 'detached',
+        exitCode: null,
+      };
     }
 
     return normalizeCommandResult(run, await commandOutput(run));
@@ -414,12 +445,25 @@ export class VercelPersistentSandboxProvider implements SandboxProvider {
 
   private async ensurePlaymimiSkillsImpl(): Promise<EnsurePlaymimiSkillSyncResult> {
     const skillPackage = await getPlaymimiSkillsPackage();
-    const targetDir = getCodexRuntimeSkillsDir();
-    const desiredState = buildDesiredSyncState(skillPackage, targetDir);
+    const isOpenCodeRunner = getAgentRunnerName() === 'opencode-cli';
+    const targetDir = isOpenCodeRunner ? getOpenCodeRuntimeSkillsDir() : getCodexRuntimeSkillsDir();
+    const openCodeSkillPackage = isOpenCodeRunner ? await buildOpenCodeSkillPackage(skillPackage) : null;
+    const desiredState = openCodeSkillPackage
+      ? {
+          packageName: skillPackage.manifest.packageName,
+          packageVersion: skillPackage.manifest.packageVersion,
+          manifestHash: openCodeSkillPackage.manifestHash,
+          packageHash: openCodeSkillPackage.packageHash,
+          syncedAt: new Date(0).toISOString(),
+          targetDir,
+        } satisfies PlaymimiSkillSyncState
+      : buildDesiredSyncState(skillPackage, targetDir);
     const stateFile = path.posix.join(targetDir, PLAYMIMI_CODEX_SYNC_STATE_FILE);
     const currentState = await this.readSandboxJsonFile<ExistingSkillState>(stateFile);
+    const openCodeConfigFile = isOpenCodeRunner ? getOpenCodeRuntimeConfigFile() : null;
+    const hasOpenCodeConfig = openCodeConfigFile ? await this.sandboxPathExists(openCodeConfigFile) : true;
 
-    if (isSkillStateCurrent(currentState, desiredState)) {
+    if (isSkillStateCurrent(currentState, desiredState) && hasOpenCodeConfig) {
       return {
         targetDir,
         synced: false,
@@ -427,7 +471,7 @@ export class VercelPersistentSandboxProvider implements SandboxProvider {
         packageVersion: desiredState.packageVersion,
         manifestHash: desiredState.manifestHash,
         packageHash: desiredState.packageHash,
-        fileCount: skillPackage.files.length,
+        fileCount: openCodeSkillPackage?.files.length ?? skillPackage.files.length,
         stateFile,
       };
     }
@@ -438,10 +482,15 @@ export class VercelPersistentSandboxProvider implements SandboxProvider {
     }
 
     const sandbox = await this.getSandboxHandle();
-    const files = await Promise.all(skillPackage.files.map(async (file) => ({
-      path: path.posix.join(targetDir, file.relativePath),
-      content: await fs.readFile(file.absolutePath, 'utf8'),
-    })));
+    const files = openCodeSkillPackage
+      ? openCodeSkillPackage.files.map((file) => ({
+          path: path.posix.join(targetDir, file.relativePath),
+          content: file.content,
+        }))
+      : await Promise.all(skillPackage.files.map(async (file) => ({
+          path: path.posix.join(targetDir, file.relativePath),
+          content: await fs.readFile(file.absolutePath, 'utf8'),
+        })));
 
     await sandbox.writeFiles([
       ...files,
@@ -456,6 +505,10 @@ export class VercelPersistentSandboxProvider implements SandboxProvider {
           syncedAt: new Date().toISOString(),
         } satisfies PlaymimiSkillSyncState, null, 2) + '\n',
       },
+      ...(openCodeConfigFile ? [{
+        path: openCodeConfigFile,
+        content: buildOpenCodeConfigContent(),
+      }] : []),
     ]);
 
     return {
@@ -463,9 +516,9 @@ export class VercelPersistentSandboxProvider implements SandboxProvider {
       synced: true,
       reason: currentState ? 'hash-mismatch' : 'missing-state',
       packageVersion: skillPackage.manifest.packageVersion,
-      manifestHash: skillPackage.manifestHash,
-      packageHash: skillPackage.packageHash,
-      fileCount: skillPackage.files.length,
+      manifestHash: desiredState.manifestHash,
+      packageHash: desiredState.packageHash,
+      fileCount: openCodeSkillPackage?.files.length ?? skillPackage.files.length,
       stateFile,
     };
   }

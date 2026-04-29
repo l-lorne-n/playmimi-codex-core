@@ -7,6 +7,12 @@ import { encrypt } from '@/lib/crypto';
 import { getCodexExecutionEntitlement } from '@/lib/codex-execution-entitlements/service';
 import { ensureTrackedUser } from '@/lib/db/user-tracking';
 import { getHostTokenService } from '@/lib/host-tokens/server';
+import {
+  getAgentRunnerName,
+  getCodexAppServerModel,
+  getOpenCodeModel,
+  getSandboxProviderName,
+} from '@/lib/sandbox';
 import type { CustomProviderType } from '@/lib/models/config';
 import type {
   ProviderConfigMap,
@@ -19,6 +25,17 @@ const VALID_PROVIDERS = ALL_PROVIDER_IDS;
 
 function generateKeyId(): string {
   return `key_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+}
+
+function getCodexRuntimeDisplayName(input: {
+  agentRunner: ReturnType<typeof getAgentRunnerName>;
+  sandboxProvider: ReturnType<typeof getSandboxProviderName>;
+}): string {
+  if (input.agentRunner === 'opencode-cli') {
+    return input.sandboxProvider === 'vercel-sandbox' ? 'Vercel OpenCode' : 'OpenCode';
+  }
+
+  return 'Codex';
 }
 
 /**
@@ -79,6 +96,15 @@ export async function GET(request: NextRequest) {
   }
 
   const codexExecutionEntitlement = await getCodexExecutionEntitlement(userId);
+  const sandboxProvider = getSandboxProviderName();
+  const agentRunner = getAgentRunnerName();
+  const codexRuntime = {
+    sandboxProvider,
+    agentRunner,
+    runtimeModel: agentRunner === 'opencode-cli' ? getOpenCodeModel() : getCodexAppServerModel(),
+    displayName: getCodexRuntimeDisplayName({ agentRunner, sandboxProvider }),
+    entitlementRequired: agentRunner !== 'opencode-cli',
+  };
   const includeHostSession = request.nextUrl.searchParams.get('includeHostSession') === '1';
   let codexExecutionSession = null;
 
@@ -93,6 +119,7 @@ export async function GET(request: NextRequest) {
     enabledModels: user?.enabledCustomModels ?? [],
     customModelProfiles,
     codexExecutionEntitlement,
+    codexRuntime,
     codexExecutionSession,
   });
 }

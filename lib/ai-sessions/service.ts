@@ -73,11 +73,13 @@ import {
   getAgentRunnerName,
   getCodexAppServerModel,
   getOpenCodeModel,
-  getSandboxProvider,
+  getSandboxProviderForSandboxName,
+  getSandboxProviderName,
   getSandboxSessionRoot,
   getSandboxWorkspaceRoot,
+  getVercelSandboxNameForAiSession,
 } from '@/lib/sandbox';
-import type { SandboxWorkspace, SandboxWorkspaceFile } from '@/lib/sandbox/types';
+import type { SandboxProvider, SandboxWorkspace, SandboxWorkspaceFile } from '@/lib/sandbox/types';
 
 type TurnTerminalStatus = Extract<AiSessionTurnRecord['status'], 'completed' | 'failed' | 'cancelled'>;
 type CodexExecutionMode = 'build' | 'plan';
@@ -123,6 +125,41 @@ export function buildCodexRuntimeModelSelection(requestedModel: string | null): 
       ? `Codex chat is currently routed through opencode CLI with the fixed runtime model ${runtimeModel}. The Playmimi-selected model is recorded for audit/UI continuity only.`
       : `Codex chat currently runs the Box app-server with the fixed runtime model ${runtimeModel}. The Playmimi-selected model is recorded for audit/UI continuity only, and the legacy host system prompt is not forwarded into Codex thread startup.`,
   };
+}
+
+function shouldAssignPerSessionSandbox(): boolean {
+  return getSandboxProviderName() === 'vercel-sandbox';
+}
+
+function getSessionSandboxName(
+  session: Pick<AiSessionRecord, 'ownerId' | 'projectId' | 'id' | 'boxWorkspaceId'> & {
+    boxWorkingDirectory?: string | null;
+  },
+): string | null {
+  if (!shouldAssignPerSessionSandbox()) {
+    return null;
+  }
+
+  if (
+    session.boxWorkspaceId
+    && (!session.boxWorkingDirectory || session.boxWorkingDirectory.startsWith('/vercel/sandbox/'))
+  ) {
+    return session.boxWorkspaceId;
+  }
+
+  return getVercelSandboxNameForAiSession({
+    ownerId: session.ownerId,
+    projectId: session.projectId,
+    sessionId: session.id,
+  });
+}
+
+function getSandboxProviderForSession(
+  session: Pick<AiSessionRecord, 'ownerId' | 'projectId' | 'id' | 'boxWorkspaceId'> & {
+    boxWorkingDirectory?: string | null;
+  },
+): SandboxProvider {
+  return getSandboxProviderForSandboxName(getSessionSandboxName(session));
 }
 
 class ApplyCheckpointConflictError extends Error {
@@ -518,7 +555,7 @@ export function createAiSessionService(repository: AiSessionRepository = new Dri
   }
 
   async function createSession(input: CreateAiSessionInput): Promise<AiSessionRecord> {
-    return repository.createSession({
+    const created = await repository.createSession({
       ...input,
       chatEngine: input.chatEngine ?? 'codex',
       status: input.status ?? 'provisioning',
@@ -526,10 +563,30 @@ export function createAiSessionService(repository: AiSessionRepository = new Dri
       latestWorkspaceVersion: input.latestWorkspaceVersion ?? input.activeWorkspaceVersion ?? 1,
       lastActiveAt: input.lastActiveAt ?? new Date().toISOString(),
     });
+
+    const sandboxName = getSessionSandboxName(created);
+    if (!sandboxName || created.boxWorkspaceId === sandboxName) {
+      return created;
+    }
+
+    return repository.updateSession(created.id, {
+      boxWorkspaceId: sandboxName,
+    });
   }
 
   async function getSession(sessionId: string): Promise<AiSessionRecord | null> {
     return repository.getSession(sessionId);
+  }
+
+  async function ensureSessionSandboxIdentity(session: AiSessionRecord): Promise<AiSessionRecord> {
+    const sandboxName = getSessionSandboxName(session);
+    if (!sandboxName || session.boxWorkspaceId === sandboxName) {
+      return session;
+    }
+
+    return repository.updateSession(session.id, {
+      boxWorkspaceId: sandboxName,
+    });
   }
 
   async function getLatestProjectSession(projectId: string): Promise<AiSessionRecord | null> {
@@ -564,10 +621,11 @@ export function createAiSessionService(repository: AiSessionRepository = new Dri
     projectVersion: number;
     reason: string;
   }): Promise<AiSessionRecord> {
-    const session = await repository.getSession(input.sessionId);
-    if (!session) {
+    const loadedSession = await repository.getSession(input.sessionId);
+    if (!loadedSession) {
       throw new Error(`AI session not found: ${input.sessionId}`);
     }
+    const session = await ensureSessionSandboxIdentity(loadedSession);
 
     if (session.status === 'busy' || session.status === 'checkpointing') {
       throw new Error(`Cannot change Codex base version while session ${session.id} is ${session.status}.`);
@@ -679,24 +737,25 @@ export function createAiSessionService(repository: AiSessionRepository = new Dri
   }
 
   async function hydrateSessionWorkspace(session: AiSessionRecord): Promise<AiSessionRecord> {
-    const sandboxProvider = getSandboxProvider();
-    const workspace = getSessionWorkspace(session);
+    const sessionWithSandbox = await ensureSessionSandboxIdentity(session);
+    const sandboxProvider = getSandboxProviderForSession(sessionWithSandbox);
+    const workspace = getSessionWorkspace(sessionWithSandbox);
     const workspaceRoot = getSandboxWorkspaceRoot(workspace);
     const sessionRoot = getSandboxSessionRoot(workspace);
-    const files = await loadWorkspaceFiles(session.projectId, session.baseVersion);
+    const files = await loadWorkspaceFiles(sessionWithSandbox.projectId, sessionWithSandbox.baseVersion);
 
     await sandboxProvider.materializeWorkspace({
       durableProject: {
-        projectId: session.projectId,
-        projectVersion: session.baseVersion,
+        projectId: sessionWithSandbox.projectId,
+        projectVersion: sessionWithSandbox.baseVersion,
       },
       workspace,
     }, files);
 
     const marker: CodexWorkspaceHydrationMarker = {
-      projectId: session.projectId,
-      baseVersion: session.baseVersion,
-      workspaceVersion: session.activeWorkspaceVersion,
+      projectId: sessionWithSandbox.projectId,
+      baseVersion: sessionWithSandbox.baseVersion,
+      workspaceVersion: sessionWithSandbox.activeWorkspaceVersion,
       workspaceRoot,
       sessionRoot,
       fileCount: files.length,
@@ -705,24 +764,25 @@ export function createAiSessionService(repository: AiSessionRepository = new Dri
     await sandboxProvider.writeFile(workspace, CODEX_WORKSPACE_HYDRATION_MARKER_PATH, JSON.stringify(marker, null, 2) + '\n');
 
     await appendEvent({
-      sessionId: session.id,
-      projectId: session.projectId,
+      sessionId: sessionWithSandbox.id,
+      projectId: sessionWithSandbox.projectId,
       type: 'codex.workspace.hydrated',
       payload: {
-        baseVersion: session.baseVersion,
-        workspaceVersion: session.activeWorkspaceVersion,
+        baseVersion: sessionWithSandbox.baseVersion,
+        workspaceVersion: sessionWithSandbox.activeWorkspaceVersion,
         workspaceRoot,
         sessionRoot,
+        sandboxName: getSessionSandboxName(sessionWithSandbox),
         fileCount: files.length,
       },
     });
 
-    return touchSession(session.id, {
+    return touchSession(sessionWithSandbox.id, {
       status: 'ready',
       boxStatus: 'ready',
       boxRootPath: sessionRoot,
       boxWorkingDirectory: workspaceRoot,
-      latestWorkspaceVersion: Math.max(session.latestWorkspaceVersion, session.activeWorkspaceVersion),
+      latestWorkspaceVersion: Math.max(sessionWithSandbox.latestWorkspaceVersion, sessionWithSandbox.activeWorkspaceVersion),
       lastErrorCode: null,
       lastErrorMessage: null,
     });
@@ -754,13 +814,14 @@ export function createAiSessionService(repository: AiSessionRepository = new Dri
     options?: { sandbox?: string },
   ): Promise<AiSessionRecord> {
     const timing = createTimingLogger('codex-runtime', { sessionId });
-    const session = await getSession(sessionId);
-    if (!session) {
+    const loadedSession = await getSession(sessionId);
+    if (!loadedSession) {
       throw new Error(`AI session not found: ${sessionId}`);
     }
+    const session = await ensureSessionSandboxIdentity(loadedSession);
     timing('session.loaded', { status: session.status, boxStatus: session.boxStatus });
 
-    const sandboxProvider = getSandboxProvider();
+    const sandboxProvider = getSandboxProviderForSession(session);
     const runtimeState = await sandboxProvider.ensureCodexRuntime();
     timing('runtime.ensured', { ready: runtimeState.ready, installedNow: runtimeState.installedNow });
     if (!runtimeState.ready) {
@@ -993,25 +1054,25 @@ export function createAiSessionService(repository: AiSessionRepository = new Dri
   }
 
   async function ensureSessionWorkspace(sessionId: string): Promise<AiSessionRecord> {
-    const session = await getSession(sessionId);
-    if (!session) {
+    const loadedSession = await getSession(sessionId);
+    if (!loadedSession) {
       throw new Error(`AI session not found: ${sessionId}`);
     }
-
-    const workspace = getSessionWorkspace(session);
+    const sessionWithSandbox = await ensureSessionSandboxIdentity(loadedSession);
+    const workspace = getSessionWorkspace(sessionWithSandbox);
     const workspaceRoot = getSandboxWorkspaceRoot(workspace);
 
-    if (session.boxStatus === 'ready' && session.boxWorkingDirectory === workspaceRoot) {
-      return session;
+    if (sessionWithSandbox.boxStatus === 'ready' && sessionWithSandbox.boxWorkingDirectory === workspaceRoot) {
+      return sessionWithSandbox;
     }
 
-    return hydrateSessionWorkspace(session);
+    return hydrateSessionWorkspace(sessionWithSandbox);
   }
 
   async function ensureOpenCodeSessionRuntime(sessionId: string): Promise<AiSessionRecord> {
     const timing = createTimingLogger('opencode-runtime', { sessionId });
-    const session = await ensureSessionWorkspace(sessionId);
-    const sandboxProvider = getSandboxProvider();
+    const session = await ensureSessionSandboxIdentity(await ensureSessionWorkspace(sessionId));
+    const sandboxProvider = getSandboxProviderForSession(session);
     const workspace = getSessionWorkspace(session);
     const workspaceRoot = getSandboxWorkspaceRoot(workspace);
     const runtimeState = await openCodeCliRunner.ensureRuntime(sandboxProvider, workspace);
@@ -1025,6 +1086,23 @@ export function createAiSessionService(repository: AiSessionRepository = new Dri
         lastErrorMessage: runtimeState.reason,
       });
       throw new Error(runtimeState.reason ?? 'opencode runtime is unavailable in the configured sandbox.');
+    }
+
+    let skillSync;
+    try {
+      skillSync = await sandboxProvider.ensurePlaymimiSkills();
+      timing('skills.ensured', { synced: skillSync.synced, reason: skillSync.reason, fileCount: skillSync.fileCount });
+    } catch (error) {
+      const errorMessage = error instanceof Error
+        ? error.message
+        : 'Failed to sync playmimi skills into the opencode sandbox runtime.';
+      await touchSession(session.id, {
+        status: 'failed',
+        boxStatus: 'failed',
+        lastErrorCode: 'opencode_skills_sync_failed',
+        lastErrorMessage: errorMessage,
+      });
+      throw error;
     }
 
     const readySession = await touchSession(session.id, {
@@ -1049,6 +1127,23 @@ export function createAiSessionService(repository: AiSessionRepository = new Dri
       },
     });
 
+    if (skillSync.synced) {
+      await appendEvent({
+        sessionId: readySession.id,
+        projectId: readySession.projectId,
+        type: 'opencode.skills.synced',
+        payload: {
+          runtime: getSandboxProviderName(),
+          targetDir: skillSync.targetDir,
+          reason: skillSync.reason,
+          packageVersion: skillSync.packageVersion,
+          manifestHash: skillSync.manifestHash,
+          packageHash: skillSync.packageHash,
+          fileCount: skillSync.fileCount,
+        },
+      });
+    }
+
     timing('session.ready.persisted');
     return readySession;
   }
@@ -1060,6 +1155,7 @@ export function createAiSessionService(repository: AiSessionRepository = new Dri
   }): Promise<AiSessionPreviewResult> {
     if (input.previewVersion == null) {
       const session = await ensureSessionWorkspace(input.sessionId);
+      const sandboxProvider = getSandboxProviderForSession(session);
       await ensurePreviewStartupSweep(session.ownerId);
       await cleanupExpiredPreviewLeases(session.ownerId);
       await cleanupReplacedLivePreviews({
@@ -1070,15 +1166,18 @@ export function createAiSessionService(repository: AiSessionRepository = new Dri
       const preview = await ensureAiSessionLivePreview({
         session,
         durableProjectVersion: input.durableProjectVersion,
+        sandboxProvider,
       });
       await recordPreviewLease(preview);
       return preview;
     }
 
-    const session = await getSession(input.sessionId);
-    if (!session) {
+    const loadedSession = await getSession(input.sessionId);
+    if (!loadedSession) {
       throw new Error(`AI session not found: ${input.sessionId}`);
     }
+    const session = await ensureSessionSandboxIdentity(loadedSession);
+    const sandboxProvider = getSandboxProviderForSession(session);
 
     await ensurePreviewStartupSweep(session.ownerId);
     await cleanupExpiredPreviewLeases(session.ownerId);
@@ -1092,6 +1191,7 @@ export function createAiSessionService(repository: AiSessionRepository = new Dri
       session,
       durableProjectVersion: input.durableProjectVersion,
       previewVersion: input.previewVersion,
+      sandboxProvider,
     });
     await recordPreviewLease(preview);
     return preview;
@@ -1128,6 +1228,7 @@ export function createAiSessionService(repository: AiSessionRepository = new Dri
 
     const workspace = getSessionWorkspace(session);
     const workspaceRoot = getSandboxWorkspaceRoot(workspace);
+    const sandboxProvider = getSandboxProviderForSession(session);
     const runId = randomUUID();
     const modelSelection = buildCodexRuntimeModelSelection(input.requestedModel);
     const turn = await recordTurn({
@@ -1163,7 +1264,7 @@ export function createAiSessionService(repository: AiSessionRepository = new Dri
     });
 
     const run = await openCodeCliRunner.runTurn({
-      provider: getSandboxProvider(),
+      provider: sandboxProvider,
       workspace,
       workspaceRoot,
       turnId: turn.id,
@@ -1198,6 +1299,7 @@ export function createAiSessionService(repository: AiSessionRepository = new Dri
             runId: run.runId,
             model: run.model,
             command: run.command,
+            turnRecord: run.turnRecord ?? null,
             events: run.events.slice(0, 200),
             output: run.output.slice(0, 200_000),
           },
@@ -1248,6 +1350,7 @@ export function createAiSessionService(repository: AiSessionRepository = new Dri
           runId: run.runId,
           model: run.model,
           command: run.command,
+          turnRecord: run.turnRecord ?? null,
           events: run.events.slice(0, 200),
           output: run.output.slice(0, 200_000),
         },
@@ -1310,6 +1413,7 @@ export function createAiSessionService(repository: AiSessionRepository = new Dri
 
     const workspace = getSessionWorkspace(session);
     const workspaceRoot = getSandboxWorkspaceRoot(workspace);
+    const sandboxProvider = getSandboxProviderForSession(session);
     const runId = randomUUID();
     const modelSelection = buildCodexRuntimeModelSelection(input.requestedModel);
     const turn = await recordTurn({
@@ -1339,7 +1443,7 @@ export function createAiSessionService(repository: AiSessionRepository = new Dri
     });
     timing('turn.recorded', { turnId: turn.id });
 
-    const submitResponse = await submitCodexAppServerDaemonTurn(getSandboxProvider(), workspace, {
+    const submitResponse = await submitCodexAppServerDaemonTurn(sandboxProvider, workspace, {
       turnId: turn.id,
       phase: 'turn',
       messages: [createTurnStartMessage(session.codexSessionId, input.requestText, workspaceRoot, { sandbox })],
@@ -1471,6 +1575,141 @@ export function createAiSessionService(repository: AiSessionRepository = new Dri
     });
   }
 
+  async function syncOpenCodeCliTurn(
+    session: AiSessionRecord,
+    turn: AiSessionTurnRecord,
+  ): Promise<AiSessionTurnRecord> {
+    const sandboxProvider = getSandboxProviderForSession(session);
+    const workspace = getSessionWorkspace(session);
+    const run = await openCodeCliRunner.readTurnRecordResult({
+      provider: sandboxProvider,
+      workspace,
+      turnId: turn.id,
+    }).catch((error) => {
+      console.warn('[opencode-sync] failed to read turn record', {
+        sessionId: session.id,
+        turnId: turn.id,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return null;
+    });
+
+    if (!run) {
+      return turn;
+    }
+
+    const payload = isRecord(turn.resultPayload) ? turn.resultPayload : null;
+    const executionMode = payload?.executionMode === 'plan' ? 'plan' : 'build';
+    const sandbox = payload?.sandbox === 'read-only' ? 'read-only' : 'danger-full-access';
+    const runId = turn.codexRunId ?? turn.id;
+
+    if (run.ok) {
+      const readySession = await touchSession(session.id, {
+        status: 'ready',
+        lastErrorCode: null,
+        lastErrorMessage: null,
+      });
+
+      const completedTurn = await updateTurn(turn.id, {
+        status: 'completed',
+        errorCode: null,
+        errorMessage: null,
+        completedAt: run.completedAt,
+        resultSummary: truncateSummary(run.agentText, 'opencode CLI turn completed successfully.'),
+        resultPayload: mergeTurnPayload(turn, {
+          phase: 'opencode-cli-completed',
+          engine: 'opencode',
+          runner: openCodeCliRunner.name,
+          turnStatus: 'completed',
+          agentText: run.agentText,
+          opencode: {
+            phase: 'completed',
+            runId: run.runId,
+            model: run.model,
+            command: run.command,
+            turnRecord: run.turnRecord ?? null,
+            events: run.events.slice(0, 200),
+            output: run.output.slice(0, 200_000),
+          },
+        }),
+      });
+
+      await appendEvent({
+        sessionId: session.id,
+        projectId: session.projectId,
+        type: 'opencode.turn.completed',
+        payload: {
+          turnId: completedTurn.id,
+          runId,
+          workspaceVersion: completedTurn.workspaceVersion,
+          executionMode,
+          sandbox,
+          requestedModel: turn.requestedModel,
+          runtimeModel: run.model,
+          recoveredFromTurnRecord: true,
+        },
+      });
+
+      return persistPlanTurnAssistantMessage({
+        session: readySession,
+        turn: completedTurn,
+        agentText: run.agentText,
+        completedAt: run.completedAt,
+      });
+    }
+
+    const failureMessage = run.errorMessage ?? 'opencode CLI turn failed.';
+    const failedTurn = await updateTurn(turn.id, {
+      status: 'failed',
+      errorCode: run.errorCode ?? 'opencode_run_failed',
+      errorMessage: failureMessage,
+      completedAt: run.completedAt,
+      resultSummary: truncateSummary(run.agentText || failureMessage, 'opencode CLI turn failed.'),
+      resultPayload: mergeTurnPayload(turn, {
+        phase: 'opencode-cli-failed',
+        engine: 'opencode',
+        runner: openCodeCliRunner.name,
+        turnStatus: 'failed',
+        agentText: run.agentText,
+        opencode: {
+          phase: 'failed',
+          runId: run.runId,
+          model: run.model,
+          command: run.command,
+          turnRecord: run.turnRecord ?? null,
+          events: run.events.slice(0, 200),
+          output: run.output.slice(0, 200_000),
+        },
+      }),
+    });
+
+    await touchSession(session.id, {
+      status: 'ready',
+      lastErrorCode: failedTurn.errorCode,
+      lastErrorMessage: failedTurn.errorMessage,
+    });
+
+    await appendEvent({
+      sessionId: session.id,
+      projectId: session.projectId,
+      type: 'opencode.turn.failed',
+      payload: {
+        turnId: failedTurn.id,
+        runId,
+        workspaceVersion: failedTurn.workspaceVersion,
+        executionMode,
+        sandbox,
+        requestedModel: turn.requestedModel,
+        runtimeModel: run.model,
+        errorCode: failedTurn.errorCode,
+        errorMessage: failedTurn.errorMessage,
+        recoveredFromTurnRecord: true,
+      },
+    });
+
+    return failedTurn;
+  }
+
   async function syncCodexTurn(sessionId: string, turnId: string): Promise<AiSessionTurnRecord> {
     const session = await getSession(sessionId);
     if (!session) {
@@ -1488,10 +1727,10 @@ export function createAiSessionService(repository: AiSessionRepository = new Dri
 
     const existingPayload = isRecord(turn.resultPayload) ? turn.resultPayload : null;
     if (existingPayload?.engine === 'opencode') {
-      return turn;
+      return syncOpenCodeCliTurn(session, turn);
     }
 
-    const sandboxProvider = getSandboxProvider();
+    const sandboxProvider = getSandboxProviderForSession(session);
     const workspace = getSessionWorkspace(session);
     const daemonStatus = await getCodexAppServerDaemonTurnStatus(sandboxProvider, workspace, turn.id).catch(() => null);
     if (!daemonStatus) {
@@ -1613,10 +1852,12 @@ export function createAiSessionService(repository: AiSessionRepository = new Dri
   }
 
   async function applyCheckpointForTurn(input: ApplyAiSessionCheckpointInput): Promise<ApplyAiSessionCheckpointResult> {
-    const session = await repository.getSession(input.sessionId);
-    if (!session) {
+    const loadedSession = await repository.getSession(input.sessionId);
+    if (!loadedSession) {
       throw new Error(`AI session not found: ${input.sessionId}`);
     }
+    const session = await ensureSessionSandboxIdentity(loadedSession);
+    const sandboxProvider = getSandboxProviderForSession(session);
 
     if (session.baseVersion > input.durableProjectVersion) {
       throw new ApplyCheckpointConflictError(
@@ -1669,6 +1910,7 @@ export function createAiSessionService(repository: AiSessionRepository = new Dri
       projectId: session.projectId,
       durableProjectVersion: baselineProjectVersion,
       workspace,
+      sandboxProvider,
     });
 
     if (workspaceBoundary.unsupportedPaths.length > 0) {
@@ -1713,6 +1955,7 @@ export function createAiSessionService(repository: AiSessionRepository = new Dri
         projectId: session.projectId,
         durableProjectVersion: baselineProjectVersion,
         workspace,
+        sandboxProvider,
       });
 
       if (diff.changedPathCount === 0) {
@@ -1782,6 +2025,7 @@ export function createAiSessionService(repository: AiSessionRepository = new Dri
         targetProjectVersion,
         workspace,
         diff,
+        sandboxProvider,
       });
 
       const [updatedProject] = await db

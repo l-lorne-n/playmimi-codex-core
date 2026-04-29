@@ -58,6 +58,20 @@ export interface EnsurePlaymimiSkillSyncResult {
   stateFile: string;
 }
 
+export interface PlaymimiOpenCodeSkillFile {
+  relativePath: string;
+  content: string;
+  contentHash: string;
+}
+
+export interface PlaymimiOpenCodeSkillPackage {
+  manifest: PlaymimiSkillsManifest;
+  files: PlaymimiOpenCodeSkillFile[];
+  manifestHash: string;
+  packageHash: string;
+  skillNameMap: Record<string, string>;
+}
+
 async function pathExists(targetPath: string): Promise<boolean> {
   try {
     await fs.access(targetPath);
@@ -124,6 +138,101 @@ async function listRuntimeFiles(targetDir: string): Promise<string[]> {
 
 function computeSha256(value: string | Buffer): string {
   return createHash("sha256").update(value).digest("hex");
+}
+
+function normalizeOpenCodeSkillName(name: string): string {
+  const normalized = name
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/-+/g, "-")
+    .replace(/^-+|-+$/g, "");
+
+  if (!normalized) {
+    throw new Error(`Invalid OpenCode skill name after normalization: ${name}`);
+  }
+
+  return normalized;
+}
+
+function replaceFrontmatterName(raw: string, name: string): string {
+  const match = raw.match(/^---\r?\n([\s\S]*?)\r?\n---(\s*\r?\n?[\s\S]*)$/);
+  if (!match) {
+    return raw;
+  }
+
+  const frontmatter = match[1];
+  const rest = match[2];
+  const nextFrontmatter = /^name\s*:/m.test(frontmatter)
+    ? frontmatter.replace(/^name\s*:.*$/m, `name: ${name}`)
+    : `name: ${name}\n${frontmatter}`;
+
+  return `---\n${nextFrontmatter}\n---${rest}`;
+}
+
+export async function buildOpenCodeSkillPackage(
+  skillPackage: PlaymimiSkillsPackage,
+): Promise<PlaymimiOpenCodeSkillPackage> {
+  const skillNameMap: Record<string, string> = {};
+  const skillRootMappings = Object.values(skillPackage.catalog.playmimi)
+    .map((skill) => {
+      const originalName = skill.name;
+      const openCodeName = normalizeOpenCodeSkillName(originalName);
+      skillNameMap[originalName] = openCodeName;
+
+      return {
+        originalName,
+        openCodeName,
+        relativeRoot: path.relative(skillPackage.rootDir, path.dirname(skill.location)).replace(/\\/g, "/"),
+      };
+    })
+    .sort((left, right) => right.relativeRoot.length - left.relativeRoot.length);
+
+  const files: PlaymimiOpenCodeSkillFile[] = [];
+  for (const file of skillPackage.files) {
+    const mapping = skillRootMappings.find((candidate) => (
+      file.relativePath === candidate.relativeRoot
+      || file.relativePath.startsWith(`${candidate.relativeRoot}/`)
+    ));
+
+    if (!mapping) {
+      continue;
+    }
+
+    const localRelativePath = path.posix.relative(mapping.relativeRoot, file.relativePath);
+    const relativePath = path.posix.join(mapping.openCodeName, localRelativePath);
+    let content = await fs.readFile(file.absolutePath, "utf8");
+
+    if (localRelativePath === "SKILL.md") {
+      content = replaceFrontmatterName(content, mapping.openCodeName);
+    }
+
+    files.push({
+      relativePath,
+      content,
+      contentHash: computeSha256(content),
+    });
+  }
+
+  files.sort((left, right) => left.relativePath.localeCompare(right.relativePath));
+
+  const manifestHash = computeSha256(JSON.stringify(skillPackage.manifest));
+  const hash = createHash("sha256");
+  hash.update(manifestHash);
+  hash.update("opencode");
+
+  for (const file of files) {
+    hash.update(file.relativePath);
+    hash.update(file.contentHash);
+  }
+
+  return {
+    manifest: skillPackage.manifest,
+    files,
+    manifestHash,
+    packageHash: hash.digest("hex"),
+    skillNameMap,
+  };
 }
 
 export function buildDesiredSyncState(

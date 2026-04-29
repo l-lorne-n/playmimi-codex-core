@@ -6,6 +6,7 @@ import { createAiSessionService } from '@/lib/ai-sessions';
 import { isCodexExecutionEntitlementRequired } from '@/lib/codex-execution-entitlements/guard';
 import { getCodexExecutionEntitlement } from '@/lib/codex-execution-entitlements/service';
 import { db, projects } from '@/lib/db';
+import { getAgentRunnerName } from '@/lib/sandbox';
 
 export const maxDuration = 600;
 
@@ -45,6 +46,15 @@ export async function POST(request: Request) {
 
   if (!project) {
     return NextResponse.json({ error: 'Project not found' }, { status: 404 });
+  }
+
+  if (getAgentRunnerName() === 'opencode-cli') {
+    return NextResponse.json({
+      ok: true,
+      status: 'skipped',
+      reason: 'opencode-runtime-warms-on-submit',
+      durationMs: Date.now() - startedAt,
+    });
   }
 
   const aiSessions = createAiSessionService();

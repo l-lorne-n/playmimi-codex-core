@@ -353,6 +353,9 @@ Implementation note added after this handoff:
 - `MOONSHOT_API_KEY` is passed as process env to opencode; it is not written into the sandbox filesystem by the runner.
 - Codex OAuth execution entitlement is skipped when `PLAYMIMI_AGENT_RUNNER=opencode-cli`, because this path uses server-side provider credentials instead of a user-bound OpenAI OAuth host token. The Codex app-server path still requires the existing entitlement.
 - The runner also aliases `MOONSHOT_API_KEY` to `MOONSHOTAI_API_KEY` and `MOONSHOTAI_CN_API_KEY` for provider compatibility.
+- New AI sessions now receive a per-session Vercel persistent sandbox name when `SANDBOX_PROVIDER=vercel-sandbox`. The first implementation stores this sandbox identity in the existing compatibility field `ai_sessions.box_workspace_id` to avoid a migration during the provider cutover.
+- Existing Vercel sessions without `box_workspace_id`, or sessions that still point at an Upstash `/workspace/home/...` working directory, are assigned a deterministic per-session sandbox name at runtime before workspace hydration or agent execution.
+- Session-scoped operations now resolve a sandbox provider from the session's stored sandbox identity, including workspace hydration, opencode/Codex execution, preview startup/shutdown, and apply/checkpoint workspace reads.
 
 ### Config
 
@@ -533,8 +536,9 @@ Expected success signal:
 ## Open Questions
 
 - Should the future Vercel provider use one persistent sandbox per user, per project, or per AI session?
-  - Initial intuition: one persistent sandbox per active project/user is simpler for reuse, but session isolation may be better for correctness.
-  - Existing database model already has `ai_sessions`, so mapping one sandbox per AI session may be easier to reason about.
+  - Current implementation uses one persistent sandbox per AI session.
+  - This maps cleanly to the existing `ai_sessions` model and avoids cross-session process, port, and runtime-state collisions.
+  - Future optimization can consolidate by user/project if cost or cold-start pressure requires it.
 
 - Should preview runtime live inside `playmimi/projects/.../preview-runtime` or `.mimo-agent/opencode/preview`?
   - Initial intuition: preview runtime is project/session-specific, so keep it under `playmimi/projects/{projectId}/sessions/{sessionId}/preview-runtime`.

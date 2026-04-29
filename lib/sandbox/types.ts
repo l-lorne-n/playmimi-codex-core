@@ -36,6 +36,7 @@ export interface SandboxExecCommand {
   args?: string[];
   cwd?: string;
   env?: Record<string, string>;
+  detached?: boolean;
 }
 
 export interface SandboxCommandResult {

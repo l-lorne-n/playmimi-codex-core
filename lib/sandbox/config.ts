@@ -1,3 +1,4 @@
+import { createHash } from 'crypto';
 import path from 'path';
 
 import type { SandboxConfigSnapshot, SandboxProviderName, SandboxReadiness } from './types';
@@ -86,6 +87,28 @@ export function getMimoAgentHome(): string {
 
 export function getOpenCodeRuntimeHome(): string {
   return readEnv('OPENCODE_RUNTIME_HOME') ?? path.posix.join(getMimoAgentHome(), 'opencode');
+}
+
+export function getOpenCodeRuntimeConfigDir(): string {
+  return path.posix.join(getOpenCodeRuntimeHome(), 'config', 'opencode');
+}
+
+export function getOpenCodeRuntimeSkillsDir(): string {
+  const override = readEnv('OPENCODE_RUNTIME_SKILLS_DIR');
+  if (override) {
+    return override;
+  }
+
+  return path.posix.join(getOpenCodeRuntimeConfigDir(), 'skills');
+}
+
+export function getOpenCodeRuntimeConfigFile(): string {
+  const override = readEnv('OPENCODE_RUNTIME_CONFIG_FILE');
+  if (override) {
+    return override;
+  }
+
+  return path.posix.join(getOpenCodeRuntimeConfigDir(), 'opencode.json');
 }
 
 export function getCodexRuntimeInstallDir(): string {
@@ -205,6 +228,25 @@ export function getVercelSandboxName(): string {
 
   const prefix = readEnv('VERCEL_SANDBOX_NAME_PREFIX') ?? DEFAULT_VERCEL_SANDBOX_NAME_PREFIX;
   return normalizeVercelSandboxName(`${prefix}-persistent`);
+}
+
+function shortHash(value: string, length: number): string {
+  return createHash('sha256').update(value).digest('hex').slice(0, length);
+}
+
+export function getVercelSandboxNameForAiSession(input: {
+  ownerId: string;
+  projectId: string;
+  sessionId: string;
+}): string {
+  const prefix = readEnv('VERCEL_SANDBOX_NAME_PREFIX') ?? DEFAULT_VERCEL_SANDBOX_NAME_PREFIX;
+  return normalizeVercelSandboxName([
+    prefix,
+    'session',
+    shortHash(input.ownerId, 8),
+    shortHash(input.projectId, 8),
+    shortHash(input.sessionId, 12),
+  ].join('-'));
 }
 
 export function getVercelSandboxTimeoutMs(): number {

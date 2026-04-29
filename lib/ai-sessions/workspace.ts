@@ -3,7 +3,7 @@ import path from 'node:path';
 
 import { listFiles, readFile, writeFile } from '@/lib/storage';
 import { getSandboxProvider, getSandboxRuntimeRoot, getSandboxWorkspaceFilePath, normalizeSandboxRelativePath } from '@/lib/sandbox';
-import type { SandboxRuntimeWorkspace, SandboxWorkspace, SandboxWorkspaceFile } from '@/lib/sandbox';
+import type { SandboxProvider, SandboxRuntimeWorkspace, SandboxWorkspace, SandboxWorkspaceFile } from '@/lib/sandbox';
 import type { WorkspaceDiffEntry, WorkspaceDiffSummary } from '@/lib/ai-sessions/types';
 
 const WORKSPACE_CONTRACT_MARKDOWN_PATH = 'WORKSPACE_CONTRACT.md';
@@ -77,7 +77,7 @@ function buildWorkspaceContractMarkdown(input: {
     '- applyFreshnessRule: apply is only allowed from the latest completed turn while the session still points at that same workspace version.',
     '- applySnapshotRule: explicit apply creates a NEW durable version from the promotable workspace source snapshot; it never mutates an older durable version in place.',
     '- applyPathScope: source files under the workspace are promotable unless they are contract scaffolding, non-source files, or denylisted runtime/build artifacts.',
-    '- denylistedRuntimeArtifacts: node_modules, dist, build, .next, caches, coverage, .codex-turns, .codex-daemon.*, .playmimi-preview, and similar runtime scratch files are ignored and never stored durably.',
+    '- denylistedRuntimeArtifacts: node_modules, dist, build, .next, caches, coverage, .codex-turns, .codex-daemon.*, .playmimi-preview, .playmimi-turn-records, and similar runtime scratch files are ignored and never stored durably.',
     '- supportedApplyOperations: create, modify, and delete source files by materializing a fresh durable snapshot from workspace source.',
     '- renameNote: rename is still represented as delete old path + create new path within that new durable snapshot.',
     '',
@@ -114,6 +114,8 @@ function buildWorkspaceContractJson(input: {
       'coverage',
       '.codex-turns',
       '.codex-daemon.*',
+      '.playmimi-preview',
+      '.playmimi-turn-records',
     ],
     editablePaths: input.editablePaths,
   }, null, 2);
@@ -149,6 +151,7 @@ const WORKSPACE_SCAN_EXCLUDED_DIRS = new Set([
   'coverage',
   '.codex-turns',
   '.playmimi-preview',
+  '.playmimi-turn-records',
 ]);
 const WORKSPACE_SCAN_EXCLUDED_FILE_PREFIXES = ['.codex-daemon.'];
 
@@ -182,8 +185,10 @@ function shouldSkipWorkspaceFile(relativePath: string): boolean {
   return false;
 }
 
-async function listWorkspaceFilePaths(workspace: SandboxRuntimeWorkspace): Promise<string[]> {
-  const sandboxProvider = getSandboxProvider();
+async function listWorkspaceFilePaths(
+  workspace: SandboxRuntimeWorkspace,
+  sandboxProvider: SandboxProvider = getSandboxProvider(),
+): Promise<string[]> {
   const workspaceRoot = getSandboxRuntimeRoot(workspace);
   const filePaths = new Set<string>();
   const pendingDirectories = ['.'];
@@ -254,9 +259,11 @@ async function readDurableSourceFiles(projectId: string, durableProjectVersion: 
   }));
 }
 
-async function readPromotableWorkspaceSourceFiles(workspace: SandboxWorkspace): Promise<WorkspaceSourceFile[]> {
-  const sandboxProvider = getSandboxProvider();
-  const workspacePaths = await listWorkspaceFilePaths(workspace);
+async function readPromotableWorkspaceSourceFiles(
+  workspace: SandboxWorkspace,
+  sandboxProvider: SandboxProvider = getSandboxProvider(),
+): Promise<WorkspaceSourceFile[]> {
+  const workspacePaths = await listWorkspaceFilePaths(workspace, sandboxProvider);
   const sourcePaths = workspacePaths.filter((workspacePath) => !WORKSPACE_CONTRACT_PATHS.has(workspacePath) && isEditableWorkspacePath(workspacePath));
 
   return Promise.all(sourcePaths.map(async (workspacePath) => ({
@@ -265,12 +272,15 @@ async function readPromotableWorkspaceSourceFiles(workspace: SandboxWorkspace): 
   })));
 }
 
-async function removePromotableWorkspaceFiles(workspace: SandboxRuntimeWorkspace, filePaths: string[]): Promise<void> {
+async function removePromotableWorkspaceFiles(
+  workspace: SandboxRuntimeWorkspace,
+  filePaths: string[],
+  sandboxProvider: SandboxProvider = getSandboxProvider(),
+): Promise<void> {
   if (filePaths.length === 0) {
     return;
   }
 
-  const sandboxProvider = getSandboxProvider();
   const absolutePaths = sortPaths(filePaths).map(filePath => getSandboxWorkspaceFilePath(workspace, filePath));
   const result = await sandboxProvider.execCommand(workspace, {
     command: 'sh',
@@ -286,12 +296,13 @@ export async function materializeDurableProjectWorkspace(input: {
   projectId: string;
   durableProjectVersion: number;
   workspace: SandboxRuntimeWorkspace;
+  sandboxProvider?: SandboxProvider;
 }): Promise<{ editablePaths: string[]; workspaceRoot: string }> {
-  const sandboxProvider = getSandboxProvider();
+  const sandboxProvider = input.sandboxProvider ?? getSandboxProvider();
   const durableFiles = await readDurableSourceFiles(input.projectId, input.durableProjectVersion);
   const editablePaths = durableFiles.map(file => file.path);
   const workspaceRoot = getSandboxRuntimeRoot(input.workspace);
-  const existingWorkspacePaths = await listWorkspaceFilePaths(input.workspace);
+  const existingWorkspacePaths = await listWorkspaceFilePaths(input.workspace, sandboxProvider);
   const existingPromotablePaths = existingWorkspacePaths.filter((workspacePath) => (
     WORKSPACE_CONTRACT_PATHS.has(workspacePath) || isEditableWorkspacePath(workspacePath)
   ));
@@ -318,7 +329,7 @@ export async function materializeDurableProjectWorkspace(input: {
     },
   ];
 
-  await removePromotableWorkspaceFiles(input.workspace, existingPromotablePaths);
+  await removePromotableWorkspaceFiles(input.workspace, existingPromotablePaths, sandboxProvider);
   await sandboxProvider.materializeWorkspace({
     durableProject: {
       projectId: input.projectId,
@@ -337,9 +348,11 @@ export async function computeWorkspaceDiff(input: {
   projectId: string;
   durableProjectVersion: number;
   workspace: SandboxWorkspace;
+  sandboxProvider?: SandboxProvider;
 }): Promise<WorkspaceDiffSummary> {
+  const sandboxProvider = input.sandboxProvider ?? getSandboxProvider();
   const durableFiles = await readDurableSourceFiles(input.projectId, input.durableProjectVersion);
-  const workspaceFiles = await readPromotableWorkspaceSourceFiles(input.workspace);
+  const workspaceFiles = await readPromotableWorkspaceSourceFiles(input.workspace, sandboxProvider);
   const durableByPath = new Map(durableFiles.map((file) => [file.path, file]));
   const workspaceByPath = new Map(workspaceFiles.map((file) => [file.path, file]));
   const allPaths = sortPaths([...durableByPath.keys(), ...workspaceByPath.keys()]);
@@ -387,10 +400,12 @@ export async function summarizeWorkspaceApplyBoundary(input: {
   projectId: string;
   durableProjectVersion: number;
   workspace: SandboxWorkspace;
+  sandboxProvider?: SandboxProvider;
 }): Promise<WorkspaceApplyBoundarySummary> {
+  const sandboxProvider = input.sandboxProvider ?? getSandboxProvider();
   const durableFiles = await readDurableSourceFiles(input.projectId, input.durableProjectVersion);
   const editablePaths = durableFiles.map(file => file.path);
-  const workspacePaths = await listWorkspaceFilePaths(input.workspace);
+  const workspacePaths = await listWorkspaceFilePaths(input.workspace, sandboxProvider);
 
   const unsupportedPaths = workspacePaths.filter((filePath) => {
     if (WORKSPACE_CONTRACT_PATHS.has(filePath)) return false;
@@ -409,6 +424,7 @@ export async function promoteWorkspaceDiffToDurableVersion(input: {
   targetProjectVersion: number;
   workspace: SandboxWorkspace;
   diff: WorkspaceDiffSummary;
+  sandboxProvider?: SandboxProvider;
 }): Promise<void> {
   if (input.diff.changedPathCount === 0) {
     return;
@@ -419,7 +435,7 @@ export async function promoteWorkspaceDiffToDurableVersion(input: {
     throw new Error(`Durable project version ${input.targetProjectVersion} already exists; refusing to overwrite an existing durable snapshot.`);
   }
 
-  const workspaceFiles = await readPromotableWorkspaceSourceFiles(input.workspace);
+  const workspaceFiles = await readPromotableWorkspaceSourceFiles(input.workspace, input.sandboxProvider ?? getSandboxProvider());
   await Promise.all(workspaceFiles.map((workspaceFile) => writeFile(
     input.projectId,
     input.targetProjectVersion,

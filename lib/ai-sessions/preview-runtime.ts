@@ -890,11 +890,20 @@ async function ensureSupervisor(
     );
   }
 
-  await runShell(
-    provider,
-    workspace,
-    `nohup node ${quoteForShell(supervisorScriptPath)} ${quoteForShell(supervisorConfigPath)} > ${quoteForShell(supervisorLogPath)} 2>&1 &`,
-  );
+  if (provider.name === 'vercel-sandbox') {
+    await provider.execCommand(workspace, {
+      command: 'sh',
+      args: ['-lc', `node ${quoteForShell(supervisorScriptPath)} ${quoteForShell(supervisorConfigPath)} > ${quoteForShell(supervisorLogPath)} 2>&1`],
+      cwd: workspaceRoot,
+      detached: true,
+    });
+  } else {
+    await runShell(
+      provider,
+      workspace,
+      `nohup node ${quoteForShell(supervisorScriptPath)} ${quoteForShell(supervisorConfigPath)} > ${quoteForShell(supervisorLogPath)} 2>&1 &`,
+    );
+  }
 
   for (let attempt = 0; attempt < 10; attempt += 1) {
     const health = await readSupervisorHealth(provider, workspace, supervisorPort);
@@ -952,12 +961,14 @@ async function waitForPreviewReachable(previewUrl: string): Promise<void> {
 async function ensureHistoryWorkspace(
   session: AiSessionRecord,
   previewVersion: number,
+  provider: SandboxProvider,
 ): Promise<SandboxHistoricalPreviewWorkspace> {
   const historyWorkspace = getHistoricalWorkspace(session, previewVersion);
   await materializeDurableProjectWorkspace({
     projectId: session.projectId,
     durableProjectVersion: previewVersion,
     workspace: historyWorkspace,
+    sandboxProvider: provider,
   });
   return historyWorkspace;
 }
@@ -967,11 +978,12 @@ async function ensurePreviewInternal(input: {
   durableProjectVersion: number;
   target: AiSessionPreviewTarget;
   requestedVersion: number | null;
+  sandboxProvider?: SandboxProvider;
 }): Promise<AiSessionPreviewResult> {
-  const provider = getSandboxProvider();
+  const provider = input.sandboxProvider ?? getSandboxProvider();
   const workspace = input.target === 'live'
     ? getLiveWorkspace(input.session)
-    : await ensureHistoryWorkspace(input.session, input.requestedVersion as number);
+    : await ensureHistoryWorkspace(input.session, input.requestedVersion as number, provider);
   const workspaceRoot = getSandboxRuntimeRoot(workspace);
   const previewPort = input.target === 'live'
     ? getAiSessionLivePreviewPort(input.session.id)
@@ -1045,12 +1057,14 @@ function runPreviewStartupOnce(
 export async function ensureAiSessionLivePreview(input: {
   session: AiSessionRecord;
   durableProjectVersion: number;
+  sandboxProvider?: SandboxProvider;
 }): Promise<AiSessionPreviewResult> {
   return runPreviewStartupOnce(`live:${input.session.id}`, () => ensurePreviewInternal({
     session: input.session,
     durableProjectVersion: input.durableProjectVersion,
     target: 'live',
     requestedVersion: null,
+    sandboxProvider: input.sandboxProvider,
   }));
 }
 
@@ -1058,6 +1072,7 @@ export async function ensureAiSessionHistoricalPreview(input: {
   session: AiSessionRecord;
   durableProjectVersion: number;
   previewVersion: number;
+  sandboxProvider?: SandboxProvider;
 }): Promise<AiSessionPreviewResult> {
   if (input.previewVersion < 1 || input.previewVersion >= input.durableProjectVersion) {
     throw new PreviewRuntimeError(
@@ -1071,6 +1086,7 @@ export async function ensureAiSessionHistoricalPreview(input: {
     durableProjectVersion: input.durableProjectVersion,
     target: 'history',
     requestedVersion: input.previewVersion,
+    sandboxProvider: input.sandboxProvider,
   }));
 }
 
@@ -1088,8 +1104,9 @@ export async function shutdownAiSessionPreviewSupervisor(input: {
   previewPort: number;
   supervisorPort: number;
   workspaceRoot: string;
+  sandboxProvider?: SandboxProvider;
 }): Promise<PreviewShutdownResult> {
-  const provider = getSandboxProvider();
+  const provider = input.sandboxProvider ?? getSandboxProvider();
   const workspace: SandboxRuntimeWorkspace = input.target === 'history' && input.requestedVersion !== null
     ? getHistoricalWorkspace({ projectId: input.projectId, id: input.sessionId } as AiSessionRecord, input.requestedVersion)
     : {

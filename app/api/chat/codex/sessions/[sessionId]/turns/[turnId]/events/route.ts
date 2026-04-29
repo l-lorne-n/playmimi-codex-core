@@ -11,6 +11,7 @@ import {
 } from '@/lib/chat-engine-contract';
 import { isCodexExecutionEntitlementRequired } from '@/lib/codex-execution-entitlements/guard';
 import { getCodexExecutionEntitlement } from '@/lib/codex-execution-entitlements/service';
+import { getAgentRunnerName, getSandboxProviderName } from '@/lib/sandbox';
 
 type FeedEvent = {
   id: string;
@@ -32,6 +33,11 @@ function buildFeedEvents(turn: AiSessionTurnRecord): FeedEvent[] {
   const phase = typeof payload?.phase === 'string' ? payload.phase : null;
   const executionMode = typeof payload?.executionMode === 'string' ? payload.executionMode : null;
   const isPlanOnly = executionMode === 'plan' || phase === 'plan-only';
+  const sandboxProvider = getSandboxProviderName();
+  const engineDisplayName = getAgentRunnerName() === 'opencode-cli'
+    ? (sandboxProvider === 'vercel-sandbox' ? 'Vercel OpenCode' : 'OpenCode')
+    : 'Codex';
+  const sessionSurface = sandboxProvider === 'vercel-sandbox' ? 'Vercel sandbox session' : 'Box daemon';
   const agentText = typeof payload?.agentText === 'string' ? payload.agentText : '';
   const completedAt = turn.completedAt ?? turn.updatedAt;
   const events: FeedEvent[] = [
@@ -42,8 +48,8 @@ function buildFeedEvents(turn: AiSessionTurnRecord): FeedEvent[] {
       kind: 'status',
       status: 'accepted',
       message: isPlanOnly
-        ? 'Plan mode turn accepted (chat-only; no Box writes).'
-        : 'Codex turn accepted and queued on the Box daemon.',
+        ? `Plan mode turn accepted (chat-only; no ${sessionSurface} writes).`
+        : `${engineDisplayName} turn accepted and queued on the ${sessionSurface}.`,
       createdAt: turn.acceptedAt,
     },
   ];
@@ -56,8 +62,8 @@ function buildFeedEvents(turn: AiSessionTurnRecord): FeedEvent[] {
       kind: 'status',
       status: 'streaming',
       message: isPlanOnly
-        ? 'Codex plan (read-only) is executing the turn.'
-        : 'Box-resident Codex daemon is executing the turn.',
+        ? `${engineDisplayName} plan (read-only) is executing the turn.`
+        : `${sessionSurface} is executing the turn.`,
       createdAt: turn.updatedAt,
     });
   }
@@ -68,7 +74,7 @@ function buildFeedEvents(turn: AiSessionTurnRecord): FeedEvent[] {
       cursor: `${turn.id}:3`,
       sequence: 3,
       kind: 'text-delta',
-      message: 'Codex assistant response is available.',
+      message: `${engineDisplayName} assistant response is available.`,
       deltaText: `${agentText.trim()}\n`,
       createdAt: completedAt,
     });
@@ -83,8 +89,8 @@ function buildFeedEvents(turn: AiSessionTurnRecord): FeedEvent[] {
       kind: 'status',
       status: turn.status,
       message: turn.status === 'completed'
-        ? 'Codex turn completed.'
-        : turn.errorMessage ?? 'Codex turn failed.',
+        ? `${engineDisplayName} turn completed.`
+        : turn.errorMessage ?? `${engineDisplayName} turn failed.`,
       createdAt: completedAt,
     });
   }

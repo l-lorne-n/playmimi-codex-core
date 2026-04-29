@@ -135,6 +135,12 @@ interface ProjectRoutePayload {
   codexPreviewSession?: ProjectCodexPreviewSession | null;
 }
 
+interface CodexRuntimeDisplay {
+  displayName?: string;
+  agentRunner?: string;
+  sandboxProvider?: string;
+}
+
 interface LoadProjectOptions {
   refreshFiles?: boolean;
   preserveCodexPreview?: boolean;
@@ -211,6 +217,7 @@ export default function ProjectEditorPage({
   const [codexHasBuild, setCodexHasBuild] = useState(false);
   const [isApplyingCodexTurn, setIsApplyingCodexTurn] = useState(false);
   const [codexApplyState, setCodexApplyState] = useState<CodexApplyState | null>(null);
+  const [codexRuntimeDisplay, setCodexRuntimeDisplay] = useState<CodexRuntimeDisplay | null>(null);
   const loadProjectSeqRef = useRef(0);
   const isApplyingCodexTurnRef = useRef(false);
   const hasInitializedExecutionModeRef = useRef(false);
@@ -267,6 +274,35 @@ export default function ProjectEditorPage({
   }, [searchParams]);
 
   // 检查是否有文件
+  useEffect(() => {
+    if (!isSignedIn) {
+      return;
+    }
+
+    let cancelled = false;
+    void fetch('/api/user/model-config', { cache: 'no-store' })
+      .then(async (response) => {
+        if (!response.ok) {
+          throw new Error(`Failed to load Codex runtime (${response.status})`);
+        }
+        return response.json() as Promise<{ codexRuntime?: CodexRuntimeDisplay }>;
+      })
+      .then((data) => {
+        if (!cancelled) {
+          setCodexRuntimeDisplay(data.codexRuntime ?? null);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setCodexRuntimeDisplay(null);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isSignedIn]);
+
   const hasFiles = !!(gameFiles.html || gameFiles.css || gameFiles.js || gameFiles['App.js'] || gameFiles['App.tsx']);
   // Codex plan-only sessions should not mount the preview pane at all; a build turn
   // must have happened (this session or a prior apply) before we ever show preview.
@@ -274,6 +310,7 @@ export default function ProjectEditorPage({
   const shouldRenderMobilePreview = isDesktopViewport === false && mobileTab === 'preview' && !isFullscreen && codexPreviewEligible;
   const shouldRenderDesktopPreview = isDesktopViewport === true && showPreview && hasFiles && !isStreaming && !isFullscreen && codexPreviewEligible;
   const effectiveModelForChat = chatEngine === 'codex' ? DEFAULT_MODEL : selectedModel;
+  const codexEngineLabel = codexRuntimeDisplay?.displayName?.trim() || 'Codex';
   const sharedPreviewProps = {
     isUpdating: isUpdatingPreview,
     sessionId: previewSessionId,
@@ -309,16 +346,16 @@ export default function ProjectEditorPage({
       setActiveCodexTurn(turn);
       setCodexApplyState({
         level: 'info',
-        message: 'Codex turn accepted. Apply commits durable project changes only when a promotable checkpoint exists.',
+        message: `${codexEngineLabel} turn accepted. Apply commits durable project changes only when a promotable checkpoint exists.`,
       });
     } else {
       setActiveCodexTurn(null);
       setCodexApplyState({
         level: 'info',
-        message: 'Plan mode: Codex is running in a chat-only, read-only sandbox. Apply is disabled.',
+        message: `Plan mode: ${codexEngineLabel} is running in a chat-only, read-only sandbox. Apply is disabled.`,
       });
     }
-  }, [codexBaseVersion, executionMode]);
+  }, [codexBaseVersion, codexEngineLabel, executionMode]);
 
   // 游戏存档同步：监听 iframe postMessage，存储到宿主 localStorage
   const { getSavedData, getIDBSavedData } = useGameSaveSync({ id, enabled: hasFiles });
@@ -1378,7 +1415,7 @@ if (typeof localStorage !== 'undefined') {
               disabled={isStreaming}
               onClick={() => handleChatEngineChange('codex')}
             >
-              Codex
+              {codexEngineLabel}
             </Button>
           </div>
           <div className="hidden md:block flex-1" />
@@ -1496,11 +1533,11 @@ if (typeof localStorage !== 'undefined') {
               <div className="rounded-lg border border-border bg-background/95 px-3 py-2 shadow-sm">
                 <div className="flex items-center justify-between gap-3">
                   <div>
-                    <div className="text-xs font-medium text-foreground">Codex phase 1</div>
+                    <div className="text-xs font-medium text-foreground">{codexEngineLabel} phase 1</div>
                     <div className="text-[11px] text-muted-foreground">
                       {codexBaseVersion !== null && project && codexBaseVersion !== project.currentVersion
                         ? `Next build is based on restored v${codexBaseVersion}; current durable head is v${project.currentVersion}.`
-                        : 'Codex turns stay in Box/session state until an explicit apply commits a durable project version.'}
+                        : `${codexEngineLabel} turns stay in sandbox/session state until an explicit apply commits a durable project version.`}
                     </div>
                   </div>
                   {activeCodexTurn && executionMode === 'build' && (
@@ -1644,9 +1681,9 @@ if (typeof localStorage !== 'undefined') {
                           size="sm"
                           disabled
                           className="h-8 px-2 gap-1.5 text-zinc-600 disabled:opacity-100 disabled:cursor-default"
-                          title="Codex"
+                          title={codexEngineLabel}
                         >
-                          <span className="text-xs font-medium">Codex</span>
+                          <span className="text-xs font-medium">{codexEngineLabel}</span>
                         </Button>
                       )
                       : (
