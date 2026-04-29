@@ -22,6 +22,7 @@ const PREVIEW_SUPERVISOR_CONFIG = `${PREVIEW_RUNTIME_DIR}/config.json`;
 const PREVIEW_SUPERVISOR_LOG = `${PREVIEW_RUNTIME_DIR}/supervisor.out`;
 const PREVIEW_SERVER_LOG = `${PREVIEW_RUNTIME_DIR}/server.out`;
 const PREVIEW_RUNTIME_STATE = `${PREVIEW_RUNTIME_DIR}/state.json`;
+const PREVIEW_VITE_CONFIG = `${PREVIEW_RUNTIME_DIR}/vite.preview.config.mjs`;
 const PREVIEW_SUPERVISOR_RUNTIME_VERSION = 3;
 
 type PreviewBootStrategy = AiSessionPreviewResult['runtime']['strategy'];
@@ -62,6 +63,7 @@ type PreviewBootSpec = {
   packageManager: string | null;
   installCommand: string | null;
   installReason: string;
+  viteConfigPath?: string | null;
 };
 
 const previewStartupPromises = new Map<string, Promise<AiSessionPreviewResult>>();
@@ -313,6 +315,136 @@ function getDevScriptPreviewEnv(devScript: string): Record<string, string> | und
   return /\bvite\b/i.test(devScript) ? LOW_RESOURCE_VITE_ENV : undefined;
 }
 
+function isViteDevScript(devScript: string): boolean {
+  return /\bvite\b/i.test(devScript);
+}
+
+function getPreviewAllowedHost(previewUrl: string): string | null {
+  try {
+    const hostname = new URL(previewUrl).hostname.trim();
+    return hostname || null;
+  } catch {
+    return null;
+  }
+}
+
+function withPreviewPublicHostEnv(
+  bootSpec: PreviewBootSpec,
+  previewUrl: string,
+): PreviewBootSpec {
+  const allowedHost = getPreviewAllowedHost(previewUrl);
+  if (!allowedHost) {
+    return bootSpec;
+  }
+
+  const isViteBoot = bootSpec.strategy === 'vite-dev'
+    || (bootSpec.strategy === 'package-dev' && bootSpec.env !== undefined);
+  if (!isViteBoot) {
+    return bootSpec;
+  }
+
+  return {
+    ...bootSpec,
+    env: {
+      ...(bootSpec.env ?? {}),
+      __VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS: allowedHost,
+    },
+  };
+}
+
+async function findViteConfigPath(
+  provider: SandboxProvider,
+  workspace: SandboxRuntimeWorkspace,
+): Promise<string | null> {
+  const candidates = [
+    'vite.config.ts',
+    'vite.config.js',
+    'vite.config.mjs',
+    'vite.config.mts',
+    'vite.config.cts',
+  ];
+
+  for (const candidate of candidates) {
+    if (await pathExists(provider, workspace, candidate)) {
+      return candidate;
+    }
+  }
+
+  return null;
+}
+
+function buildVitePreviewConfig(input: {
+  allowedHost: string;
+  userConfigPath: string | null | undefined;
+}): string {
+  const allowedHost = JSON.stringify(input.allowedHost);
+  const userConfigImportPath = input.userConfigPath
+    ? JSON.stringify(`../${input.userConfigPath}`)
+    : null;
+
+  if (!userConfigImportPath) {
+    return [
+      "import { defineConfig } from 'vite';",
+      '',
+      'export default defineConfig({',
+      `  server: { allowedHosts: [${allowedHost}] },`,
+      `  preview: { allowedHosts: [${allowedHost}] },`,
+      '});',
+      '',
+    ].join('\n');
+  }
+
+  return [
+    "import { defineConfig, mergeConfig } from 'vite';",
+    `import userConfig from ${userConfigImportPath};`,
+    '',
+    'export default defineConfig(async (env) => {',
+    "  const resolved = typeof userConfig === 'function' ? await userConfig(env) : (userConfig ?? {});",
+    '  return mergeConfig(resolved, {',
+    `    server: { allowedHosts: [${allowedHost}] },`,
+    `    preview: { allowedHosts: [${allowedHost}] },`,
+    '  });',
+    '});',
+    '',
+  ].join('\n');
+}
+
+async function applyVitePreviewPublicHostConfig(input: {
+  provider: SandboxProvider;
+  workspace: SandboxRuntimeWorkspace;
+  bootSpec: PreviewBootSpec;
+  previewUrl: string;
+}): Promise<PreviewBootSpec> {
+  const allowedHost = getPreviewAllowedHost(input.previewUrl);
+  if (!allowedHost) {
+    return input.bootSpec;
+  }
+
+  const isViteBoot = input.bootSpec.strategy === 'vite-dev'
+    || (input.bootSpec.strategy === 'package-dev' && input.bootSpec.env !== undefined);
+  if (!isViteBoot) {
+    return input.bootSpec;
+  }
+
+  await input.provider.writeFile(
+    input.workspace,
+    PREVIEW_VITE_CONFIG,
+    buildVitePreviewConfig({
+      allowedHost,
+      userConfigPath: input.bootSpec.viteConfigPath,
+    }),
+  );
+
+  return {
+    ...withPreviewPublicHostEnv(input.bootSpec, input.previewUrl),
+    args: [
+      ...input.bootSpec.args,
+      '--config',
+      PREVIEW_VITE_CONFIG,
+    ],
+  };
+}
+
 async function buildBootSpec(
   provider: SandboxProvider,
   workspace: SandboxRuntimeWorkspace,
@@ -326,6 +458,7 @@ async function buildBootSpec(
     ? packageJson.scripts as Record<string, unknown>
     : null;
   const devScript = typeof scripts?.dev === 'string' ? scripts.dev.trim() : '';
+  const viteConfigPath = await findViteConfigPath(provider, workspace);
 
   if (devScript) {
     return {
@@ -337,6 +470,7 @@ async function buildBootSpec(
       packageManager: packageManager.name,
       installCommand: packageManager.installCommand,
       installReason: manifestHash ? 'manifest-present' : 'manifest-missing',
+      viteConfigPath: isViteDevScript(devScript) ? viteConfigPath : null,
     };
   }
 
@@ -355,10 +489,7 @@ async function buildBootSpec(
     };
   }
 
-  const hasViteConfig = await pathExists(provider, workspace, 'vite.config.ts')
-    || await pathExists(provider, workspace, 'vite.config.js')
-    || await pathExists(provider, workspace, 'vite.config.mjs');
-  if (hasDependency(packageJson, 'vite') || hasViteConfig) {
+  if (hasDependency(packageJson, 'vite') || viteConfigPath) {
     return {
       strategy: 'vite-dev',
       command: 'npx',
@@ -368,6 +499,7 @@ async function buildBootSpec(
       packageManager: packageManager.name,
       installCommand: packageManager.installCommand,
       installReason: manifestHash ? 'manifest-present' : 'manifest-missing',
+      viteConfigPath,
     };
   }
 
@@ -988,7 +1120,13 @@ async function ensurePreviewInternal(input: {
   const previewPort = input.target === 'live'
     ? getAiSessionLivePreviewPort(input.session.id)
     : getAiSessionHistoricalPreviewPort(input.session.id, input.requestedVersion as number);
-  const bootSpec = await buildBootSpec(provider, workspace, previewPort);
+  const preview = await provider.getPreviewUrl(previewPort);
+  const bootSpec = await applyVitePreviewPublicHostConfig({
+    provider,
+    workspace,
+    bootSpec: await buildBootSpec(provider, workspace, previewPort),
+    previewUrl: preview.url,
+  });
 
   if (input.target === 'history') {
     await tryReuseDependenciesFromWorkspace({
@@ -1009,7 +1147,6 @@ async function ensurePreviewInternal(input: {
     previewPort,
     bootSpec,
   );
-  const preview = await provider.getPreviewUrl(previewPort);
   await waitForPreviewReachable(preview.url);
 
   return {
