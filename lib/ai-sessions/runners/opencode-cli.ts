@@ -332,6 +332,54 @@ function collectAssistantText(value: unknown, bucket: string[], seen = new Set<u
   }
 }
 
+function collectOpenCodeSessionIds(value: unknown, bucket: string[], seen = new Set<unknown>()): void {
+  if (value === null || typeof value !== 'object') {
+    return;
+  }
+
+  if (seen.has(value)) {
+    return;
+  }
+  seen.add(value);
+
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      collectOpenCodeSessionIds(item, bucket, seen);
+    }
+    return;
+  }
+
+  if (!isRecord(value)) {
+    return;
+  }
+
+  for (const [key, nested] of Object.entries(value)) {
+    if (
+      typeof nested === 'string'
+      && /^ses_[a-zA-Z0-9]+$/.test(nested)
+      && /(^id$|session|sessionid|session_id)/i.test(key)
+    ) {
+      bucket.push(nested);
+    }
+
+    collectOpenCodeSessionIds(nested, bucket, seen);
+  }
+}
+
+function extractOpenCodeSessionId(
+  events: unknown[],
+  fallback?: string | null,
+  output?: string,
+): string | null {
+  const bucket: string[] = [];
+  for (const event of events) {
+    collectOpenCodeSessionIds(event, bucket);
+  }
+
+  const outputMatch = output?.match(/\bses_[a-zA-Z0-9]+\b/)?.[0] ?? null;
+  return bucket[0] ?? outputMatch ?? fallback ?? null;
+}
+
 function extractAgentText(output: string, events: unknown[]): string {
   const bucket: string[] = [];
   for (const event of events) {
@@ -354,6 +402,7 @@ function buildOpenCodeCommand(input: {
   model: string;
   executionMode: 'build' | 'plan';
   requestText: string;
+  resumeSessionId?: string | null;
 }): string[] {
   return [
     'npx',
@@ -366,6 +415,7 @@ function buildOpenCodeCommand(input: {
     input.model,
     '--agent',
     input.executionMode === 'plan' ? 'plan' : 'build',
+    ...(input.resumeSessionId ? ['--session', input.resumeSessionId] : []),
     ...(input.executionMode === 'build' ? ['--dangerously-skip-permissions'] : []),
     input.requestText,
   ];
@@ -445,11 +495,13 @@ export class OpenCodeCliRunner implements AgentRunner {
       model,
       executionMode: input.executionMode,
       requestText: input.requestText,
+      resumeSessionId: input.resumeSessionId,
     });
     const result = await this.runTurnWithRecordFiles(input, command, env);
     const completedAt = new Date().toISOString();
     const events = parseJsonLines(result.output);
     const agentText = extractAgentText(result.output, events);
+    const opencodeSessionId = extractOpenCodeSessionId(events, input.resumeSessionId, result.output);
     const eventErrorMessage = findEventErrorMessage(events);
     const ok = result.status === 'completed' && (result.exitCode ?? 0) === 0 && !eventErrorMessage;
 
@@ -464,6 +516,7 @@ export class OpenCodeCliRunner implements AgentRunner {
       errorMessage: ok ? null : (eventErrorMessage ?? (result.output.trim() || `opencode exited with status ${result.status}.`)),
       model,
       command: [...command.slice(0, -1), '[prompt]'],
+      opencodeSessionId,
       turnRecord: result.turnRecord,
     };
   }
@@ -477,6 +530,7 @@ export class OpenCodeCliRunner implements AgentRunner {
     const model = getOpenCodeModel();
     const events = parseJsonLines(record.output);
     const agentText = extractAgentText(record.output, events);
+    const opencodeSessionId = extractOpenCodeSessionId(events, null, record.output);
     const eventErrorMessage = findEventErrorMessage(events);
     const ok = record.status.phase === 'completed' && (record.status.exitCode ?? 0) === 0 && !eventErrorMessage;
     const completedAt = record.status.completedAt ?? new Date().toISOString();
@@ -494,6 +548,7 @@ export class OpenCodeCliRunner implements AgentRunner {
         : ((eventErrorMessage ?? record.status.error ?? record.output.trim()) || 'opencode turn failed.'),
       model,
       command: [],
+      opencodeSessionId,
       turnRecord: record.record,
     };
   }

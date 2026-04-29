@@ -16,6 +16,7 @@ export interface AgentTurnRunInput {
   workspaceRoot: string;
   turnId: string;
   requestText: string;
+  resumeSessionId?: string | null;
   requestedModel: string | null;
   executionMode: AgentExecutionMode;
   sandbox: AgentSandboxMode;
@@ -32,6 +33,7 @@ export interface AgentTurnRunResult {
   errorMessage: string | null;
   model: string;
   command: string[];
+  opencodeSessionId?: string | null;
   turnRecord?: {
     directory: string;
     statusPath: string;

@@ -1209,6 +1209,94 @@ export function createAiSessionService(repository: AiSessionRepository = new Dri
     });
   }
 
+  function normalizeOpenCodeSessionId(value: string | null | undefined): string | null {
+    const trimmed = value?.trim();
+    return trimmed && /^ses_[a-zA-Z0-9]+$/.test(trimmed) ? trimmed : null;
+  }
+
+  async function findLatestOpenCodeSessionIdForWorkspace(
+    provider: SandboxProvider,
+    workspace: SandboxWorkspace,
+    workspaceRoot: string,
+  ): Promise<string | null> {
+    const script = String.raw`
+import json
+import os
+import sqlite3
+import sys
+
+workspace_root = sys.argv[1]
+db_path = '/vercel/sandbox/.mimo-agent/opencode/data/opencode/opencode.db'
+
+if not os.path.exists(db_path):
+    print(json.dumps({"sessionId": None}))
+    sys.exit(0)
+
+con = sqlite3.connect('file:' + db_path + '?mode=ro', uri=True)
+con.row_factory = sqlite3.Row
+has_session_table = con.execute(
+    "select 1 from sqlite_master where type='table' and name='session'"
+).fetchone()
+
+session_id = None
+if has_session_table:
+    columns = {row[1] for row in con.execute('pragma table_info("session")')}
+    if 'id' in columns and 'directory' in columns and 'time_created' in columns:
+        row = con.execute(
+            'select id from session where directory = ? order by time_created desc limit 1',
+            (workspace_root,),
+        ).fetchone()
+        if row:
+            session_id = row['id']
+    if session_id is None and 'id' in columns and 'time_created' in columns:
+        row = con.execute('select id from session order by time_created desc limit 1').fetchone()
+        if row:
+            session_id = row['id']
+
+con.close()
+print(json.dumps({"sessionId": session_id}))
+`;
+
+    const result = await provider.execCommand(workspace, {
+      command: 'python3',
+      args: ['-c', script, workspaceRoot],
+      cwd: workspaceRoot,
+    }).catch(() => null);
+
+    if (!result || result.status !== 'completed') {
+      return null;
+    }
+
+    try {
+      const parsed = JSON.parse(result.output.trim()) as { sessionId?: unknown };
+      return normalizeOpenCodeSessionId(typeof parsed.sessionId === 'string' ? parsed.sessionId : null);
+    } catch {
+      return null;
+    }
+  }
+
+  function buildOpenCodeTurnRequestText(input: {
+    session: AiSessionRecord;
+    workspaceRoot: string;
+    requestText: string;
+    resumeSessionId: string | null;
+  }): string {
+    return [
+      '<playmimi-context>',
+      `aiSessionId: ${input.session.id}`,
+      `durableBaseVersion: ${input.session.baseVersion}`,
+      `workspaceVersion: ${input.session.activeWorkspaceVersion}`,
+      `workspaceRoot: ${input.workspaceRoot}`,
+      input.resumeSessionId
+        ? `opencodeSessionId: ${input.resumeSessionId}`
+        : 'opencodeSessionId: new-session',
+      'The files in workspaceRoot are the source of truth. If prior conversation context conflicts with the current files, inspect the current files and follow them.',
+      '</playmimi-context>',
+      '',
+      input.requestText,
+    ].join('\n');
+  }
+
   async function submitOpenCodeCliTurn(input: {
     sessionId: string;
     requestText: string;
@@ -1229,6 +1317,23 @@ export function createAiSessionService(repository: AiSessionRepository = new Dri
     const workspace = getSessionWorkspace(session);
     const workspaceRoot = getSandboxWorkspaceRoot(workspace);
     const sandboxProvider = getSandboxProviderForSession(session);
+    let resumeSessionId = normalizeOpenCodeSessionId(session.codexSessionId);
+    if (!resumeSessionId) {
+      resumeSessionId = await findLatestOpenCodeSessionIdForWorkspace(sandboxProvider, workspace, workspaceRoot);
+      if (resumeSessionId) {
+        await touchSession(session.id, { codexSessionId: resumeSessionId });
+        await appendEvent({
+          sessionId: session.id,
+          projectId: session.projectId,
+          type: 'opencode.session.adopted',
+          payload: {
+            opencodeSessionId: resumeSessionId,
+            workspaceRoot,
+            reason: 'recovered-from-opencode-db',
+          },
+        });
+      }
+    }
     const runId = randomUUID();
     const modelSelection = buildCodexRuntimeModelSelection(input.requestedModel);
     const turn = await recordTurn({
@@ -1251,6 +1356,7 @@ export function createAiSessionService(repository: AiSessionRepository = new Dri
         modelSelection,
         opencode: {
           phase: 'accepted',
+          resumedFromSessionId: resumeSessionId,
           messages: [],
         },
       },
@@ -1268,7 +1374,13 @@ export function createAiSessionService(repository: AiSessionRepository = new Dri
       workspace,
       workspaceRoot,
       turnId: turn.id,
-      requestText: input.requestText,
+      requestText: buildOpenCodeTurnRequestText({
+        session,
+        workspaceRoot,
+        requestText: input.requestText,
+        resumeSessionId,
+      }),
+      resumeSessionId,
       requestedModel: input.requestedModel,
       executionMode,
       sandbox,
@@ -1278,6 +1390,7 @@ export function createAiSessionService(repository: AiSessionRepository = new Dri
     if (run.ok) {
       const readySession = await touchSession(session.id, {
         status: 'ready',
+        codexSessionId: run.opencodeSessionId ?? resumeSessionId,
         lastErrorCode: null,
         lastErrorMessage: null,
       });
@@ -1298,6 +1411,8 @@ export function createAiSessionService(repository: AiSessionRepository = new Dri
             phase: 'completed',
             runId: run.runId,
             model: run.model,
+            sessionId: run.opencodeSessionId ?? resumeSessionId,
+            resumedFromSessionId: resumeSessionId,
             command: run.command,
             turnRecord: run.turnRecord ?? null,
             events: run.events.slice(0, 200),
@@ -1318,6 +1433,8 @@ export function createAiSessionService(repository: AiSessionRepository = new Dri
           sandbox,
           requestedModel: input.requestedModel,
           runtimeModel: run.model,
+          opencodeSessionId: run.opencodeSessionId ?? resumeSessionId,
+          resumedFromSessionId: resumeSessionId,
         },
       });
 
@@ -1349,6 +1466,8 @@ export function createAiSessionService(repository: AiSessionRepository = new Dri
           phase: 'failed',
           runId: run.runId,
           model: run.model,
+          sessionId: run.opencodeSessionId ?? resumeSessionId,
+          resumedFromSessionId: resumeSessionId,
           command: run.command,
           turnRecord: run.turnRecord ?? null,
           events: run.events.slice(0, 200),
@@ -1359,6 +1478,7 @@ export function createAiSessionService(repository: AiSessionRepository = new Dri
 
     const readySession = await touchSession(session.id, {
       status: 'ready',
+      codexSessionId: run.opencodeSessionId ?? resumeSessionId,
       lastErrorCode: failedTurn.errorCode,
       lastErrorMessage: failedTurn.errorMessage,
     });
@@ -1375,6 +1495,8 @@ export function createAiSessionService(repository: AiSessionRepository = new Dri
         sandbox,
         requestedModel: input.requestedModel,
         runtimeModel: run.model,
+        opencodeSessionId: run.opencodeSessionId ?? resumeSessionId,
+        resumedFromSessionId: resumeSessionId,
         errorCode: failedTurn.errorCode,
         errorMessage: failedTurn.errorMessage,
       },
@@ -1599,13 +1721,20 @@ export function createAiSessionService(repository: AiSessionRepository = new Dri
     }
 
     const payload = isRecord(turn.resultPayload) ? turn.resultPayload : null;
+    const opencodePayload = isRecord(payload?.opencode) ? payload.opencode : null;
     const executionMode = payload?.executionMode === 'plan' ? 'plan' : 'build';
     const sandbox = payload?.sandbox === 'read-only' ? 'read-only' : 'danger-full-access';
     const runId = turn.codexRunId ?? turn.id;
+    const resumedFromSessionId = normalizeOpenCodeSessionId(
+      typeof opencodePayload?.resumedFromSessionId === 'string'
+        ? opencodePayload.resumedFromSessionId
+        : session.codexSessionId,
+    );
 
     if (run.ok) {
       const readySession = await touchSession(session.id, {
         status: 'ready',
+        codexSessionId: run.opencodeSessionId ?? resumedFromSessionId,
         lastErrorCode: null,
         lastErrorMessage: null,
       });
@@ -1626,6 +1755,8 @@ export function createAiSessionService(repository: AiSessionRepository = new Dri
             phase: 'completed',
             runId: run.runId,
             model: run.model,
+            sessionId: run.opencodeSessionId ?? resumedFromSessionId,
+            resumedFromSessionId,
             command: run.command,
             turnRecord: run.turnRecord ?? null,
             events: run.events.slice(0, 200),
@@ -1646,6 +1777,8 @@ export function createAiSessionService(repository: AiSessionRepository = new Dri
           sandbox,
           requestedModel: turn.requestedModel,
           runtimeModel: run.model,
+          opencodeSessionId: run.opencodeSessionId ?? resumedFromSessionId,
+          resumedFromSessionId,
           recoveredFromTurnRecord: true,
         },
       });
@@ -1675,6 +1808,8 @@ export function createAiSessionService(repository: AiSessionRepository = new Dri
           phase: 'failed',
           runId: run.runId,
           model: run.model,
+          sessionId: run.opencodeSessionId ?? resumedFromSessionId,
+          resumedFromSessionId,
           command: run.command,
           turnRecord: run.turnRecord ?? null,
           events: run.events.slice(0, 200),
@@ -1685,6 +1820,7 @@ export function createAiSessionService(repository: AiSessionRepository = new Dri
 
     await touchSession(session.id, {
       status: 'ready',
+      codexSessionId: run.opencodeSessionId ?? resumedFromSessionId,
       lastErrorCode: failedTurn.errorCode,
       lastErrorMessage: failedTurn.errorMessage,
     });
@@ -1701,6 +1837,8 @@ export function createAiSessionService(repository: AiSessionRepository = new Dri
         sandbox,
         requestedModel: turn.requestedModel,
         runtimeModel: run.model,
+        opencodeSessionId: run.opencodeSessionId ?? resumedFromSessionId,
+        resumedFromSessionId,
         errorCode: failedTurn.errorCode,
         errorMessage: failedTurn.errorMessage,
         recoveredFromTurnRecord: true,

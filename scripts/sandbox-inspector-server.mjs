@@ -315,6 +315,104 @@ async function readFile(sandbox, rootPath, requestedPath) {
   };
 }
 
+async function inspectOpenCodeDb(sandbox, rootPath, requestedPath, sessionId) {
+  const defaultDbPath = '/vercel/sandbox/.mimo-agent/opencode/data/opencode/opencode.db';
+  const dbPath = normalizeSandboxPath(rootPath, requestedPath || defaultDbPath);
+  const script = String.raw`
+import json
+import sqlite3
+import sys
+
+db_path = sys.argv[1]
+session_filter = sys.argv[2] or None
+
+def parse_json(value):
+    if value is None:
+        return None
+    try:
+        return json.loads(value)
+    except Exception:
+        return value
+
+def row_dict(row):
+    return {key: row[key] for key in row.keys()}
+
+con = sqlite3.connect('file:' + db_path + '?mode=ro', uri=True)
+con.row_factory = sqlite3.Row
+
+tables = []
+for row in con.execute("select name from sqlite_master where type='table' order by name"):
+    name = row[0]
+    count = con.execute('select count(*) from "' + name.replace('"', '""') + '"').fetchone()[0]
+    columns = [col[1] for col in con.execute('pragma table_info("' + name.replace('"', '""') + '")')]
+    tables.append({"name": name, "count": count, "columns": columns})
+
+sessions = []
+if any(table["name"] == "session" for table in tables):
+    for row in con.execute("select * from session order by time_created desc limit 80"):
+        item = row_dict(row)
+        item["permission"] = parse_json(item.get("permission"))
+        sessions.append(item)
+
+messages = []
+parts_by_message = {}
+if any(table["name"] == "message" for table in tables):
+    if session_filter:
+        rows = con.execute(
+            "select * from message where session_id = ? order by time_created asc limit 80",
+            (session_filter,),
+        ).fetchall()
+    else:
+        rows = con.execute("select * from message order by time_created desc limit 80").fetchall()
+
+    for row in rows:
+        item = row_dict(row)
+        item["data"] = parse_json(item.get("data"))
+        messages.append(item)
+
+if messages and any(table["name"] == "part" for table in tables):
+    message_ids = [message["id"] for message in messages]
+    placeholders = ",".join("?" for _ in message_ids)
+    rows = con.execute(
+        "select * from part where message_id in (" + placeholders + ") order by time_created asc",
+        message_ids,
+    ).fetchall()
+    for row in rows:
+        item = row_dict(row)
+        item["data"] = parse_json(item.get("data"))
+        parts_by_message.setdefault(item["message_id"], []).append(item)
+
+con.close()
+
+print(json.dumps({
+    "path": db_path,
+    "sessionFilter": session_filter,
+    "tables": tables,
+    "sessions": sessions,
+    "messages": messages,
+    "partsByMessage": parts_by_message,
+}, ensure_ascii=False))
+`;
+
+  const command = await sandbox.runCommand('python3', [
+    '-c',
+    script,
+    dbPath,
+    sessionId?.trim() || '',
+  ]);
+  const output = await commandText(command);
+  const trimmed = output.trim();
+  if (!trimmed) {
+    throw new Error('OpenCode DB query returned no output.');
+  }
+
+  try {
+    return JSON.parse(trimmed);
+  } catch (error) {
+    throw new Error(`OpenCode DB query returned invalid JSON: ${trimmed.slice(0, 500)}`);
+  }
+}
+
 function jsonResponse(res, status, payload) {
   const body = JSON.stringify(payload);
   res.writeHead(status, {
@@ -547,6 +645,7 @@ function clientHtml() {
           <button data-path="/vercel/sandbox/.codex">.codex</button>
           <button data-path="/vercel/sandbox/playmimi">playmimi</button>
           <button data-path="/vercel/sandbox/playmimi/projects">projects</button>
+          <button id="opencodeDbButton">OpenCode DB</button>
         </div>
       </div>
       <div class="list" id="list"></div>
@@ -663,6 +762,63 @@ function clientHtml() {
       setStatus(data.entries.length + ' tree entries');
     }
 
+    function summarizePart(part) {
+      const data = part.data || {};
+      if (data.type === 'text' || data.type === 'reasoning') {
+        return '[' + data.type + '] ' + (data.text || '').slice(0, 500);
+      }
+      if (data.type === 'tool') {
+        const state = data.state || {};
+        return '[tool:' + (data.tool || 'unknown') + '] ' + JSON.stringify(state.input || {}).slice(0, 260);
+      }
+      return '[' + (data.type || 'part') + '] ' + JSON.stringify(data).slice(0, 260);
+    }
+
+    function renderOpenCodeDb(data) {
+      const sessionRows = data.sessions.map((session) => (
+        '<tr>' +
+        '<td><button class="db-session" data-session-id="' + escapeHtml(session.id) + '">' + escapeHtml(session.id) + '</button></td>' +
+        '<td>' + escapeHtml(session.title || '') + '</td>' +
+        '<td>' + escapeHtml(session.slug || '') + '</td>' +
+        '<td>' + escapeHtml(session.directory || '') + '</td>' +
+        '</tr>'
+      )).join('');
+
+      const messageRows = data.messages.map((message) => {
+        const parts = data.partsByMessage[message.id] || [];
+        const messageData = message.data || {};
+        return '<section style="border-top:1px solid var(--border);padding:12px 16px">' +
+          '<div style="color:var(--muted);font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:12px">' +
+          escapeHtml(message.session_id) + ' / ' + escapeHtml(message.id) +
+          '</div>' +
+          '<div style="margin:6px 0 8px;font-weight:650">' + escapeHtml(messageData.role || 'message') + '</div>' +
+          '<pre style="padding:0;white-space:pre-wrap">' + escapeHtml(parts.map(summarizePart).join('\n\n') || JSON.stringify(messageData, null, 2)) + '</pre>' +
+          '</section>';
+      }).join('');
+
+      viewerPathEl.textContent = data.path + (data.sessionFilter ? ' :: ' + data.sessionFilter : '');
+      viewerEl.innerHTML =
+        '<div style="padding:16px">' +
+        '<div style="margin-bottom:12px;color:var(--muted)">Tables: ' +
+        escapeHtml(data.tables.map((table) => table.name + '(' + table.count + ')').join(', ')) +
+        '</div>' +
+        '<table style="width:100%;border-collapse:collapse;font-size:12px">' +
+        '<thead><tr style="text-align:left;color:var(--muted)"><th>session</th><th>title</th><th>slug</th><th>directory</th></tr></thead>' +
+        '<tbody>' + sessionRows + '</tbody></table></div>' +
+        messageRows;
+    }
+
+    async function showOpenCodeDb(sessionId) {
+      setStatus('querying opencode db...');
+      const params = new URLSearchParams();
+      if (sessionId) {
+        params.set('sessionId', sessionId);
+      }
+      const data = await fetchJson('/api/opencode-db' + (params.toString() ? '?' + params.toString() : ''));
+      renderOpenCodeDb(data);
+      setStatus(data.messages.length + ' messages, ' + data.sessions.length + ' sessions');
+    }
+
     listEl.addEventListener('click', (event) => {
       const entry = event.target.closest('.entry');
       if (!entry) return;
@@ -691,6 +847,14 @@ function clientHtml() {
     });
     document.getElementById('treeButton').addEventListener('click', () => {
       showTree().catch(showError);
+    });
+    document.getElementById('opencodeDbButton').addEventListener('click', () => {
+      showOpenCodeDb().catch(showError);
+    });
+    viewerEl.addEventListener('click', (event) => {
+      const button = event.target.closest('.db-session');
+      if (!button) return;
+      showOpenCodeDb(button.dataset.sessionId).catch(showError);
     });
     pathInput.addEventListener('keydown', (event) => {
       if (event.key === 'Enter') {
@@ -773,6 +937,16 @@ async function createApp(options) {
 
       if (url.pathname === '/api/read') {
         jsonResponse(res, 200, await readFile(sandbox, options.root, url.searchParams.get('path')));
+        return;
+      }
+
+      if (url.pathname === '/api/opencode-db') {
+        jsonResponse(res, 200, await inspectOpenCodeDb(
+          sandbox,
+          options.root,
+          url.searchParams.get('path'),
+          url.searchParams.get('sessionId'),
+        ));
         return;
       }
 
