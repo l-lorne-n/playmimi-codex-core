@@ -408,7 +408,7 @@ print(json.dumps({
 
   try {
     return JSON.parse(trimmed);
-  } catch (error) {
+  } catch {
     throw new Error(`OpenCode DB query returned invalid JSON: ${trimmed.slice(0, 500)}`);
   }
 }
@@ -486,6 +486,7 @@ function clientHtml() {
     }
     main {
       height: calc(100vh - 54px);
+      min-height: 0;
       display: grid;
       grid-template-columns: 360px minmax(0, 1fr);
     }
@@ -540,6 +541,8 @@ function clientHtml() {
       font-size: 12px;
     }
     .list {
+      flex: 1;
+      min-height: 0;
       overflow: auto;
       padding: 8px;
     }
@@ -570,6 +573,7 @@ function clientHtml() {
     }
     .viewer {
       min-width: 0;
+      min-height: 0;
       display: flex;
       flex-direction: column;
       background: #0b0d10;
@@ -597,6 +601,7 @@ function clientHtml() {
       flex: 1;
       min-height: 0;
       overflow: auto;
+      overscroll-behavior: contain;
     }
     pre {
       margin: 0;
